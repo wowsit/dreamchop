@@ -73,7 +73,10 @@ function tick() {
       const abs = k * len + h.beat
       if (abs < from || abs >= horizon || abs < 0) continue
       if (justAdded.get(h.id) === k) continue
-      trigger(p.bank, h.pad, t0 + abs * bs)
+      // Plays until its own length or the next hit of the same pad, whichever comes first.
+      const next = p.hits.filter((x) => x.pad === h.pad && x.id !== h.id).map((x) => ((x.beat - h.beat + len) % len) || len)
+      const gap = Math.min(len, ...next)
+      trigger(p.bank, h.pad, t0 + abs * bs, Math.min(h.length ?? Infinity, gap) * bs)
     }
   }
 }
@@ -153,7 +156,7 @@ export async function toggleRecording() {
   free = st.options.recBars === 0
   const existing = pat.patternById(st.patternId)
   // Free mode always starts a fresh pattern; loop mode layers onto the open one.
-  recId = free || !existing || existing.bank !== bank ? pat.newPattern(bank, Math.max(1, st.options.recBars || 1), BPB) : existing.id
+  recId = free || !existing || existing.bank !== bank ? pat.newPattern(bank, Math.max(1, st.options.recBars || 1), BPB, 'Take') : existing.id
   if (free) pat.updatePattern(recId, (x) => void (x.length = 0), takeKey)
   useStore.setState({ recording: true })
   const choice = st.options.recAlong

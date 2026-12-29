@@ -8,6 +8,55 @@ import { detectHits, snapCut } from '../audio/onsets'
 import { hit } from '../audio/engine'
 import { wheelZoom } from '../audio/wheelZoom'
 import { PauseIcon, PlayIcon } from './Waveform'
+import * as Tone from 'tone'
+import { combine, secondsToBeats, soundSeconds } from '../project/sound'
+import { renderSound } from '../audio/renderSound'
+import { getMaster, wake } from '../audio/engine'
+
+/** Lengths the − / + buttons step through, in beats. */
+const LENGTHS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]
+const fmtBeats = (b: number) => {
+  if (b >= 4 && Math.abs(b / 4 - Math.round(b / 4)) < 0.01) return `${Math.round(b / 4)} bar${Math.round(b / 4) === 1 ? '' : 's'}`
+  return `${+b.toFixed(2)} beat${Math.abs(b - 1) < 0.01 ? '' : 's'}`
+}
+
+const BAR_CSS = `.bar-grid { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.bar-grid.beats { background: repeating-linear-gradient(to right, rgba(38, 35, 47, 0.07) 0 1px, transparent 1px var(--beat)); background-position-x: var(--phase); }
+.bar-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid rgba(38, 35, 47, 0.14); font-size: 0; }
+.bar-line.labeled { border-left-color: rgba(38, 35, 47, 0.32); font-size: 10px; font-weight: 600; color: #5a5666; padding-left: 3px; line-height: 16px; }`
+
+/** Bar lines (with numbers) over the waveform, lined up with the song's first hit. */
+function drawBars(wrapper: HTMLElement, buffer: AudioBuffer, bpm: number) {
+  const beat = 60 / bpm
+  const hits = detectHits(buffer, 0, Math.min(20, buffer.duration), 0.5)
+  const phase = (hits.find((h) => h > 0.05) ?? 0) % (beat * 4)
+  const dur = buffer.duration
+  const g = document.createElement('div')
+  g.className = 'bar-grid'
+  const bars = Math.floor((dur - phase) / (beat * 4)) + 1
+  g.dataset.bars = String(bars)
+  g.style.setProperty('--beat', `${(beat / dur) * 100}%`)
+  g.style.setProperty('--phase', `${(phase / dur) * 100}%`)
+  for (let i = 0; i < bars; i++) {
+    const t = phase + i * beat * 4
+    const el = document.createElement('div')
+    el.className = 'bar-line'
+    el.dataset.bar = String(i + 1)
+    el.style.left = `${(t / dur) * 100}%`
+    el.textContent = String(i + 1)
+    g.appendChild(el)
+  }
+  wrapper.appendChild(g)
+  // The waveform lives in a shadow DOM, so the grid brings its own styles.
+  const root = wrapper.getRootNode()
+  if (root instanceof ShadowRoot && !root.querySelector('style[data-bars]')) {
+    const st = document.createElement('style')
+    st.dataset.bars = ''
+    st.textContent = BAR_CSS
+    root.appendChild(st)
+  }
+  return g
+}
 
 /**
  * The big song view for one pad: click to listen from anywhere, drag to select
@@ -27,10 +76,21 @@ export function Picker() {
   })
   const [playing, setPlaying] = useState(false)
   const [zoom, setZoom] = useState(1) // 1 = whole song fits
+  /** Pixels per second and scroll of the waveform, so the flags can follow it. */
+  const [view, setView] = useState({ pps: 0, scroll: 0 })
   const rangeRef = useRef(range)
   rangeRef.current = range
   /** While true, the selected part plays over and over. */
   const looping = useRef(false)
+  /** The bar lines drawn over the waveform. */
+  const gridEl = useRef<HTMLDivElement | null>(null)
+  const project = useStore((s) => s.project)
+  // Length the part should play for, in beats of the project tempo (null = as it is).
+  const [lengthTo, setLengthTo] = useState<number | null>(() => {
+    const c = currentSong(useStore.getState())?.pads[pad]
+    if (!c || !c.sound.stretch || c.sound.stretch === 1) return null
+    return secondsToBeats(soundSeconds(c.end - c.start, combine(song.sound, c.sound), song.bpm, project.bpm), project.bpm)
+  })
 
   useEffect(() => {
     if (!box.current) return
@@ -51,11 +111,29 @@ export function Picker() {
     })
     ws.current = w
     const zm = wheelZoom(w, box.current, setZoom)
+    const el = box.current
+    const measure = () => {
+      const d = w.getDuration()
+      if (!d) return
+      setView({ pps: w.options.minPxPerSec || el.clientWidth / d, scroll: w.getScroll() })
+    }
+    w.on('scroll', measure)
+    w.on('zoom', measure)
+    w.on('redraw', measure)
+    w.on('ready', measure)
     zoomer.current = zm
 
     // A new selection snaps to the nearest sound start; dragging an edge only nudges it
     // when a sound starts right there, so small moves stay small.
+    const spotlight = (r: Region) => {
+      const e = r.element
+      if (!e) return
+      e.style.boxShadow = '0 0 0 100000px rgba(244, 242, 238, 0.72)'
+      e.style.outline = `2px solid ${PAD_COLORS[pad]}`
+      e.style.zIndex = '2'
+    }
     const take = (r: Region, fine = false) => {
+      spotlight(r)
       let { start, end } = r
       if (useStore.getState().options.snap) {
         const win = fine ? 0.02 : 0.08
@@ -76,6 +154,7 @@ export function Picker() {
     }
 
     w.on('ready', () => {
+      if (song.bpm) gridEl.current = drawBars(w.getWrapper(), source.buffer, song.bpm)
       const picks = currentSong(useStore.getState())?.pads ?? []
       // Other pads' parts, faintly, so you can see what you already took.
       picks.forEach((p, j) => {
@@ -87,8 +166,11 @@ export function Picker() {
         if (r.element) r.element.style.pointerEvents = 'none'
       })
       const mine = picks[pad]
-      if (mine) sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: `${PAD_COLORS[pad]}aa` })
-      reg.enableDragSelection({ color: `${PAD_COLORS[pad]}aa` })
+      if (mine) {
+        sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: `${PAD_COLORS[pad]}55` })
+        spotlight(sel.current)
+      }
+      reg.enableDragSelection({ color: `${PAD_COLORS[pad]}55` })
     })
     reg.on('region-created', (r) => {
       if (r.id.startsWith('other-') || r.id === 'sel') return
@@ -120,8 +202,25 @@ export function Picker() {
       ws.current = null
       zoomer.current = null
       sel.current = null
+      gridEl.current = null
     }
   }, [source, pad])
+
+  // Bar numbers: fewer of them when zoomed out, so they never crowd.
+  useEffect(() => {
+    const g = gridEl.current
+    if (!g || !song.bpm) return
+    const total = Number(g.dataset.bars)
+    const pxPerBar = g.getBoundingClientRect().width / Math.max(1, total)
+    const every = [1, 2, 4, 8, 16, 32, 64].find((n) => n * pxPerBar >= 30) ?? 64
+    g.style.setProperty('--every', String(every))
+    g.classList.toggle('beats', pxPerBar / 4 >= 7)
+    for (const el of g.children) {
+      const bar = Number((el as HTMLElement).dataset.bar)
+      ;(el as HTMLElement).style.display = (bar - 1) % every === 0 || pxPerBar >= 6 ? '' : 'none'
+      el.classList.toggle('labeled', (bar - 1) % every === 0)
+    }
+  }, [zoom, song.bpm, range, view.pps])
 
   function zoomButton(z: number) {
     const r = rangeRef.current
@@ -139,11 +238,51 @@ export function Picker() {
     if (!r) return
     const st = useStore.getState()
     const old = currentSong(st)?.pads[pad]
-    st.setPad(pad, { start: r.start, end: r.end, sound: old?.sound ?? {}, name: old?.name })
+    const sound = { ...(old?.sound ?? {}) }
+    delete sound.stretch
+    const st2 = stretchFor(r, sound)
+    if (st2 !== 1) sound.stretch = st2
+    st.setPad(pad, { start: r.start, end: r.end, sound, name: old?.name })
     st.set({ picking: null, selectedPad: pad, editing: { level: 'cut', pad } })
     setTimeout(() => hit(song.id, pad), 30)
   }
   const advanced = useStore((s) => s.options.advanced)
+
+  /** How long the part plays as it is (beats, project tempo), without any length change of its own. */
+  function naturalBeats(r: Chop, sound = currentSong(useStore.getState())?.pads[pad]?.sound ?? {}) {
+    const { stretch, ...rest } = sound
+    void stretch
+    return secondsToBeats(soundSeconds(r.end - r.start, combine(song.sound, rest), song.bpm, project.bpm), project.bpm)
+  }
+  /** The stretch that makes the part last lengthTo beats. */
+  function stretchFor(r: Chop, sound: object) {
+    if (lengthTo === null) return 1
+    const n = naturalBeats(r, sound)
+    return n > 0 ? lengthTo / n : 1
+  }
+  function stepLength(dir: 1 | -1) {
+    const r = rangeRef.current
+    if (!r) return
+    const cur = lengthTo ?? naturalBeats(r)
+    const next = dir > 0 ? LENGTHS.find((x) => x > cur + 1e-3) : [...LENGTHS].reverse().find((x) => x < cur - 1e-3)
+    if (next !== undefined) setLengthTo(next)
+  }
+  /** Hear the part at the new length (the waveform above always plays it as it is). */
+  async function hearLength() {
+    const r = rangeRef.current
+    if (!r) return
+    ws.current?.pause()
+    looping.current = false
+    const old = currentSong(useStore.getState())?.pads[pad]?.sound ?? {}
+    const sound = combine(song.sound, { ...old, stretch: stretchFor(r, old) })
+    await wake()
+    const out = await renderSound(source.buffer, r, sound, song.bpm, project.bpm)
+    const pl = new Tone.Player(out.buffer).connect(getMaster().input)
+    pl.playbackRate = out.rate
+    pl.volume.value = sound.gain
+    pl.onstop = () => pl.dispose()
+    pl.start()
+  }
 
   function moveSelection(f: (t: number) => number) {
     const r = rangeRef.current
@@ -195,6 +334,9 @@ export function Picker() {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
+  // When the part is narrow on screen, the flags hang outward so they don't cover each other.
+  const narrow = !!range && (range.end - range.start) * view.pps < 150
+
   return (
     <div className="picker-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="picker panel" role="dialog" aria-label={`Choose a part for pad ${pad + 1}`}>
@@ -212,7 +354,21 @@ export function Picker() {
           </div>
         </div>
 
-        <div ref={box} className="picker-wave" />
+        <div className="picker-stage">
+          <div className="picker-flags" aria-hidden>
+            {range && view.pps > 0 && (
+              <>
+                <span className={`flag start ${narrow ? 'out' : ''}`} style={{ left: range.start * view.pps - view.scroll }}>
+                  {fmtTime(range.start)}
+                </span>
+                <span className={`flag end ${narrow ? 'out' : ''}`} style={{ left: range.end * view.pps - view.scroll }}>
+                  {fmtTime(range.end)}
+                </span>
+              </>
+            )}
+          </div>
+          <div ref={box} className="picker-wave" />
+        </div>
 
         <div className="toolbar">
           <button className="icon-btn" onClick={listen} aria-label={playing ? 'Pause' : 'Play'} title="Space">
@@ -221,6 +377,28 @@ export function Picker() {
           <span className="mono muted">
             {range ? `${fmtTime(range.start)} – ${fmtTime(range.end)} · ${(range.end - range.start).toFixed(2)}s` : 'Nothing selected yet'}
           </span>
+          {range && (
+            <div className="len-ctl" title="How long the part plays. Longer stretches it out, shorter squeezes it; the pitch stays the same.">
+              <span className="muted">Length</span>
+              <button className="icon-btn small" onClick={() => stepLength(-1)} aria-label="Shorter">
+                −
+              </button>
+              <span className={`len-val mono ${lengthTo !== null ? 'set' : ''}`}>{fmtBeats(lengthTo ?? naturalBeats(range))}</span>
+              <button className="icon-btn small" onClick={() => stepLength(1)} aria-label="Longer">
+                +
+              </button>
+              {lengthTo !== null && (
+                <>
+                  <button className="icon-btn small" onClick={hearLength} aria-label="Hear it at this length" title="Hear it at this length">
+                    <PlayIcon />
+                  </button>
+                  <button className="btn ghost small" onClick={() => setLengthTo(null)} title="Back to its own length">
+                    As is
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <div className="spacer" />
           {advanced && (
             <>

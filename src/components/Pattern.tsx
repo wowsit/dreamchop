@@ -14,7 +14,7 @@ const BPB = 4
 const STEP = 0.25
 const CELL = 22
 
-/** Under the pads: record and edit patterns, and drag them into the playlist. */
+/** Under the pads: record what you play as takes you drag into the playlist. The beat grid is extra. */
 export function PatternStrip() {
   const kitOpen = useStore((s) => s.kitOpen)
   const songId = useStore((s) => s.songId)
@@ -23,20 +23,20 @@ export function PatternStrip() {
   const patternId = useStore((s) => s.patternId)
   const playing = useStore((s) => s.playing)
   const recording = useStore((s) => s.recording)
-  const recBars = useStore((s) => s.options.recBars)
+  const showGrid = useStore((s) => s.options.beatGrid)
+  const setOption = useStore((s) => s.setOption)
   const set = useStore((s) => s.set)
   const mine = useMemo(() => project.patterns.filter((x) => x.bank === bank), [project.patterns, bank])
   const current = mine.find((x) => x.id === patternId) ?? mine[mine.length - 1]
-  const [renaming, setRenaming] = useState(false)
+  const [renaming, setRenaming] = useState<Id | null>(null)
 
-  // Keep the open pattern in step with the pads you are looking at.
   useEffect(() => {
     if (current && current.id !== patternId) set({ patternId: current.id })
   }, [current, patternId, set])
 
   if (!bank) return null
   const previewing = playing && !recording && isPreviewing() && runningPatternId() === current?.id
-  const bars = current ? current.length / BPB : Math.max(1, recBars || 2)
+  const bars = current ? Math.max(1, current.length / BPB) : 1
 
   return (
     <div className="pattern">
@@ -46,91 +46,104 @@ export function PatternStrip() {
           className="btn icon"
           onClick={() => (previewing ? stopPlaylist() : togglePatternPlay())}
           disabled={!current || current.length <= 0 || recording}
-          aria-label={previewing ? 'Stop pattern' : 'Play pattern'}
-          title={previewing ? 'Stop' : 'Play this pattern on a loop'}
+          aria-label={previewing ? 'Stop' : 'Play take'}
+          title={previewing ? 'Stop' : 'Play the selected take'}
         >
           {previewing ? <StopIcon /> : <PlayIcon />}
         </button>
-        {renaming && current ? (
-          <input
-            className="pat-rename"
-            autoFocus
-            defaultValue={current.name}
-            aria-label="Pattern name"
-            onFocus={(e) => e.currentTarget.select()}
-            onBlur={(e) => {
-              const v = e.currentTarget.value.trim()
-              if (v) pat.updatePattern(current.id, (x) => void (x.name = v))
-              setRenaming(false)
-            }}
-            onKeyDown={(e) => {
-              e.stopPropagation()
-              if (e.key === 'Enter') e.currentTarget.blur()
-              if (e.key === 'Escape') setRenaming(false)
-            }}
-          />
-        ) : (
-          <select
-            className="select pat-select"
-            value={current?.id ?? ''}
-            onChange={(e) => (e.target.value === '+' ? pat.newPattern(bank, Math.max(1, recBars || 2), BPB) : set({ patternId: e.target.value }))}
-            onDoubleClick={() => current && setRenaming(true)}
-            title="Double-click to rename"
-            aria-label="Pattern"
-          >
-            {!current && <option value="">Pattern 1</option>}
-            {mine.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-            <option value="+">+ New pattern</option>
-          </select>
-        )}
-        <select
-          className="select pat-len"
-          value={bars}
-          aria-label="Pattern length"
-          title="Pattern length"
-          onChange={(e) => {
-            const n = Number(e.target.value) * BPB
-            if (current) pat.updatePattern(current.id, (x) => void (x.length = n))
-            else useStore.getState().setOption({ recBars: Number(e.target.value) })
-          }}
-        >
-          {[...new Set([1, 2, 4, 8, 16, bars])].sort((a, b) => a - b).map((b) => (
-            <option key={b} value={b}>
-              {b} {b === 1 ? 'bar' : 'bars'}
-            </option>
-          ))}
-        </select>
-        {current && (
-          <>
-            <button className="btn ghost small" onClick={() => pat.duplicatePattern(current.id)} title="Copy this pattern to make a variation">
-              Copy
-            </button>
-            <button className="btn ghost small" onClick={() => pat.deletePattern(current.id)} title="Delete this pattern (and its blocks in the playlist)">
-              Delete
-            </button>
-            <span
-              className="pat-drag"
-              draggable
-              style={{ '--c': current.color } as React.CSSProperties}
-              onDragStart={(e) => {
-                e.dataTransfer.setData(PATTERN_MIME, current.id)
-                e.dataTransfer.effectAllowed = 'copy'
-              }}
-              title="Drag into the playlist"
-            >
-              <span className="pat-grip" aria-hidden>
-                ⠿
-              </span>
-              {current.name}
-            </span>
-          </>
-        )}
+        <div className="takes" role="list" aria-label="Takes">
+          {mine.map((x) =>
+            renaming === x.id ? (
+              <input
+                key={x.id}
+                className="pat-rename"
+                autoFocus
+                defaultValue={x.name}
+                aria-label="Take name"
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={(e) => {
+                  const v = e.currentTarget.value.trim()
+                  if (v) pat.updatePattern(x.id, (y) => void (y.name = v))
+                  setRenaming(null)
+                }}
+                onKeyDown={(e) => {
+                  e.stopPropagation()
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                  if (e.key === 'Escape') setRenaming(null)
+                }}
+              />
+            ) : (
+              <div
+                key={x.id}
+                role="listitem"
+                className={`take ${x.id === current?.id ? 'on' : ''}`}
+                style={{ '--c': x.color } as React.CSSProperties}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(PATTERN_MIME, x.id)
+                  e.dataTransfer.effectAllowed = 'copy'
+                }}
+                onClick={() => set({ patternId: x.id })}
+                onDoubleClick={() => setRenaming(x.id)}
+                title="Drag into the playlist · double-click to rename"
+              >
+                <span className="take-name">{x.name}</span>
+                <span className="take-hits" aria-hidden>
+                  {x.length > 0 &&
+                    x.hits.map((h) => <i key={h.id} style={{ left: `${(h.beat / x.length) * 100}%`, top: `${((h.pad % 4) / 4) * 100}%`, background: PAD_COLORS[h.pad] }} />)}
+                </span>
+                <span className="take-len mono">{x.length > 0 ? `${+(x.length / BPB).toFixed(2)} bar${x.length === BPB ? '' : 's'}` : '…'}</span>
+                {x.id === current?.id && !recording && (
+                  <button
+                    className="take-x"
+                    aria-label={`Delete ${x.name}`}
+                    title="Delete this take (and its blocks in the playlist)"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      pat.deletePattern(x.id)
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ),
+          )}
+        </div>
+        <button className={`btn ghost small grid-toggle ${showGrid ? 'on' : ''}`} onClick={() => setOption({ beatGrid: !showGrid })} aria-pressed={showGrid} title="Make drums step by step">
+          ▦ Beat grid
+        </button>
       </div>
-      <PatternGrid bank={bank} patternId={current?.id ?? null} bars={bars} />
+      {showGrid && (
+        <>
+          <div className="pat-bar sub">
+            <button className="btn ghost small" onClick={() => pat.newPattern(bank, 1, BPB, 'Beat')}>
+              + New beat
+            </button>
+            {current && (
+              <>
+                <select
+                  className="select pat-len"
+                  value={bars}
+                  aria-label="Length"
+                  title="Length"
+                  onChange={(e) => pat.updatePattern(current.id, (x) => void (x.length = Number(e.target.value) * BPB))}
+                >
+                  {[...new Set([1, 2, 4, 8, 16, bars])].sort((a, b) => a - b).map((b) => (
+                    <option key={b} value={b}>
+                      {+b.toFixed(2)} {b === 1 ? 'bar' : 'bars'}
+                    </option>
+                  ))}
+                </select>
+                <button className="btn ghost small" onClick={() => pat.duplicatePattern(current.id)} title="Copy it to make a variation">
+                  Copy
+                </button>
+              </>
+            )}
+          </div>
+          <PatternGrid bank={bank} patternId={current?.id ?? null} bars={bars} />
+        </>
+      )}
     </div>
   )
 }

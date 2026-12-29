@@ -99,7 +99,7 @@ export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
     for (const it of items) {
       const chain = chains.get(it.trackId)
       if (!chain) continue
-      const panner = new Tone.Panner(it.sound.pan).connect(chain.input)
+      const panner = new Tone.Panner({ pan: it.sound.pan, channelCount: 2 }).connect(chain.input)
       const player = new Tone.Player(it.r.buffer).connect(panner)
       player.playbackRate = it.r.rate
       player.volume.value = it.sound.gain

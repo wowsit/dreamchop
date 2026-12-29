@@ -90,7 +90,7 @@ function voiceFor(songId: Id, pad: number): Voice | null {
     return old
   }
   if (old) disposeVoice(old)
-  const panner = new Tone.Panner(pan).connect(getMaster().input)
+  const panner = new Tone.Panner({ pan: pan, channelCount: 2 }).connect(getMaster().input)
   const v: Voice = { sig, panner, player: null, ready: Promise.resolve(), token: 0, dead: false }
   v.ready = getSound(songId, pad).then(({ buffer, rate }) => {
     if (v.dead) return
@@ -107,7 +107,7 @@ function voiceFor(songId: Id, pad: number): Voice | null {
 }
 
 /** Play a pad now (or at a scheduled time). Plays as soon as its sound is rendered. */
-export function trigger(songId: Id, pad: number, time?: number) {
+export function trigger(songId: Id, pad: number, time?: number, duration?: number) {
   const v = voiceFor(songId, pad)
   if (!v) return
   const t = time ?? Tone.now()
@@ -117,6 +117,7 @@ export function trigger(songId: Id, pad: number, time?: number) {
     if (!player || v.dead || token !== v.token) return
     if (player.state === 'started') player.stop(at)
     player.start(at)
+    if (duration !== undefined && isFinite(duration)) player.stop(at + Math.max(0.01, duration))
   }
   if (v.player) play(t)
   else v.ready.then(() => play(Math.max(t, Tone.now())), () => {})
@@ -128,9 +129,10 @@ export function hit(songId: Id, pad: number) {
 }
 
 /** Gate mode: letting go of the pad stops it. */
-export function release(songId: Id, pad: number) {
+/** Let go of a pad: gate pads stop. With force (recording with "hold for length"), any pad stops. */
+export function release(songId: Id, pad: number, force = false) {
   const sound = soundOfPad(useStore.getState(), songId, pad)
-  if (sound?.mode !== 'gate') return
+  if (sound?.mode !== 'gate' && !force) return
   const v = voices.get(padKey(songId, pad))
   if (!v) return
   v.token++ // cancels a start that is still waiting for its render

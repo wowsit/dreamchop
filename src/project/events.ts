@@ -2,7 +2,7 @@ import type { Arrangement, Clip, Cut, Id, Project, Song, SoundSettings } from '.
 import { combine, resolvePad, secondsToBeats } from './sound'
 
 /** One sound to play: what playback and export schedule. Positions in beats, offset in played seconds. */
-export type PlayEvent = { trackId: Id; startBeat: number; lengthBeats: number; offset: number; song: Song; cut: Cut; sound: SoundSettings }
+export type PlayEvent = { pad?: number; trackId: Id; startBeat: number; lengthBeats: number; offset: number; song: Song; cut: Cut; sound: SoundSettings }
 
 /** A plain clip is one event. A pattern block is one event per hit, repeating the pattern across the block. */
 export function clipEvents(project: Project, arr: Arrangement, clip: Clip): PlayEvent[] {
@@ -20,6 +20,7 @@ export function clipEvents(project: Project, arr: Arrangement, clip: Clip): Play
         const r = resolvePad(project, pat.bank, h.pad)
         if (!r) continue
         out.push({
+          pad: h.pad,
           trackId: clip.trackId,
           startBeat: clip.start + Math.max(0, t),
           lengthBeats: Math.min(clip.length - t, h.length ?? Infinity),
@@ -29,6 +30,13 @@ export function clipEvents(project: Project, arr: Arrangement, clip: Clip): Play
           sound: combine(...r.patches, patch),
         })
       }
+    }
+    // Like a beat machine: a new hit of a pad cuts that pad's previous hit.
+    const byPad = new Map<number, PlayEvent[]>()
+    for (const e of out) byPad.set(e.pad!, [...(byPad.get(e.pad!) ?? []), e])
+    for (const list of byPad.values()) {
+      list.sort((a, b) => a.startBeat - b.startBeat)
+      for (let i = 0; i + 1 < list.length; i++) list[i].lengthBeats = Math.min(list[i].lengthBeats, list[i + 1].startBeat - list[i].startBeat)
     }
     return out
   }

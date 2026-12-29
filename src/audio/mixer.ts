@@ -52,8 +52,23 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
   const crush = new Tone.BitCrusher(16)
   crush.wet.value = 0
   const duck = new Tone.Gain(1)
-  const channel = new Tone.Channel({ volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo })
-  input.chain(eq, comp, makeup, lowpass, dist, crush, duck, channel)
+  const channel = new Tone.Channel({ volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, channelCount: 2 })
+  input.chain(comp, makeup, lowpass, dist, crush, duck, channel)
+  eq.connect(comp)
+  // The 3-band EQ isn't perfectly flat even at 0 dB, so it only sits in the path when it's used.
+  let eqOn = false
+  const setEq = (on: boolean) => {
+    if (on === eqOn) return
+    eqOn = on
+    if (on) {
+      input.disconnect(comp)
+      input.connect(eq)
+    } else {
+      input.disconnect(eq)
+      input.connect(comp)
+    }
+  }
+  setEq(t.fx.eq.low !== 0 || t.fx.eq.mid !== 0 || t.fx.eq.high !== 0)
   channel.connect(out)
 
   // Vinyl: a quiet noise loop, only audible while the transport plays.
@@ -110,6 +125,7 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
     eq.low.linearRampTo(f.eq.low, R)
     eq.mid.linearRampTo(f.eq.mid, R)
     eq.high.linearRampTo(f.eq.high, R)
+    setEq(f.eq.low !== 0 || f.eq.mid !== 0 || f.eq.high !== 0)
     // Compressor: 0 = off (ratio 1 does nothing).
     comp.threshold.value = Math.min(-0.01, -f.comp * 36)
     comp.ratio.linearRampTo(1 + f.comp * 7, R)

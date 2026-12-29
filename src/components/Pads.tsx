@@ -29,13 +29,15 @@ export function pressPad(i: number) {
 }
 export function releasePad(i: number) {
   const st = useStore.getState()
+  // Recording with "hold for length": letting go stops the sound, so you hear what gets recorded.
+  const force = st.recording && st.options.recHold
   if (st.kitOpen) {
-    release(KIT_ID, i)
+    release(KIT_ID, i, force)
     return recordRelease(KIT_ID, i)
   }
   const song = currentSong(st)
   if (!song) return
-  release(song.id, i)
+  release(song.id, i, force)
   recordRelease(song.id, i)
 }
 

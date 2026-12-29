@@ -77,7 +77,7 @@ async function schedule() {
     if (!x) continue
     const chain = chains.get(x.ev.trackId)
     if (!chain) continue
-    const panner = new Tone.Panner(x.sound.pan).connect(chain.input)
+    const panner = new Tone.Panner({ pan: x.sound.pan, channelCount: 2 }).connect(chain.input)
     const player = new Tone.Player(x.r.buffer).connect(panner)
     player.playbackRate = x.r.rate
     player.volume.value = x.sound.gain

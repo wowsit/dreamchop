@@ -33,11 +33,11 @@ export function setKitLinked(slot: number, linked: boolean) {
 
 // ---------- Patterns ----------
 
-export function newPattern(bank: Id, bars = 1, beatsPerBar = 4): Id {
+export function newPattern(bank: Id, bars = 1, beatsPerBar = 4, kind = 'Take'): Id {
   const id = uid()
   st().update((p) => {
-    const n = p.patterns.length + 1
-    p.patterns.push({ id, name: `Pattern ${n}`, color: PAD_COLORS[(n - 1) % PAD_COLORS.length], bank, length: bars * beatsPerBar, hits: [] })
+    const n = p.patterns.filter((x) => x.name.startsWith(kind + ' ')).length + 1
+    p.patterns.push({ id, name: `${kind} ${n}`, color: PAD_COLORS[(n - 1) % PAD_COLORS.length], bank, length: bars * beatsPerBar, hits: [] })
   })
   st().set({ patternId: id })
   return id

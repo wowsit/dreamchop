@@ -39,7 +39,7 @@ async function previewClip(clip: Clip) {
     if (dur <= 0.001) continue
     const at = beatsToSeconds(ev.startBeat - clip.start, bpm)
     end = Math.max(end, at + dur)
-    const panner = new Tone.Panner(ev.sound.pan).connect(getMaster().input)
+    const panner = new Tone.Panner({ pan: ev.sound.pan, channelCount: 2 }).connect(getMaster().input)
     const player = new Tone.Player(r.buffer).connect(panner)
     player.playbackRate = r.rate
     player.volume.value = ev.sound.gain
