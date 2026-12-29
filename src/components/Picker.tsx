@@ -469,36 +469,47 @@ export function Picker() {
           {song.bpm && <FineGrid bpm={song.bpm} phase={Number(gridEl.current?.dataset.phase ?? 0)} pps={view.pps} scroll={view.scroll} width={box.current?.clientWidth ?? 0} />}
         </div>
 
+        {range && view.pps > 0 && (
+          <StretchView
+            buffer={source.buffer}
+            range={range}
+            seconds={((lengthTo ?? naturalBeats(range)) * 60) / project.bpm}
+            bpm={project.bpm}
+            pps={view.pps}
+            scroll={view.scroll}
+            width={box.current?.clientWidth ?? 0}
+            color={PAD_COLORS[pad]}
+          />
+        )}
+        {!(range && view.pps > 0) && <div className="stretch-view" />}
+
         <div className="toolbar">
           <button className="icon-btn" onClick={listen} aria-label={playing ? 'Pause' : 'Play'} title="Space">
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
-          <div className="segmented small" aria-label="Listening speed" title="Listen slower (only here, the pad stays the same)">
-            {[1, 0.75, 0.5, 0.25].map((v) => (
-              <button key={v} className={speed === v ? 'on' : ''} onClick={() => setSpeed(v)}>
-                {v === 1 ? '1×' : v === 0.75 ? '¾×' : v === 0.5 ? '½×' : '¼×'}
-              </button>
-            ))}
-          </div>
-          <span className="mono muted">
-            {range ? `${fmtTime(range.start)} – ${fmtTime(range.end)} · ${(range.end - range.start).toFixed(2)}s` : 'Nothing selected yet'}
+          <label className="speed-ctl" title="Listen slower (only here, the pad stays the same). Double click: normal speed">
+            <input type="range" min={0.25} max={1} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} onDoubleClick={() => setSpeed(1)} aria-label="Listening speed" />
+            <span className="mono">{Math.round(speed * 100)}%</span>
+          </label>
+          <span className="mono muted range-read">
+            {range ? `${fmtTime(range.start)} – ${fmtTime(range.end)} · ${(range.end - range.start).toFixed(2)}s` : '–'}
           </span>
-          {range && (
-            <div className="len-ctl" title="How long the part plays. Longer stretches it out, shorter squeezes it; the pitch stays the same.">
+          {(
+            <div className={`len-ctl ${range ? '' : 'off'}`} title="How long the part plays. Longer stretches it out, shorter squeezes it; the pitch stays the same.">
               <span className="muted">Length</span>
               <button className="icon-btn small" onClick={() => stepLength(-1)} aria-label="Shorter">
                 −
               </button>
-              <span className={`len-val mono ${lengthTo !== null ? 'set' : ''}`}>{fmtBeats(lengthTo ?? naturalBeats(range))}</span>
+              <span className={`len-val mono ${lengthTo !== null ? 'set' : ''}`}>{range ? fmtBeats(lengthTo ?? naturalBeats(range)) : '–'}</span>
               <button className="icon-btn small" onClick={() => stepLength(1)} aria-label="Longer">
                 +
               </button>
-              {lengthTo !== null && (
+              {(
                 <>
-                  <button className="icon-btn small" onClick={hearLength} aria-label="Hear it at this length" title="Hear it at this length">
+                  <button className="icon-btn small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={hearLength} aria-label="Hear it at this length" title="Hear it at this length">
                     <PlayIcon />
                   </button>
-                  <button className="btn ghost small" onClick={() => setLengthTo(null)} title="Back to its own length">
+                  <button className="btn ghost small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={() => setLengthTo(null)} title="Back to its own length">
                     As is
                   </button>
                 </>
@@ -538,17 +549,99 @@ function FineGrid({ bpm, phase, pps, scroll, width }: { bpm: number; phase: numb
   if (!steps.length || !width || pps < FINE_PX_PER_SEC) return null
   const k = steps[steps.length - 1]
   const step = beat / k
+  /** Every how many lines a number goes (so numbers never crowd). */
+  const every = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512].find((m) => m * step * pps >= 70) ?? 512
   const t0 = scroll / pps
   const t1 = (scroll + width) / pps
   const lines = []
   for (let n = Math.floor((t0 - phase) / step); phase + n * step <= t1; n++) {
     const t = phase + n * step
     const strong = n % k === 0 ? 'beat' : n % (k / 4) === 0 ? 'quarter' : n % 4 === 0 ? 'group' : ''
-    lines.push(<span key={n} className={`fine-line ${strong}`} style={{ left: t * pps - scroll }} />)
+    // Numbers: bar.beat on a beat, the time in seconds between beats.
+    let label: string | null = null
+    if (n % every === 0) {
+      if (n % k === 0) {
+        const b = Math.round(n / k)
+        label = `${Math.floor(b / 4) + 1}.${(((b % 4) + 4) % 4) + 1}`
+      } else label = t.toFixed(t < 10 ? 4 : 3)
+    }
+    lines.push(
+      <span key={n} className={`fine-line ${strong}`} style={{ left: t * pps - scroll }}>
+        {label && <i>{label}</i>}
+      </span>,
+    )
   }
   return (
     <div className="fine-grid" aria-hidden>
       {lines}
     </div>
   )
+}
+
+/**
+ * The part as it will play: drawn under the song view at the same scale, starting where the part
+ * starts. Stretched longer it reaches past the part's end; squeezed it ends before it. The lines
+ * are the beats of the project tempo, numbered by bar.
+ */
+function StretchView({ buffer, range, seconds, bpm, pps, scroll, width, color }: { buffer: AudioBuffer; range: Chop; seconds: number; bpm: number; pps: number; scroll: number; width: number; color: string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const cv = ref.current
+    if (!cv || !width || seconds <= 0) return
+    const dpr = window.devicePixelRatio || 1
+    const H = 34
+    cv.width = Math.round(width * dpr)
+    cv.height = Math.round(H * dpr)
+    const g = cv.getContext('2d')!
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.clearRect(0, 0, width, H)
+    const x0 = range.start * pps - scroll
+    const x1 = x0 + seconds * pps
+    const left = Math.max(0, Math.floor(x0))
+    const right = Math.min(width, Math.ceil(x1))
+    if (right <= left) return
+    g.fillStyle = `${color}33`
+    g.fillRect(left, 0, right - left, H)
+    // Waveform: each pixel of the result shows the matching bit of the part.
+    const data = buffer.getChannelData(0)
+    const sr = buffer.sampleRate
+    const len = range.end - range.start
+    const k = len / seconds
+    g.fillStyle = color
+    for (let x = left; x < right; x++) {
+      const u0 = (x - x0) / pps
+      const a = Math.floor((range.start + u0 * k) * sr)
+      const b = Math.max(a + 1, Math.floor((range.start + (u0 + 1 / pps) * k) * sr))
+      let lo = 0
+      let hi = 0
+      const stride = Math.max(1, Math.floor((b - a) / 200))
+      for (let i = a; i < b && i < data.length; i += stride) {
+        const v = data[i]
+        if (v < lo) lo = v
+        if (v > hi) hi = v
+      }
+      const mid = H / 2
+      g.fillRect(x, mid - hi * (H / 2 - 2), 1, Math.max(1, (hi - lo) * (H / 2 - 2)))
+    }
+    // Beats of the project tempo, bars stronger and numbered.
+    const beat = 60 / bpm
+    const beatPx = beat * pps
+    const showBeats = beatPx >= 6
+    g.font = '600 10px ui-monospace, monospace'
+    for (let n = 0; n * beat <= seconds + 1e-6; n++) {
+      const x = x0 + n * beatPx
+      if (x < -1 || x > width + 1) continue
+      const bar = n % 4 === 0
+      if (!bar && !showBeats) continue
+      g.fillStyle = bar ? 'rgba(38,35,47,0.55)' : 'rgba(38,35,47,0.18)'
+      g.fillRect(Math.round(x), 0, 1, H)
+      if (bar && (beatPx * 4 >= 22 || n % 16 === 0)) {
+        g.fillStyle = 'rgba(38,35,47,0.75)'
+        g.fillText(String(n / 4 + 1), Math.round(x) + 3, 10)
+      }
+    }
+    g.fillStyle = color
+    if (x1 >= 0 && x1 <= width) g.fillRect(Math.round(x1) - 1, 0, 2, H)
+  }, [buffer, range, seconds, bpm, pps, scroll, width, color])
+  return <canvas ref={ref} className="stretch-view" style={{ width }} aria-hidden />
 }
