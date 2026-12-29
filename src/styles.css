@@ -209,3 +209,11 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 @media (max-width: 480px) {
   .topbar { flex-wrap: wrap; row-gap: 6px; }
 }
+
+/* Pad panel: pads centered in their space, editor sized to fit. */
+.pad-panel { grid-template-columns: minmax(0, 1fr) 320px; align-items: center; }
+.pad-panel > .pads { justify-self: center; width: 100%; }
+.field-row > * { min-width: 0; }
+.field-row input[type='range'] { width: 100%; margin: 0; }
+.insp-actions { justify-content: flex-start; }
+.inspector { align-self: stretch; justify-content: center; }
