@@ -98,11 +98,26 @@ function finish() {
   held.clear()
   justAdded.clear()
   const id = recId
-  if (id && free && takeKey) {
-    // A free take is as long as you played, rounded up to whole bars.
+  if (id && takeKey && !previewing) {
     const p = pat.patternById(id)
-    const end = Math.max(p ? Math.max(0, ...p.hits.map((h) => h.beat + 0.01)) : 0, BPB)
-    pat.updatePattern(id, (x) => void (x.length = Math.ceil(end / BPB) * BPB), takeKey)
+    if (p?.hits.length) {
+      // The take starts with its first note: no empty room before it.
+      const first = Math.min(...p.hits.map((h) => h.beat))
+      if (free) {
+        // A free take is as long as you played, rounded up to whole bars.
+        const end = Math.max(...p.hits.map((h) => h.beat - first + 0.01), BPB)
+        pat.updatePattern(id, (x) => {
+          for (const h of x.hits) h.beat -= first
+          x.length = Math.ceil(end / BPB) * BPB
+        }, takeKey)
+      } else if (first > 1e-6) {
+        // A loop goes round: turn it so the first note is at the start (the groove stays the same).
+        pat.updatePattern(id, (x) => {
+          for (const h of x.hits) h.beat = (h.beat - first + x.length) % x.length
+          x.hits.sort((a, b) => a.beat - b.beat)
+        }, takeKey)
+      }
+    } else if (free) pat.updatePattern(id, (x) => void (x.length = BPB), takeKey)
   }
   if (takeKey) useStore.getState().endGesture()
   takeKey = ''
