@@ -2,7 +2,8 @@ import * as Tone from 'tone'
 import { KIT_ID, songById, useStore, type Id } from '../store'
 import { beatsToSeconds, combine, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
 import * as pat from '../project/patterns'
-import { getMaster, trigger, wake } from './engine'
+import { getMaster, playHit, prepareHits, wake } from './engine'
+import { hitBeats } from '../project/hits'
 import { playPlaylist, setCountInClick, setKeepRunning, stopPlaylist, transportStartTime } from './transport'
 
 /**
@@ -26,6 +27,8 @@ const held = new Map<string, { hit: Id; at: number; max: number }>()
 const justAdded = new Map<Id, number>()
 let timer: ReturnType<typeof setInterval> | undefined
 let scheduledTo = 0
+/** Where in the pattern playback started (beats; Play from here). */
+let startOff = 0
 let along: Tone.Player | null = null
 
 // ---------- metronome ----------
@@ -57,7 +60,7 @@ function tick() {
   if (!p || !s.playing) return
   const bs = beatSec()
   const t0 = transportStartTime()
-  const horizon = (Tone.now() + 0.12 - t0) / bs
+  const horizon = (Tone.now() + 0.12 - t0) / bs + startOff
   const from = scheduledTo
   if (horizon <= from) return
   scheduledTo = horizon
@@ -73,16 +76,14 @@ function tick() {
       const abs = k * len + h.beat
       if (abs < from || abs >= horizon || abs < 0) continue
       if (justAdded.get(h.id) === k) continue
-      // Plays until its own length or the next hit of the same pad, whichever comes first.
-      const next = p.hits.filter((x) => x.pad === h.pad && x.id !== h.id).map((x) => ((x.beat - h.beat + len) % len) || len)
-      const gap = Math.min(len, ...next)
-      trigger(p.bank, h.pad, t0 + abs * bs, Math.min(h.length ?? Infinity, gap) * bs)
+      // Plays until its own length, the end of its sound, or the next hit of the same pad.
+      playHit(p.bank, h, t0 + (abs - startOff) * bs, hitBeats(s.project, p, h) * bs)
     }
   }
 }
 
 function startScheduler() {
-  scheduledTo = 0
+  scheduledTo = startOff
   justAdded.clear()
   clearInterval(timer)
   timer = setInterval(tick, 25)
@@ -158,6 +159,7 @@ export async function toggleRecording() {
   // Free mode always starts a fresh pattern; loop mode layers onto the open one.
   recId = free || !existing || existing.bank !== bank ? pat.newPattern(bank, Math.max(1, st.options.recBars || 1), BPB, 'Take') : existing.id
   if (free) pat.updatePattern(recId, (x) => void (x.length = 0), takeKey)
+  startOff = 0
   useStore.setState({ recording: true })
   const choice = st.options.recAlong
   const alongSong = choice !== 'none' && choice !== 'playlist' && !!songById(st, choice)
@@ -166,8 +168,8 @@ export async function toggleRecording() {
   startScheduler()
 }
 
-/** Play the open pattern on a loop (no recording). */
-export async function togglePatternPlay() {
+/** Play the open pattern on a loop (no recording), optionally from a beat inside it. */
+export async function togglePatternPlay(from = 0) {
   const st = useStore.getState()
   if (st.playing) return stopPlaylist()
   const bank = currentBank()
@@ -175,6 +177,8 @@ export async function togglePatternPlay() {
   const id = patternForBank(bank)
   const p = pat.patternById(id)
   if (!p || p.length <= 0) return
+  await prepareHits(bank, p.hits)
+  startOff = Math.max(0, Math.min(p.length - 0.001, from))
   recId = id
   previewing = true
   free = false
@@ -195,7 +199,7 @@ export function patternPosition(): number | null {
   const b = heardBeats()
   if (b < 0) return null
   if (free && useStore.getState().recording) return b
-  return p.length > 0 ? b % p.length : null
+  return p.length > 0 ? (b + startOff) % p.length : null
 }
 export const runningPatternId = () => (running() ? recId : null)
 

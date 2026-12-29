@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { KIT_ID, PAD_COLORS, SONG_COLORS, currentArrangement, useArrangement, useStore, type Arrangement, type Clip, type Id, type Project } from '../store'
 import * as Tone from 'tone'
+import { FADE_IN, FADE_OUT } from '../project/hits'
 import { barToBeat, beatToBar, beatsPerBar, beatsToSeconds, clipSound, combine, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
 import { clipEvents } from '../project/events'
 import { renderSound } from '../audio/renderSound'
@@ -42,8 +43,8 @@ async function previewClip(clip: Clip) {
     const panner = new Tone.Panner({ pan: ev.sound.pan, channelCount: 2 }).connect(getMaster().input)
     const player = new Tone.Player(r.buffer).connect(panner)
     // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
-    player.fadeIn = 0.002
-    player.fadeOut = 0.008
+    player.fadeIn = ev.fadeIn || FADE_IN
+    player.fadeOut = ev.fadeOut || FADE_OUT
     player.playbackRate = r.rate
     player.volume.value = ev.sound.gain
     player.start(t0 + at, ev.offset * r.rate, dur * r.rate)

@@ -88,6 +88,18 @@ export function PatternStrip() {
                 <span className="take-len mono">{x.length > 0 ? `${+(x.length / BPB).toFixed(2)} bar${x.length === BPB ? '' : 's'}` : '…'}</span>
                 {x.id === current?.id && !recording && (
                   <button
+                    className="take-edit"
+                    title="Open the take editor"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      set({ takeEditor: true })
+                    }}
+                  >
+                    Edit
+                  </button>
+                )}
+                {x.id === current?.id && !recording && (
+                  <button
                     className="take-x"
                     aria-label={`Delete ${x.name}`}
                     title="Delete this take (and its blocks in the playlist)"

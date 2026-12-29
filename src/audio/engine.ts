@@ -1,4 +1,6 @@
 import * as Tone from 'tone'
+import { FADE_IN, FADE_OUT } from '../project/hits'
+import type { Hit } from '../project/types'
 import { soundOfPad, useStore, type Id, type SoundSettings } from '../store'
 import { combine, resolvePad } from '../project/sound'
 import type { SoundPatch } from '../project/types'
@@ -38,7 +40,8 @@ export async function wake() {
 // ---------- pad voices ----------
 
 /** A pad's player. The rendered buffer arrives asynchronously (renderSound caches it). */
-type Voice = { sig: string; panner: Tone.Panner; player: { buffer: Tone.ToneAudioBuffer; rate: number; vol: Tone.Volume; last: { src: Tone.ToneBufferSource; end: number } | null } | null; ready: Promise<void>; token: number; dead: boolean }
+type Voice = { sig: string; panner: Tone.Panner; player: { buffer: Tone.ToneAudioBuffer; rate: number; vol: Tone.Volume; last: { src: Tone.ToneBufferSource; end: number } | null } | null; pitched: Map<number, Promise<Take>>; ready2: Map<number, Take>; ready: Promise<void>; token: number; dead: boolean }
+type Take = { buffer: Tone.ToneAudioBuffer; rate: number }
 const voices = new Map<string, Voice>()
 
 /** Quick slice + fades, no stretching (sync). Kept for callers that need an instant buffer. */
@@ -87,14 +90,25 @@ function stopVoice(v: Voice, at?: number) {
  * Every hit gets its own source: a shared player would move the stop of the previous hit when the
  * next one is scheduled, so hits would ring over each other. A new hit cuts the previous one.
  */
-function startVoice(v: Voice, at: number, duration?: number) {
+type HitOpts = { take?: Take; offset?: number; gain?: number; fadeIn?: number; fadeOut?: number }
+function startVoice(v: Voice, at: number, duration?: number, o: HitOpts = {}) {
   const pl = v.player!
+  const take = o.take ?? pl
   stopVoice(v, at)
   // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
-  const src = new Tone.ToneBufferSource({ url: pl.buffer, playbackRate: pl.rate, fadeIn: 0.002, fadeOut: 0.008 }).connect(pl.vol)
-  src.onended = () => src.dispose()
-  src.start(at)
-  const natural = at + pl.buffer.duration / pl.rate
+  const src = new Tone.ToneBufferSource({ url: take.buffer, playbackRate: take.rate, fadeIn: o.fadeIn || FADE_IN, fadeOut: o.fadeOut || FADE_OUT })
+  let gain: Tone.Gain | null = null
+  if (o.gain) {
+    gain = new Tone.Gain(Tone.dbToGain(o.gain)).connect(pl.vol)
+    src.connect(gain)
+  } else src.connect(pl.vol)
+  src.onended = () => {
+    src.dispose()
+    gain?.dispose()
+  }
+  const off = Math.max(0, o.offset ?? 0)
+  src.start(at, off * take.rate)
+  const natural = at + take.buffer.duration / take.rate - off
   const end = duration !== undefined && isFinite(duration) ? Math.min(natural, at + Math.max(0.01, duration)) : natural
   if (end < natural) src.stop(end)
   pl.last = { src, end }
@@ -119,7 +133,7 @@ function voiceFor(songId: Id, pad: number): Voice | null {
   }
   if (old) disposeVoice(old)
   const panner = new Tone.Panner({ pan: pan, channelCount: 2 }).connect(getMaster().input)
-  const v: Voice = { sig, panner, player: null, ready: Promise.resolve(), token: 0, dead: false }
+  const v: Voice = { sig, panner, player: null, ready: Promise.resolve(), token: 0, dead: false, pitched: new Map(), ready2: new Map() }
   v.ready = getSound(songId, pad).then(({ buffer, rate }) => {
     if (v.dead) return
     v.player = { buffer: new Tone.ToneAudioBuffer(buffer), rate, vol: new Tone.Volume(gain).connect(panner), last: null }
@@ -197,4 +211,48 @@ export function stopAllPads() {
     v.token++
     stopVoice(v)
   }
+}
+
+/** The pad's sound at a hit's pitch (rendered once, then reused). */
+function pitchedTake(v: Voice, songId: Id, pad: number, pitch: number): Promise<Take> {
+  let p = v.pitched.get(pitch)
+  if (!p) {
+    p = getSound(songId, pad, { pitch }).then(({ buffer, rate }) => {
+      const t = { buffer: new Tone.ToneAudioBuffer(buffer), rate }
+      v.ready2.set(pitch, t)
+      return t
+    })
+    v.pitched.set(pitch, p)
+  }
+  return p
+}
+
+/** Render everything these hits need ahead of time (pitched versions too), so playback is on time. */
+export async function prepareHits(songId: Id, hits: Hit[]) {
+  await wake()
+  const jobs: Promise<unknown>[] = []
+  for (const pad of new Set(hits.map((h) => h.pad))) {
+    const v = voiceFor(songId, pad)
+    if (!v) continue
+    jobs.push(v.ready)
+    for (const pitch of new Set(hits.filter((h) => h.pad === pad && h.pitch).map((h) => h.pitch!))) jobs.push(pitchedTake(v, songId, pad, pitch))
+  }
+  await Promise.allSettled(jobs)
+}
+
+/** Play one hit of a take at a time, for a duration (seconds), with its volume, pitch, trim and fades. */
+export function playHit(songId: Id, h: Hit, time: number, duration: number) {
+  const v = voiceFor(songId, h.pad)
+  if (!v) return
+  const token = ++v.token
+  const go = (take?: Take) => {
+    if (!v.player || v.dead || token !== v.token) return
+    startVoice(v, Math.max(time, Tone.now()), duration, { take, offset: h.trim, gain: h.gain, fadeIn: h.fadeIn, fadeOut: h.fadeOut })
+  }
+  if (h.pitch) {
+    const ready = v.ready2.get(h.pitch)
+    if (ready && v.player) go(ready)
+    else void v.ready.then(() => pitchedTake(v, songId, h.pad, h.pitch!)).then(go, () => {})
+  } else if (v.player) go()
+  else v.ready.then(() => go(), () => {})
 }

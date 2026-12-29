@@ -156,6 +156,8 @@ type State = {
   kitPick: number | null
   /** The pattern shown under the pads (and recorded into). */
   patternId: Id | null
+  /** The take editor is open (for the pattern above). */
+  takeEditor: boolean
   /** Beats left in the count-in (0 = none). */
   countIn: number
   /** Playlist position in beats. */
@@ -204,6 +206,7 @@ export const useStore = create<State>((set, get) => ({
   kitOpen: false,
   kitPick: null,
   patternId: null,
+  takeEditor: false,
   countIn: 0,
   playhead: 0,
   busy: null,

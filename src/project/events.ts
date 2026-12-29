@@ -1,8 +1,9 @@
 import type { Arrangement, Clip, Cut, Id, Project, Song, SoundSettings } from './types'
 import { combine, resolvePad, secondsToBeats } from './sound'
+import { hitPatch } from './hits'
 
 /** One sound to play: what playback and export schedule. Positions in beats, offset in played seconds. */
-export type PlayEvent = { pad?: number; trackId: Id; startBeat: number; lengthBeats: number; offset: number; song: Song; cut: Cut; sound: SoundSettings }
+export type PlayEvent = { pad?: number; trackId: Id; startBeat: number; lengthBeats: number; offset: number; song: Song; cut: Cut; sound: SoundSettings; fadeIn?: number; fadeOut?: number }
 
 /** A plain clip is one event. A pattern block is one event per hit, repeating the pattern across the block. */
 export function clipEvents(project: Project, arr: Arrangement, clip: Clip): PlayEvent[] {
@@ -24,10 +25,12 @@ export function clipEvents(project: Project, arr: Arrangement, clip: Clip): Play
           trackId: clip.trackId,
           startBeat: clip.start + Math.max(0, t),
           lengthBeats: Math.min(clip.length - t, h.length ?? Infinity),
-          offset: 0,
+          offset: h.trim ?? 0,
           song: r.song,
           cut: r.cut,
-          sound: combine(...r.patches, patch),
+          sound: combine(...r.patches, patch, hitPatch(h)),
+          fadeIn: h.fadeIn,
+          fadeOut: h.fadeOut,
         })
       }
     }

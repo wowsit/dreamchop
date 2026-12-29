@@ -1,6 +1,7 @@
 import { stopAllPads } from './audio/engine'
 import { KitChooser, KitInspector } from './components/Kit'
 import { PatternStrip } from './components/Pattern'
+import { TakeEditor } from './components/TakeEditor'
 import { useEffect } from 'react'
 import { currentArrangement, padForKey, useStore } from './store'
 import { TopBar } from './components/TopBar'
@@ -123,6 +124,7 @@ export default function App() {
               <PatternStrip />
             </section>
           )}
+          {(hasSong || kitOpen) && <TakeEditor />}
           <Playlist />
           <ClipInspector />
           <Automation />

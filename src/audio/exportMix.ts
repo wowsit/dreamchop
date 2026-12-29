@@ -1,4 +1,5 @@
 import * as Tone from 'tone'
+import { FADE_IN, FADE_OUT } from '../project/hits'
 import { Mp3Encoder } from '@breezystack/lamejs'
 import { currentArrangement, useStore } from '../store'
 import { beatsToSeconds } from '../project/sound'
@@ -21,7 +22,7 @@ export type MixOptions = {
   onlyTrack?: Id
 }
 
-type Item = { trackId: Id; start: number; offset: number; dur: number; r: Rendered; sound: SoundSettings }
+type Item = { trackId: Id; start: number; offset: number; dur: number; r: Rendered; sound: SoundSettings; fadeIn?: number; fadeOut?: number }
 
 /** Seconds of the arrangement: end of the last clip. */
 function songEnd(items: Item[]) {
@@ -65,7 +66,7 @@ export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
         durPlayed = Math.min(durPlayed, loopLen - start)
       }
       if (durPlayed <= 0.001) return null
-      return { trackId: clip.trackId, start, offset: offPlayed * r.rate, dur: durPlayed * r.rate, r, sound }
+      return { trackId: clip.trackId, start, offset: offPlayed * r.rate, dur: durPlayed * r.rate, r, sound, fadeIn: ev.fadeIn, fadeOut: ev.fadeOut }
     })
   const items = (await Promise.all(jobs)).filter((x): x is Item => !!x)
   const length = loop ? loopLen : songEnd(items) + TAIL
@@ -102,8 +103,8 @@ export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
       const panner = new Tone.Panner({ pan: it.sound.pan, channelCount: 2 }).connect(chain.input)
       const player = new Tone.Player(it.r.buffer).connect(panner)
       // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
-      player.fadeIn = 0.002
-      player.fadeOut = 0.008
+      player.fadeIn = it.fadeIn || FADE_IN
+      player.fadeOut = it.fadeOut || FADE_OUT
       player.playbackRate = it.r.rate
       player.volume.value = it.sound.gain
       player.start(it.start, it.offset, it.dur)
