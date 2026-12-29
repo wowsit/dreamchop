@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSong, useStore } from '../store'
+import { currentArrangement, useSong, useStore } from '../store'
+import { encodeMp3, renderMix, renderStems, withBusy } from '../audio/exportMix'
 import { download, wavBlob } from '../audio/render'
 import { renderForExport } from '../audio/renderSound'
 import { padSound } from '../project/sound'
@@ -10,6 +11,9 @@ export function TopBar() {
   const hasSongs = useStore((s) => s.project.songs.length > 0)
   const canUndo = useStore((s) => s.past.length > 0)
   const canRedo = useStore((s) => s.future.length > 0)
+  const advanced = useStore((s) => s.options.advanced)
+  const hasClips = useStore((s) => currentArrangement(s).clips.length > 0)
+  const loopOn = useStore((s) => currentArrangement(s).loop.on)
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
 
@@ -38,6 +42,27 @@ export function TopBar() {
     })
   }
 
+  const baseName = () => useStore.getState().project.songs[0]?.name ?? 'DreamChop'
+
+  function exportSong(kind: 'wav' | 'mp3' | 'loop') {
+    setOpen(false)
+    void withBusy(async () => {
+      const buf = await renderMix({ loopOnly: kind === 'loop' })
+      if (kind === 'mp3') download(encodeMp3(buf, 320), `${baseName()}.mp3`)
+      else download(wavBlob(buf), `${baseName()}${kind === 'loop' ? ' - loop' : ''}.wav`)
+    })
+  }
+
+  function exportStems() {
+    setOpen(false)
+    void withBusy(async () => {
+      const stems = await renderStems()
+      stems.forEach((s, i) => setTimeout(() => download(wavBlob(s.buffer), `${baseName()} - ${s.name}.wav`), i * 250))
+    })
+  }
+
+  const empty = hasClips ? undefined : 'Put something in the playlist first'
+
   return (
     <header className="topbar">
       <span className="wordmark">DreamChop</span>
@@ -53,14 +78,30 @@ export function TopBar() {
         </>
       )}
       <div className="spacer" />
-      {song && (
+      {(song || hasClips) && (
         <div className="menu" ref={menu}>
           <button className="btn" onClick={() => setOpen(!open)}>
             Export
           </button>
           {open && (
             <div className="menu-list">
-              <button onClick={exportChops}>This song's pads (.wav)</button>
+              <button onClick={() => exportSong('wav')} disabled={!hasClips} title={empty}>
+                Song (.wav)
+              </button>
+              <button onClick={() => exportSong('mp3')} disabled={!hasClips} title={empty}>
+                Song (.mp3)
+              </button>
+              {loopOn && (
+                <button onClick={() => exportSong('loop')} disabled={!hasClips} title={empty}>
+                  Loop only (.wav)
+                </button>
+              )}
+              {advanced && (
+                <button onClick={exportStems} disabled={!hasClips} title={empty}>
+                  Stems, one per track (.wav)
+                </button>
+              )}
+              {song && <button onClick={exportChops}>This song's pads (.wav)</button>}
             </div>
           )}
         </div>
