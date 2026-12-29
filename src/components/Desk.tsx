@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ORIGINAL, WINDOWS, availWins, joinsOf, pinAll, snapMove, snapResize, useDesk } from '../ui/desk'
+import { HORIZONTAL, ORIGINAL, WINDOWS, horizontalWins, isBuiltIn, availWins, joinsOf, pinAll, snapMove, snapResize, useDesk, type Rect } from '../ui/desk'
 import './Desk.css'
 
 const MIN_W = 220
@@ -17,6 +17,99 @@ function overTopBar(x: number, y: number) {
 const shown = (id: string) => {
   const el = document.querySelector<HTMLElement>(`[data-win="${id}"]`)
   return !!el && el.style.display !== 'none'
+}
+
+
+type Box = Rect & { id: string }
+const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Move a box to a spot with a soft slide instead of a jump. */
+function glide(id: string, r: Partial<Rect>) {
+  const el = document.querySelector<HTMLElement>(`[data-win="${id}"]`)
+  if (el && !reduced()) {
+    el.dataset.settle = '1'
+    clearTimeout(Number(el.dataset.settleT))
+    el.dataset.settleT = String(window.setTimeout(() => delete el.dataset.settle, 320))
+  }
+  useDesk.getState().place(id, r)
+}
+
+/** Put a box away into the top bar with a short shrink. */
+export function putAway(id: string, back?: Partial<Rect>) {
+  const el = document.querySelector<HTMLElement>(`[data-win="${id}"]`)
+  const done = () => {
+    if (el) delete el.dataset.leave
+    useDesk.getState().place(id, { ...back, hidden: true })
+  }
+  if (!el || reduced()) return done()
+  el.dataset.leave = '1'
+  window.setTimeout(done, 170)
+}
+
+const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+
+/** The shortest way to slide `o` out from under `r`. */
+function slideOut(r: Rect, o: Rect) {
+  const options = [
+    { x: r.x + r.w - o.x, y: 0 },
+    { x: r.x - (o.x + o.w), y: 0 },
+    { x: 0, y: r.y + r.h - o.y },
+    { x: 0, y: Math.max(r.y - (o.y + o.h), -o.y) },
+  ].filter((v) => o.y + v.y >= 0 && (v.x !== 0 || v.y !== 0))
+  return options.reduce((a, b) => (Math.abs(a.x) + Math.abs(a.y) <= Math.abs(b.x) + Math.abs(b.y) ? a : b))
+}
+
+/** While dragging: boxes you pass over lean a little out of the way (only a hint, they don't move). */
+function makeRoom(r: Rect | null, others: Box[], off: boolean) {
+  for (const o of others) {
+    const el = document.querySelector<HTMLElement>(`[data-win="${o.id}"]`)
+    if (!el) continue
+    const a = r && !off ? area(r, o) : 0
+    if (!a || reduced()) {
+      el.style.translate = ''
+      continue
+    }
+    const v = slideOut(r!, o)
+    const len = Math.hypot(v.x, v.y) || 1
+    const k = Math.min(18, len * 0.25) / len
+    el.style.translate = `${Math.round(v.x * k)}px ${Math.round(v.y * k)}px`
+  }
+}
+
+/** On drop: a box that is now mostly covered slides out, just far enough to sit beside it. */
+function settleAround(r: Rect, others: Box[]): [string, Rect][] {
+  const out: [string, Rect][] = []
+  for (const o of others) {
+    const a = area(r, o)
+    if (a < 0.3 * Math.min(r.w * r.h, o.w * o.h)) continue
+    const v = slideOut(r, o)
+    out.push([o.id, { ...o, x: Math.max(-o.w + 120, o.x + v.x), y: Math.max(0, o.y + v.y) }])
+  }
+  return out
+}
+
+/** Thin lines where the moving box lines up with another one. */
+function drawGuides(r: Rect | null, others: Rect[]) {
+  const desk = document.querySelector('.desk')
+  if (!desk) return
+  let g = desk.querySelector<HTMLElement>(':scope > .desk-guides')
+  if (!g) {
+    g = document.createElement('div')
+    g.className = 'desk-guides'
+    desk.appendChild(g)
+  }
+  if (!r) return void (g.innerHTML = '')
+  const lines: string[] = []
+  const eq = (a: number, b: number) => Math.abs(a - b) < 0.5
+  for (const o of others) {
+    const y1 = Math.min(r.y, o.y)
+    const y2 = Math.max(r.y + r.h, o.y + o.h)
+    const x1 = Math.min(r.x, o.x)
+    const x2 = Math.max(r.x + r.w, o.x + o.w)
+    for (const a of [r.x, r.x + r.w]) for (const b of [o.x, o.x + o.w]) if (eq(a, b)) lines.push(`<i style="left:${a}px;top:${y1}px;width:1px;height:${y2 - y1}px"></i>`)
+    for (const a of [r.y, r.y + r.h]) for (const b of [o.y, o.y + o.h]) if (eq(a, b)) lines.push(`<i style="left:${x1}px;top:${a}px;height:1px;width:${x2 - x1}px"></i>`)
+  }
+  g.innerHTML = lines.join('')
 }
 
 const INTERACTIVE = 'button, input, select, textarea, a, label, canvas, svg, [role="button"], [draggable="true"], .pad, .pl-scroll, .wave, .beat-grid, .chop-track'
@@ -56,6 +149,19 @@ export function Win({ id, children, closable = true }: { id: string; children: R
 
   const { front, place } = useDesk.getState()
 
+  // Coming back from the top bar: a short grow-in.
+  const wasHidden = useRef(!!st.hidden)
+  useEffect(() => {
+    const el = root.current
+    if (wasHidden.current && !st.hidden && el && !reduced()) {
+      el.dataset.appear = '1'
+      const t = window.setTimeout(() => delete el.dataset.appear, 260)
+      wasHidden.current = false
+      return () => clearTimeout(t)
+    }
+    wasHidden.current = !!st.hidden
+  }, [st.hidden])
+
   /** Where it is now, as a floating window (a box in the page comes out of it right where it is). */
   function rectNow() {
     const s0 = useDesk.getState().wins[id] ?? {}
@@ -69,17 +175,21 @@ export function Win({ id, children, closable = true }: { id: string; children: R
     if (e.button !== 0 || useDesk.getState().locked) return
     e.preventDefault()
     e.stopPropagation()
-    // Everything gets pinned where it is first: nothing else moves while you move this one.
+    // Everything gets pinned where it is first: nothing jumps while you move this one.
     pinAll()
     front(id)
     const wins0 = useDesk.getState().wins
     const s0 = rectNow()
-    const others = Object.entries(wins0)
-      .filter(([k, w]) => k !== id && w.x !== undefined && !w.hidden && shown(k))
-      .map(([, w]) => ({ x: w.x!, y: w.y!, w: w.w!, h: w.h! }))
+    const others: Box[] = Object.entries(wins0)
+      .filter(([k, w]) => k !== id && k !== 'bar' && w.x !== undefined && !w.hidden && shown(k))
+      .map(([k, w]) => ({ id: k, x: w.x!, y: w.y!, w: w.w!, h: w.h! }))
+    const barRect = wins0.bar?.x !== undefined && shown('bar') ? [{ id: 'bar', x: wins0.bar.x!, y: wins0.bar.y!, w: wins0.bar.w!, h: wins0.bar.h! }] : []
+    const snapTo = [...others, ...barRect]
+    const el = root.current!
     const x0 = e.clientX
     const y0 = e.clientY
     let started = false
+    let cur: Rect = { ...s0 }
     // Magnets: an edge sticks once it snaps, and lets go only when you pull clearly further.
     const stuck: { x: number | null; y: number | null } = { x: null, y: null }
     const RELEASE = 28
@@ -89,20 +199,30 @@ export function Win({ id, children, closable = true }: { id: string; children: R
       stuck[axis] = snapped !== raw ? snapped : null
       return snapped
     }
+    // For a little throw when you let go.
+    const trail: { x: number; y: number; t: number }[] = []
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - x0
       const dy = ev.clientY - y0
       if (!started && Math.abs(dx) + Math.abs(dy) < 4) return
-      if (!started) document.body.classList.add('desk-dragging')
+      if (!started) {
+        document.body.classList.add('desk-dragging')
+        el.dataset.drag = mode === 'move' ? 'move' : 'size'
+      }
       started = true
       if (mode === 'move') {
         overBar = closable && overTopBar(ev.clientX, ev.clientY)
         document.body.classList.toggle('desk-drop-bar', overBar)
         const r = { ...s0, x: s0.x + dx, y: s0.y + dy }
-        const sn = ev.shiftKey ? r : snapMove(r, others)
+        const sn = ev.shiftKey ? r : snapMove(r, snapTo)
         const x = ev.shiftKey ? r.x : stick('x', r.x, sn.x)
         const y = ev.shiftKey ? r.y : stick('y', r.y, sn.y)
-        place(id, { ...s0, x: Math.max(-s0.w + 120, x), y: Math.max(0, y) })
+        cur = { ...s0, x: Math.max(-s0.w + 120, x), y: Math.max(0, y) }
+        place(id, cur)
+        trail.push({ x: ev.clientX, y: ev.clientY, t: ev.timeStamp })
+        if (trail.length > 6) trail.shift()
+        drawGuides(cur, snapTo)
+        makeRoom(cur, others, overBar)
         return
       }
       let p = { ...s0 }
@@ -112,24 +232,55 @@ export function Win({ id, children, closable = true }: { id: string; children: R
         p.w = s0.w - dx
         p.x = s0.x + dx
       }
-      if (!ev.shiftKey) p = snapResize(p, mode, others)
+      if (!ev.shiftKey) p = snapResize(p, mode, snapTo)
       if (p.w < MIN_W) {
         if (mode.includes('l')) p.x = s0.x + s0.w - MIN_W
         p.w = MIN_W
       }
       p.h = Math.max(MIN_H, p.h)
+      cur = p
       place(id, p)
+      drawGuides(cur, snapTo)
     }
     let overBar = false
-    const up = () => {
+    const up = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       document.body.classList.remove('desk-dragging', 'desk-drop-bar')
+      delete el.dataset.drag
+      drawGuides(null, [])
+      makeRoom(null, others, false)
+      if (!started) return
       // Dropped on the top bar: it goes away into the bar, and comes back from there where it was.
-      if (overBar) place(id, { ...s0, hidden: true })
+      if (overBar) {
+        putAway(id, { ...s0 })
+        return
+      }
+      if (mode !== 'move') return
+      // A short glide in the direction you threw it, unless a magnet holds that side.
+      let end = { ...cur }
+      const first = trail[0]
+      const dt = first ? ev.timeStamp - first.t : 0
+      if (!ev.shiftKey && first && dt > 0 && dt < 160) {
+        const cap = (v: number) => Math.max(-90, Math.min(90, v))
+        const vx = (ev.clientX - first.x) / dt
+        const vy = (ev.clientY - first.y) / dt
+        if (stuck.x === null && Math.abs(vx) > 0.6) end.x += cap(vx * 110)
+        if (stuck.y === null && Math.abs(vy) > 0.6) end.y += cap(vy * 110)
+        if (end.x !== cur.x || end.y !== cur.y) {
+          const sn = snapMove(end, snapTo)
+          end = { ...end, x: Math.max(-end.w + 120, sn.x), y: Math.max(0, sn.y) }
+        }
+      }
+      // Boxes that ended up mostly under this one slide aside, just far enough.
+      const pushes = settleAround(end, others)
+      if (end.x !== cur.x || end.y !== cur.y) glide(id, end)
+      for (const [k, r] of pushes) glide(k, r)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
 
   /** The empty part of a box's header also drags it. */
@@ -160,6 +311,11 @@ export function Win({ id, children, closable = true }: { id: string; children: R
 /** The desk: dotted background, as tall as the windows on it. */
 export function Desk({ children }: { children: ReactNode }) {
   const wins = useDesk((s) => s.wins)
+  // The horizontal default is worked out for this screen the first time the desk shows.
+  useLayoutEffect(() => {
+    const d = useDesk.getState()
+    if (d.layoutName === HORIZONTAL && Object.keys(d.wins).length === 0) useDesk.setState({ wins: horizontalWins() })
+  }, [])
   const h = Math.max(0, ...Object.values(wins).filter((w) => !w.hidden && w.x !== undefined).map((w) => w.y! + w.h!)) + 40
   return (
     <main className="desk workspace" style={{ minHeight: h }}>
@@ -195,7 +351,7 @@ export function Dock() {
   return (
     <div className="dock" ref={ref}>
       <button className={`dock-menu-btn ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title="Boxes and layouts">
-        {name || ORIGINAL} <span aria-hidden>▾</span>
+        {name || HORIZONTAL} <span aria-hidden>▾</span>
       </button>
       <button
         className={`dock-lock ${locked ? 'on' : ''}`}
@@ -211,7 +367,7 @@ export function Dock() {
           {WINDOWS.filter((w) => w.id !== 'bar' && on.has(w.id)).map((w) => {
             const hidden = !!wins[w.id]?.hidden
             return (
-              <button key={w.id} role="menuitemcheckbox" aria-checked={!hidden} className="dock-menu-item" onClick={() => d.toggle(w.id)} title={hidden ? `Bring ${w.title} back` : `Put ${w.title} away`}>
+              <button key={w.id} role="menuitemcheckbox" aria-checked={!hidden} className="dock-menu-item" onClick={() => (hidden ? d.show(w.id) : putAway(w.id))} title={hidden ? `Bring ${w.title} back` : `Put ${w.title} away`}>
                 <span className="dock-check">{hidden ? '' : '✓'}</span>
                 {w.title}
               </button>
@@ -219,7 +375,7 @@ export function Dock() {
           })}
           <div className="dock-menu-sep" />
           <div className="dock-menu-label">Layouts</div>
-          {Object.keys(layouts).map((n) => (
+          {[HORIZONTAL, ORIGINAL, ...Object.keys(layouts).filter((n) => !isBuiltIn(n))].map((n) => (
             <button
               key={n}
               role="menuitemradio"
@@ -239,14 +395,14 @@ export function Dock() {
             onClick={() => {
               setOpen(false)
               pinAll()
-              const n = window.prompt('Name this layout', name && name !== ORIGINAL ? name : 'My layout')?.trim()
+              const n = window.prompt('Name this layout', name && !isBuiltIn(name) ? name : 'My layout')?.trim()
               if (n) useDesk.getState().saveLayout(n)
             }}
           >
             <span className="dock-check" />
             Save this layout…
           </button>
-          {name && name !== ORIGINAL && layouts[name] && (
+          {name && !isBuiltIn(name) && layouts[name] && (
             <button
               className="dock-menu-item danger"
               onClick={() => {

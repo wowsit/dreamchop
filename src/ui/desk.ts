@@ -26,15 +26,56 @@ export const WINDOWS: { id: string; title: string }[] = [
 const KEY = 'dreamchop.desk2'
 /** The first saved layout: everything where it was at the start (can't be deleted). */
 export const ORIGINAL = 'Original'
+/** The default layout: boxes side by side across the screen, worked out for its size. */
+export const HORIZONTAL = 'Horizontal'
+const BUILT_IN = [HORIZONTAL, ORIGINAL]
+export const isBuiltIn = (n: string) => BUILT_IN.includes(n)
+
+/** Boxes side by side: library, song and pads on top; playlist and output/mixer below; the rest under. */
+export function horizontalWins(): Wins {
+  const desk = document.querySelector('.desk')?.getBoundingClientRect()
+  const left = desk ? desk.left + window.scrollX : 0
+  const W = Math.max(900, document.documentElement.clientWidth - 24)
+  const H = Math.max(640, window.innerHeight)
+  const G = 10
+  const x0 = 12 - left
+  const top = 64
+  const h1 = Math.round((H - top - 12) * 0.5)
+  const h2 = H - top - 12 - h1 - G
+  const col = (f: number) => Math.round((W - 2 * G) * f)
+  const libW = col(0.22)
+  const songW = col(0.42)
+  const padW = W - libW - songW - 2 * G
+  const plW = Math.round((W - G) * 0.72)
+  const sideW = W - plW - G
+  const y2 = top + h1 + G
+  const y3 = y2 + h2 + G
+  return {
+    bar: { x: x0, y: 6, w: W, h: 48 },
+    library: { x: x0, y: top, w: libW, h: h1 },
+    song: { x: x0 + libW + G, y: top, w: songW, h: h1 },
+    pads: { x: x0 + libW + songW + 2 * G, y: top, w: padW, h: h1 },
+    playlist: { x: x0, y: y2, w: plW, h: h2 },
+    output: { x: x0 + plW + G, y: y2, w: sideW, h: 170 },
+    mixer: { x: x0 + plW + G, y: y2 + 170 + G, w: sideW, h: Math.max(160, h2 - 170 - G) },
+    beat: { x: x0, y: y3, w: Math.round(W * 0.6), h: 420 },
+    clip: { x: x0 + Math.round(W * 0.6) + G, y: y3, w: W - Math.round(W * 0.6) - G, h: 200 },
+    automation: { x: x0 + Math.round(W * 0.6) + G, y: y3 + 200 + G, w: W - Math.round(W * 0.6) - G, h: 210 },
+  }
+}
 type Saved = { wins: Wins; order: string[]; layouts: Record<string, Wins>; locked: boolean; layoutName: string }
 function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
-    if (s?.wins) return { wins: s.wins, order: s.order ?? [], layouts: { [ORIGINAL]: {}, ...(s.layouts ?? {}) }, locked: s.locked ?? true, layoutName: s.layoutName ?? ORIGINAL }
+    if (s?.wins) {
+      // Once: the old default (nothing moved) becomes the new horizontal default.
+      const fresh = !(s as { v?: number }).v && Object.keys(s.wins).length === 0
+      return { wins: s.wins, order: s.order ?? [], layouts: { ...(s.layouts ?? {}), [HORIZONTAL]: {}, [ORIGINAL]: {} }, locked: s.locked ?? true, layoutName: fresh ? HORIZONTAL : (s.layoutName ?? ORIGINAL) }
+    }
   } catch {
     /* fall back to the default */
   }
-  return { wins: {}, order: [], layouts: { [ORIGINAL]: {} }, locked: true, layoutName: ORIGINAL }
+  return { wins: {}, order: [], layouts: { [HORIZONTAL]: {}, [ORIGINAL]: {} }, locked: true, layoutName: HORIZONTAL }
 }
 
 type Desk = Saved & {
@@ -65,22 +106,23 @@ export const useDesk = create<Desk>((set, get) => ({
     get().place(id, { hidden: false })
     get().front(id)
   },
-  reset: () => set({ wins: {}, order: [] }),
-  saveLayout: (name) => name !== ORIGINAL && set({ layouts: { ...get().layouts, [name]: structuredClone(get().wins) }, layoutName: name }),
+  reset: () => set({ wins: horizontalWins(), order: [], layoutName: HORIZONTAL }),
+  saveLayout: (name) => !isBuiltIn(name) && set({ layouts: { ...get().layouts, [name]: structuredClone(get().wins) }, layoutName: name }),
   useLayout: (name) => {
+    if (name === HORIZONTAL) return set({ wins: horizontalWins(), layoutName: name })
     const l = get().layouts[name]
     if (l) set({ wins: structuredClone(l), layoutName: name })
   },
   deleteLayout: (name) => {
-    if (name === ORIGINAL) return
+    if (isBuiltIn(name)) return
     const l = { ...get().layouts }
     delete l[name]
-    set({ layouts: l, layoutName: ORIGINAL })
+    set({ layouts: l, layoutName: HORIZONTAL })
   },
   setLocked: (v) => set({ locked: v }),
 }))
 
-useDesk.subscribe((s) => localStorage.setItem(KEY, JSON.stringify({ wins: s.wins, order: s.order, layouts: s.layouts, locked: s.locked, layoutName: s.layoutName })))
+useDesk.subscribe((s) => localStorage.setItem(KEY, JSON.stringify({ wins: s.wins, order: s.order, layouts: s.layouts, locked: s.locked, layoutName: s.layoutName, v: 2 })))
 
 /**
  * Pin every box that still sits in the page at the spot where it is now. Done before anything
