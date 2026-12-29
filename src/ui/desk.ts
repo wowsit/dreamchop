@@ -26,15 +26,15 @@ export const WINDOWS: { id: string; title: string }[] = [
 const KEY = 'dreamchop.desk2'
 /** The first saved layout: everything where it was at the start (can't be deleted). */
 export const ORIGINAL = 'Original'
-type Saved = { wins: Wins; order: string[]; layouts: Record<string, Wins> }
+type Saved = { wins: Wins; order: string[]; layouts: Record<string, Wins>; locked: boolean; layoutName: string }
 function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
-    if (s?.wins) return { wins: s.wins, order: s.order ?? [], layouts: { [ORIGINAL]: {}, ...(s.layouts ?? {}) } }
+    if (s?.wins) return { wins: s.wins, order: s.order ?? [], layouts: { [ORIGINAL]: {}, ...(s.layouts ?? {}) }, locked: s.locked ?? true, layoutName: s.layoutName ?? ORIGINAL }
   } catch {
     /* fall back to the default */
   }
-  return { wins: {}, order: [], layouts: { [ORIGINAL]: {} } }
+  return { wins: {}, order: [], layouts: { [ORIGINAL]: {} }, locked: true, layoutName: ORIGINAL }
 }
 
 type Desk = Saved & {
@@ -46,6 +46,7 @@ type Desk = Saved & {
   saveLayout: (name: string) => void
   useLayout: (name: string) => void
   deleteLayout: (name: string) => void
+  setLocked: (v: boolean) => void
 }
 
 export const useDesk = create<Desk>((set, get) => ({
@@ -65,20 +66,41 @@ export const useDesk = create<Desk>((set, get) => ({
     get().front(id)
   },
   reset: () => set({ wins: {}, order: [] }),
-  saveLayout: (name) => name !== ORIGINAL && set({ layouts: { ...get().layouts, [name]: structuredClone(get().wins) } }),
+  saveLayout: (name) => name !== ORIGINAL && set({ layouts: { ...get().layouts, [name]: structuredClone(get().wins) }, layoutName: name }),
   useLayout: (name) => {
     const l = get().layouts[name]
-    if (l) set({ wins: structuredClone(l) })
+    if (l) set({ wins: structuredClone(l), layoutName: name })
   },
   deleteLayout: (name) => {
     if (name === ORIGINAL) return
     const l = { ...get().layouts }
     delete l[name]
-    set({ layouts: l })
+    set({ layouts: l, layoutName: ORIGINAL })
   },
+  setLocked: (v) => set({ locked: v }),
 }))
 
-useDesk.subscribe((s) => localStorage.setItem(KEY, JSON.stringify({ wins: s.wins, order: s.order, layouts: s.layouts })))
+useDesk.subscribe((s) => localStorage.setItem(KEY, JSON.stringify({ wins: s.wins, order: s.order, layouts: s.layouts, locked: s.locked, layoutName: s.layoutName })))
+
+/**
+ * Pin every box that still sits in the page at the spot where it is now. Done before anything
+ * moves, so moving one box never makes the others jump (no "picture in a Word document").
+ */
+export function pinAll() {
+  const desk = document.querySelector('.desk')
+  if (!desk) return
+  const d = desk.getBoundingClientRect()
+  const wins = { ...useDesk.getState().wins }
+  let changed = false
+  document.querySelectorAll<HTMLElement>('.win.flow[data-win]').forEach((el) => {
+    if (el.style.display === 'none') return
+    const r = el.getBoundingClientRect()
+    const id = el.dataset.win!
+    wins[id] = { ...wins[id], x: r.left - d.left, y: r.top - d.top, w: r.width, h: r.height }
+    changed = true
+  })
+  if (changed) useDesk.setState({ wins })
+}
 
 /** Windows that are there and have something to show (Clip only while a clip is open, …). */
 const avail = new Set<string>()

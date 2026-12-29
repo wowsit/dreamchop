@@ -133,29 +133,22 @@ body.desk-dragging * {
   width: 200px;
 }
 
-/* ---------- window list, inside the top bar (looks like the rest of it) ---------- */
-.dock {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.dock-item {
-  height: 26px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 0;
-  background: transparent;
-  font-size: 12.5px;
-  color: var(--ink-2, #555);
-  cursor: pointer;
-}
-/* On screen: grayed out. Put away: shown normally, to bring it back. */
-.dock-item { color: var(--ink-3, #aaa); }
-.dock-item:hover { background: rgba(60, 52, 80, 0.07); color: var(--ink-2, #555); }
-.dock-item.off { color: var(--ink, #222); font-weight: 600; }
-.dock-layouts { font-size: 12px; height: 26px; margin-left: 6px; }
+/* ---------- one menu in the top bar, with the lock ---------- */
+.dock { position: relative; display: flex; align-items: center; gap: 2px; }
+.dock-menu-btn { height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 12.5px; color: var(--ink, #222); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.dock-menu-btn:hover, .dock-menu-btn.open { border-color: var(--line-strong, #bbb); }
+.dock-menu-btn span { font-size: 9px; color: var(--ink-3, #999); }
+.dock-lock { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-size: 13px; opacity: 0.55; }
+.dock-lock:hover { background: rgba(60, 52, 80, 0.07); opacity: 1; }
+.dock-lock:not(.on) { opacity: 1; background: rgba(124, 108, 220, 0.14); }
+.dock-menu { position: absolute; top: 34px; left: 0; z-index: 60; min-width: 200px; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(30, 24, 45, 0.16); display: flex; flex-direction: column; }
+.dock-menu-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3, #999); padding: 6px 8px 3px; }
+.dock-menu-item { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; font-size: 12.5px; text-align: left; cursor: pointer; color: var(--ink, #222); }
+.dock-menu-item:hover { background: rgba(60, 52, 80, 0.07); }
+.dock-menu-item.danger { color: #c4453c; }
+.dock-check { width: 14px; text-align: center; color: #7c6cdc; }
+.dock-menu-sep { height: 1px; background: var(--line); margin: 5px 4px; }
+.win.locked .panel-head, .win.locked .topbar { cursor: auto; }
 .win[data-win='bar'].float > .win-body > .topbar { padding: 0 14px; }
 .win[data-win='bar'].float { height: auto !important; }
 .win[data-win='bar'] > .win-body { overflow: visible !important; }
