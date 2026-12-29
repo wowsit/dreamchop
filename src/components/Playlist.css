@@ -59,7 +59,7 @@
 .pl-linked { font-size: 10px; font-weight: 500; color: rgba(38, 35, 47, 0.6); }
 .pl-clip-wave { display: block; width: 100%; height: calc(100% - 18px); pointer-events: none; }
 
-.pl-playhead { position: absolute; top: 0; bottom: 0; left: 172px; width: 0; border-left: 1.5px solid #d4544a; pointer-events: none; z-index: 5; }
+.pl-playhead { position: absolute; top: 0; bottom: 0; left: 172px; width: 0; border-left: 1.5px solid #d4544a; pointer-events: none; z-index: 5; will-change: transform; }
 
 .clip-inspector { display: grid; gap: 12px; }
 .swatches { display: flex; gap: 4px; }
@@ -90,5 +90,9 @@
 .pl-menu-swatch { width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; display: inline-block; vertical-align: -1px; }
 /* Loop off: no loop row (the bar numbers take its place). Loop on, nothing chosen yet: the row asks for a drag. */
 .pl-ruler.noloop { grid-template-rows: 16px 0 32px; }
-.pl-ruler.picking .pl-loop { animation: loop-pick 1.2s ease-in-out infinite; }
+.pl-loop-band { position: absolute; top: 0; bottom: 0; background: rgba(232, 112, 58, 0.28); border-top: 3px solid #e8703a; box-sizing: border-box; pointer-events: none; }
+.pl-loop-edge { position: absolute; top: -3px; bottom: 0; width: 2px; background: #e8703a; }
+.pl-loop-edge.l { left: 0; }
+.pl-loop-edge.r { right: 0; }
+.pl-loop-dim { position: absolute; top: 0; bottom: 0; background: rgba(38, 35, 47, 0.07); pointer-events: none; z-index: 2; }
 @keyframes loop-pick { 50% { background: #e6e2f1; } }

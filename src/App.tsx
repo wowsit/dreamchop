@@ -1,4 +1,5 @@
 import { stopAllPads } from './audio/engine'
+import { KitSounds } from './components/KitSounds'
 import { backgroundPause } from './audio/pause'
 import { KitChooser, KitInspector } from './components/Kit'
 import { PatternStrip } from './components/Pattern'
@@ -72,6 +73,11 @@ export default function App() {
         const under = currentArrangement(st).clips.filter((c) => c.start < at && at < c.start + c.length).map((c) => c.id)
         return void pl.splitClips(st.selectedClips.length ? st.selectedClips : under, at)
       }
+      // Ctrl+D (like FL Studio): no time selection, so nothing loops.
+      if (ctrl && k === 'd') {
+        e.preventDefault()
+        return pl.setLoop({ on: false })
+      }
       if (ctrl && k === 'b') {
         e.preventDefault()
         return pl.duplicateClips(st.selectedClips)
@@ -131,6 +137,7 @@ export default function App() {
             <section className="panel pad-panel">
               <Pads />
               {kitOpen ? <KitInspector /> : <PadInspector />}
+              <KitSounds />
               <PatternStrip />
             </section>
           )}

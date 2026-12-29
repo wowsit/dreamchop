@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import * as pads from '../project/pads'
 import { KIT_ID, PAD_COLORS, SONG_COLORS, currentArrangement, useArrangement, useStore, type Arrangement, type Clip, type Id, type Project } from '../store'
 import * as Tone from 'tone'
@@ -184,8 +185,28 @@ export function Playlist() {
   const playhead = useStore((s) => s.playhead)
   const selected = useStore((s) => s.selectedClips)
   const gridOpt = useStore((s) => s.options.grid)
-  const [ppb, setPpb] = useState(22) // pixels per beat
+  const [ppb, setPpb] = useState(() => Number(localStorage.getItem('dreamchop.zoom')) || 22) // pixels per beat
   const scroller = useRef<HTMLDivElement>(null)
+  /** When you last scrolled or zoomed yourself (following the playhead waits a moment after). */
+  const userScrolled = useRef(0)
+  // Zoom and scroll position are remembered between visits.
+  useEffect(() => localStorage.setItem('dreamchop.zoom', String(ppb)), [ppb])
+  useEffect(() => {
+    const sc = scroller.current
+    if (!sc) return
+    const saved = Number(localStorage.getItem('dreamchop.scroll'))
+    if (saved > 0) requestAnimationFrame(() => (sc.scrollLeft = saved))
+    let t: ReturnType<typeof setTimeout> | undefined
+    const onScroll = () => {
+      clearTimeout(t)
+      t = setTimeout(() => localStorage.setItem('dreamchop.scroll', String(Math.round(sc.scrollLeft))), 250)
+    }
+    sc.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      clearTimeout(t)
+      sc.removeEventListener('scroll', onScroll)
+    }
+  }, [])
   const head = useRef<HTMLDivElement>(null)
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
 
@@ -211,7 +232,8 @@ export function Playlist() {
       const x = livePosition() * ppb
       if (head.current) head.current.style.transform = `translateX(${x}px)`
       const sc = scroller.current
-      if (sc && useStore.getState().playing && useStore.getState().options.follow) {
+      // Follow the playhead, but not while (or just after) you scroll or zoom yourself.
+      if (sc && useStore.getState().playing && useStore.getState().options.follow && performance.now() > userScrolled.current + 1500) {
         const view = sc.clientWidth - HEAD_W
         if (x > sc.scrollLeft + view - 40 || x < sc.scrollLeft) sc.scrollLeft = Math.max(0, x - 60)
       }
@@ -233,13 +255,28 @@ export function Playlist() {
         return
       }
       e.preventDefault()
+      userScrolled.current = performance.now()
       const x = e.clientX - sc.getBoundingClientRect().left - HEAD_W + sc.scrollLeft
       const beat = x / ppbRef.current
       const next = Math.max(2, Math.min(400, ppbRef.current * Math.exp(-e.deltaY * 0.0025)))
       ppbRef.current = next
-      setPpb(next)
-      requestAnimationFrame(() => (sc.scrollLeft = Math.max(0, beat * next - (x - sc.scrollLeft))))
+      // One redraw per screen frame, however many wheel steps come in.
+      zoomAnchor = { beat, x: x - sc.scrollLeft }
+      if (zoomFrame) return
+      zoomFrame = requestAnimationFrame(() => {
+        zoomFrame = 0
+        const z = ppbRef.current
+        flushSync(() => setPpb(z))
+        if (zoomAnchor) sc.scrollLeft = Math.max(0, zoomAnchor.beat * z - zoomAnchor.x)
+      })
     }
+    let zoomFrame = 0
+    let zoomAnchor: { beat: number; x: number } | null = null
+    // Your own scrolling (wheel sideways, scrollbar, touchpad) pauses following the playhead.
+    const mine = () => (userScrolled.current = performance.now())
+    sc.addEventListener('wheel', mine, { passive: true })
+    const barDown = (e: PointerEvent) => e.target === sc && mine()
+    sc.addEventListener('pointerdown', barDown)
     // Middle button: drag = move around; click on a clip (without moving) = delete it.
     let pan: { x: number; y: number; l: number; t: number; clip: string | null; moved: boolean } | null = null
     const down = (e: MouseEvent) => {
@@ -251,6 +288,7 @@ export function Playlist() {
     const move = (e: MouseEvent) => {
       if (!pan) return
       if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 4) pan.moved = true
+      userScrolled.current = performance.now()
       sc.scrollLeft = pan.l - (e.clientX - pan.x)
       sc.scrollTop = pan.t - (e.clientY - pan.y)
     }
@@ -263,6 +301,9 @@ export function Playlist() {
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
     return () => {
+      cancelAnimationFrame(zoomFrame)
+      sc.removeEventListener('wheel', mine)
+      sc.removeEventListener('pointerdown', barDown)
       sc.removeEventListener('wheel', onWheel)
       sc.removeEventListener('mousedown', down)
       window.removeEventListener('mousemove', move)
@@ -399,23 +440,25 @@ export function Playlist() {
   }
 
   // ---------- ruler: seek, loop, markers ----------
+  /**
+   * Timeline, like FL Studio: click = move the playhead; drag = select time, which then loops;
+   * drag an edge of the selection to change it; right-click or double-click = no selection.
+   */
   function onRulerDown(e: React.PointerEvent) {
     if (e.button !== 0) return
-    const go = (ev: { clientX: number; clientY: number }) => seek(pl.snap(at(ev.clientX, ev.clientY).beat))
-    go(e)
-    const move = (ev: PointerEvent) => !useStore.getState().playing && go(ev)
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-  function onLoopDown(e: React.PointerEvent) {
-    if (e.button !== 0) return
-    const b0 = pl.snap(at(e.clientX, e.clientY).beat)
+    const lp = currentArrangement(useStore.getState()).loop
+    const has = lp.on && lp.end > lp.start
+    const raw0 = at(e.clientX, e.clientY).beat
+    const near = (b: number) => Math.abs((raw0 - b) * ppb) < 7
+    const fixed = has && near(lp.start) ? lp.end : has && near(lp.end) ? lp.start : null
+    const b0 = fixed ?? pl.snap(raw0)
+    const x0 = e.clientX
     const key = `loop-${Date.now()}`
+    let moved = false
+    if (fixed === null) seek(pl.snap(raw0))
     const move = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientX - x0) < 4) return
+      moved = true
       const b1 = pl.snap(at(ev.clientX, ev.clientY).beat)
       if (b1 === b0) return
       pl.setLoop({ start: Math.min(b0, b1), end: Math.max(b0, b1), on: true }, key)
@@ -424,9 +467,16 @@ export function Playlist() {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       useStore.getState().endGesture()
+      // A new selection starts playing from its start (when stopped).
+      const l = currentArrangement(useStore.getState()).loop
+      if (moved && fixed === null && !useStore.getState().playing && l.on) seek(l.start)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+  }
+  const clearLoop = (e: React.MouseEvent) => {
+    e.preventDefault()
+    pl.setLoop({ on: false })
   }
   function onMarkerDown(e: React.PointerEvent, id: Id, beat: number) {
     e.stopPropagation()
@@ -486,13 +536,7 @@ export function Playlist() {
           />
           <span className="muted">BPM</span>
         </label>
-        <button
-          className={`btn small ${loop.on ? 'solid' : ''}`}
-          onClick={() => pl.setLoop(loop.on ? { on: false } : { on: true, start: 0, end: 0 })}
-          title="Loop: turn it on, then drag over the bars to loop in the row above them"
-        >
-          Loop
-        </button>
+
         <label className="inline-range" title="What clips snap to when you move them">
           <span className="muted">Snap</span>
           <select className="select" value={gridOpt} onChange={(e) => useStore.getState().setOption({ grid: Number(e.target.value) })}>
@@ -509,7 +553,7 @@ export function Playlist() {
       <div className="pl-scroll" ref={scroller}>
         <div className="pl-inner" style={{ width: width + HEAD_W }}>
           {/* ruler */}
-          <div className={`pl-ruler ${loop.on ? '' : 'noloop'} ${loop.on && loop.end <= loop.start ? 'picking' : ''}`} style={{ width }}>
+          <div className="pl-ruler noloop" style={{ width }}>
             <div className="pl-corner" />
             <div className="pl-markers" onDoubleClick={(e) => pl.addMarker(pl.snap(at(e.clientX, e.clientY).beat))} title="Double-click to add a marker (or Alt+T at the playhead)">
               {arr.markers.map((m) => (
@@ -548,14 +592,20 @@ export function Playlist() {
                 </div>
               ))}
             </div>
-            {loop.on ? (
-              <div className="pl-loop" onPointerDown={onLoopDown} title="Drag over the part to loop">
-                {loop.end > loop.start && <div className="pl-loop-range on" style={{ left: loop.start * ppb, width: (loop.end - loop.start) * ppb }} />}
-              </div>
-            ) : (
-              <div />
-            )}
-            <div className="pl-bars" onPointerDown={onRulerDown}>
+            <div />
+            <div
+              className="pl-bars"
+              onPointerDown={onRulerDown}
+              onContextMenu={clearLoop}
+              onDoubleClick={clearLoop}
+              title="Click: play from here · drag: select time to loop · right-click: no selection"
+            >
+              {loop.on && loop.end > loop.start && (
+                <div className="pl-loop-band" style={{ left: loop.start * ppb, width: (loop.end - loop.start) * ppb }}>
+                  <i className="pl-loop-edge l" />
+                  <i className="pl-loop-edge r" />
+                </div>
+              )}
               {bars.map((b) =>
                 b.n % labelEvery === 0 ? (
                   <span key={b.n} className="pl-bar" style={{ left: b.beat * ppb }}>
@@ -593,7 +643,12 @@ export function Playlist() {
               {arr.tracks.map((t, i) => (
                 <div key={t.id} className="pl-lane" style={{ top: i * TRACK_H, height: TRACK_H }} />
               ))}
-              {loop.on && loop.end > loop.start && <div className="pl-loop-shade" style={{ left: loop.start * ppb, width: (loop.end - loop.start) * ppb }} />}
+              {loop.on && loop.end > loop.start && (
+                <>
+                  <div className="pl-loop-dim" style={{ left: 0, width: loop.start * ppb }} />
+                  <div className="pl-loop-dim" style={{ left: loop.end * ppb, right: 0 }} />
+                </>
+              )}
               {arr.clips.map((c) => {
                 const ti = arr.tracks.findIndex((t) => t.id === c.trackId)
                 if (ti < 0) return null

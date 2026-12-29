@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { droppedFiles, importDrumKit } from '../project/sampleKit'
 import { kitFromSong, newBeat, newDrumKit } from '../project/drums'
 import { copySong } from '../project/pads'
 import { SONG_COLORS, useStore } from '../store'
@@ -75,11 +76,29 @@ export function Library() {
     }
   }, [menu])
 
+  const kitFiles = useRef<HTMLInputElement>(null)
+  const kitFolder = useRef<HTMLInputElement>(null)
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault()
     setDropping(false)
+    // A folder or a zip is a drum kit; single audio files are songs.
+    const isFolder = [...e.dataTransfer.items].some((it) => it.webkitGetAsEntry?.()?.isDirectory)
+    const isZip = [...e.dataTransfer.files].some((f) => /\.zip$/i.test(f.name))
+    if (isFolder || isZip) return uploadKit(await droppedFiles(e.dataTransfer))
     const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('audio/') || f.type.startsWith('video/'))
     for (const f of files) await importSong(f, f.name.replace(/\.[^.]+$/, ''))
+  }
+
+  async function uploadKit(files: File[]) {
+    if (!files.length) return
+    set({ busy: 'Loading drum kit…', error: null })
+    try {
+      await importDrumKit(files)
+    } catch (err) {
+      useStore.getState().fail((err as Error).message)
+    } finally {
+      set({ busy: null })
+    }
   }
 
   return (
@@ -127,6 +146,35 @@ export function Library() {
       <button className="add" onClick={() => newBeat(newDrumKit('boombap'), 'boombap')} title="A drum kit made in DreamChop, with a beat to start from">
         <span className="plus">+</span> Drums
       </button>
+      <span className="add-kit">
+        <button className="add" onClick={() => kitFiles.current?.click()} title="Upload a drum kit: sound files or a .zip (or drop a folder or zip here)">
+          <span className="plus">+</span> Drum kit
+        </button>
+        <button className="add add-folder" onClick={() => kitFolder.current?.click()} title="Upload a drum kit folder" aria-label="Upload a drum kit folder">
+          📁
+        </button>
+      </span>
+      <input
+        ref={kitFiles}
+        type="file"
+        hidden
+        multiple
+        accept="audio/*,.wav,.mp3,.ogg,.flac,.aif,.aiff,.zip"
+        onChange={(e) => {
+          void uploadKit([...(e.target.files ?? [])])
+          e.target.value = ''
+        }}
+      />
+      <input
+        ref={kitFolder}
+        type="file"
+        hidden
+        {...({ webkitdirectory: '' } as Record<string, string>)}
+        onChange={(e) => {
+          void uploadKit([...(e.target.files ?? [])])
+          e.target.value = ''
+        }}
+      />
     </nav>
   )
 

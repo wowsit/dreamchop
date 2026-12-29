@@ -236,10 +236,30 @@ export async function playPlaylist(fromBeat?: number, opts: { countIn?: number; 
 }
 
 export function stopPlaylist() {
+  // Stop where it is (a take playing alone leaves the playlist's position alone).
+  const here = silent || !useStore.getState().playing ? startedAt : Math.max(0, livePosition())
   Tone.getTransport().stop()
   clearInterval(countTimer)
-  useStore.setState({ playing: false, recording: false, countIn: 0, playhead: startedAt })
+  useStore.setState({ playing: false, recording: false, countIn: 0, playhead: here })
 }
+
+// The playhead is remembered between visits.
+const PLAYHEAD_KEY = 'dreamchop.playhead'
+try {
+  const saved = Number(localStorage.getItem(PLAYHEAD_KEY))
+  if (saved > 0) useStore.setState({ playhead: saved })
+} catch {
+  /* no storage */
+}
+useStore.subscribe((s, prev) => {
+  if (s.playhead !== prev.playhead) {
+    try {
+      localStorage.setItem(PLAYHEAD_KEY, String(s.playhead))
+    } catch {
+      /* no storage */
+    }
+  }
+})
 
 export function togglePlaylist() {
   return useStore.getState().playing ? stopPlaylist() : playPlaylist()

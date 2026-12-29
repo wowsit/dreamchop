@@ -72,6 +72,8 @@ export type Song = {
   stem?: 'drums' | 'bass' | 'vocals' | 'other'
   /** Set on drum kits made in the app: each pad's drum sound (the audio is made from these). */
   drums?: (DrumVoice | null)[]
+  /** Set on uploaded drum kits: every sound in the kit's audio (pads hold some of them). */
+  sounds?: { name: string; start: number; end: number }[]
 }
 
 export type DrumKind = 'kick' | '808' | 'snare' | 'clap' | 'hat' | 'tom' | 'rim' | 'perc' | 'crash'

@@ -51,3 +51,6 @@
 .kit-tab { gap: 6px; }
 .kit-tab .kit-icon { font-size: 13px; line-height: 1; color: var(--ink-3); }
 .kit-tab.on .kit-icon { color: inherit; }
+
+.add-kit { display: inline-flex; gap: 4px; }
+.add-kit .add-folder { padding-inline: 8px; }

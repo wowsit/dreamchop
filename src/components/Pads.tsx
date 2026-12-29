@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { DrumAdd, DrumDesigner } from './DrumDesigner'
 import { setDrum } from '../project/drums'
 import { copyPad } from '../project/pads'
+import { SOUND_MIME, soundToPad } from '../project/sampleKit'
 import { recordPress, recordRelease } from '../audio/recorder'
 import { KIT_ID, NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore } from '../store'
 import { hit, onHit, padKey, release } from '../audio/engine'
@@ -87,6 +88,13 @@ export function Pads() {
             draggable={has}
             data-pad={i}
             onDragOver={(e) => {
+              // A drum sound from a kit's sound list: onto any pad (replaces what's there).
+              if (e.dataTransfer.types.includes(SOUND_MIME)) {
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'copy'
+                e.currentTarget.classList.add('drop')
+                return
+              }
               // Drop a pad on an empty pad: a copy.
               if (has || !e.dataTransfer.types.includes('application/x-dreamchop-pad')) return
               e.preventDefault()
@@ -96,6 +104,13 @@ export function Pads() {
             onDragLeave={(e) => e.currentTarget.classList.remove('drop')}
             onDrop={(e) => {
               e.currentTarget.classList.remove('drop')
+              const snd = e.dataTransfer.getData(SOUND_MIME)
+              if (snd) {
+                e.preventDefault()
+                const d = JSON.parse(snd) as { kitId: string; index: number }
+                if (soundToPad(d.kitId, d.index, bank, i)) hit(bank, i)
+                return
+              }
               if (has) return
               try {
                 const d = JSON.parse(e.dataTransfer.getData('application/x-dreamchop-pad')) as { songId: string; pad: number }
