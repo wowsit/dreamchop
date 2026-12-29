@@ -2,7 +2,7 @@ import * as Tone from 'tone'
 import { KIT_ID, songById, useStore, type Id } from '../store'
 import { beatsToSeconds, combine, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
 import * as pat from '../project/patterns'
-import { getMaster, playHit, prepareHits, wake } from './engine'
+import { getMaster, playHit, prepareHits, stopAllPads, wake } from './engine'
 import { hitBeats } from '../project/hits'
 import { playPlaylist, setCountInClick, setKeepRunning, stopPlaylist, transportStartTime } from './transport'
 
@@ -120,6 +120,8 @@ function finish() {
     } else if (free) pat.updatePattern(id, (x) => void (x.length = BPB), takeKey)
   }
   if (takeKey) useStore.getState().endGesture()
+  // Hits of the take that are still ringing (or scheduled just ahead) stop with it.
+  if (previewing) stopAllPads()
   takeKey = ''
   recId = null
   free = false

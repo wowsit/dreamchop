@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { FADE_IN, FADE_OUT } from '../project/hits'
+import { FADE_IN, FADE_OUT, extendCut } from '../project/hits'
 import type { Hit } from '../project/types'
 import { soundOfPad, useStore, type Id, type SoundSettings } from '../store'
 import { combine, resolvePad } from '../project/sound'
@@ -40,7 +40,7 @@ export async function wake() {
 // ---------- pad voices ----------
 
 /** A pad's player. The rendered buffer arrives asynchronously (renderSound caches it). */
-type Voice = { sig: string; panner: Tone.Panner; player: { buffer: Tone.ToneAudioBuffer; rate: number; vol: Tone.Volume; last: { src: Tone.ToneBufferSource; end: number } | null } | null; pitched: Map<number, Promise<Take>>; ready2: Map<number, Take>; ready: Promise<void>; token: number; dead: boolean }
+type Voice = { sig: string; panner: Tone.Panner; player: { buffer: Tone.ToneAudioBuffer; rate: number; vol: Tone.Volume; last: { src: Tone.ToneBufferSource; end: number } | null } | null; pitched: Map<string, Promise<Take>>; ready2: Map<string, Take>; ready: Promise<void>; token: number; dead: boolean }
 type Take = { buffer: Tone.ToneAudioBuffer; rate: number }
 const voices = new Map<string, Voice>()
 
@@ -59,13 +59,13 @@ export function buildBuffer(buf: AudioBuffer, start: number, end: number, s: Sou
 }
 
 /** The rendered sound of a pad (song + cut, plus an optional clip-level patch). */
-export function getSound(songId: Id, pad: number, extra?: SoundPatch): Promise<Rendered> {
+export function getSound(songId: Id, pad: number, extra?: SoundPatch, ext = 0): Promise<Rendered> {
   const st = useStore.getState()
   const r = resolvePad(st.project, songId, pad)
   const media = r && st.media[r.song.id]
   if (!r || !media) return Promise.reject(new Error('No sound on this pad'))
   const sound = combine(...r.patches, extra)
-  return renderSound(media.buffer, r.cut, sound, r.song.bpm, st.project.bpm)
+  return renderSound(media.buffer, extendCut(r.cut, ext, r.song), sound, r.song.bpm, st.project.bpm)
 }
 
 function disposeVoice(v: Voice) {
@@ -214,15 +214,18 @@ export function stopAllPads() {
 }
 
 /** The pad's sound at a hit's pitch (rendered once, then reused). */
-function pitchedTake(v: Voice, songId: Id, pad: number, pitch: number): Promise<Take> {
-  let p = v.pitched.get(pitch)
+/** The pad's sound at a hit's pitch and extension (rendered once, then reused). */
+const takeKey = (h: Pick<Hit, 'pitch' | 'ext'>) => `${h.pitch ?? 0}|${h.ext ?? 0}`
+function pitchedTake(v: Voice, songId: Id, pad: number, h: Pick<Hit, 'pitch' | 'ext'>): Promise<Take> {
+  const k = takeKey(h)
+  let p = v.pitched.get(k)
   if (!p) {
-    p = getSound(songId, pad, { pitch }).then(({ buffer, rate }) => {
+    p = getSound(songId, pad, h.pitch ? { pitch: h.pitch } : undefined, h.ext ?? 0).then(({ buffer, rate }) => {
       const t = { buffer: new Tone.ToneAudioBuffer(buffer), rate }
-      v.ready2.set(pitch, t)
+      v.ready2.set(k, t)
       return t
     })
-    v.pitched.set(pitch, p)
+    v.pitched.set(k, p)
   }
   return p
 }
@@ -235,7 +238,8 @@ export async function prepareHits(songId: Id, hits: Hit[]) {
     const v = voiceFor(songId, pad)
     if (!v) continue
     jobs.push(v.ready)
-    for (const pitch of new Set(hits.filter((h) => h.pad === pad && h.pitch).map((h) => h.pitch!))) jobs.push(pitchedTake(v, songId, pad, pitch))
+    const special = new Map(hits.filter((h) => h.pad === pad && (h.pitch || h.ext)).map((h) => [takeKey(h), h]))
+    for (const h of special.values()) jobs.push(pitchedTake(v, songId, pad, h))
   }
   await Promise.allSettled(jobs)
 }
@@ -249,10 +253,10 @@ export function playHit(songId: Id, h: Hit, time: number, duration: number) {
     if (!v.player || v.dead || token !== v.token) return
     startVoice(v, Math.max(time, Tone.now()), duration, { take, offset: h.trim, gain: h.gain, fadeIn: h.fadeIn, fadeOut: h.fadeOut })
   }
-  if (h.pitch) {
-    const ready = v.ready2.get(h.pitch)
+  if (h.pitch || h.ext) {
+    const ready = v.ready2.get(takeKey(h))
     if (ready && v.player) go(ready)
-    else void v.ready.then(() => pitchedTake(v, songId, h.pad, h.pitch!)).then(go, () => {})
+    else void v.ready.then(() => pitchedTake(v, songId, h.pad, h)).then(go, () => {})
   } else if (v.player) go()
   else v.ready.then(() => go(), () => {})
 }

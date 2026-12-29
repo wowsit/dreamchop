@@ -3,7 +3,7 @@ import * as Tone from 'tone'
 import { KIT_ID, PAD_COLORS, useStore, type Hit, type Id } from '../store'
 import * as pat from '../project/patterns'
 import { bankPads, beatsToSeconds, secondsToBeats, uid } from '../project/sound'
-import { hitBeats, padBeats } from '../project/hits'
+import { extFor, hitBeats, padBeats } from '../project/hits'
 import { getSound, playHit, prepareHits, wake } from '../audio/engine'
 import { isPreviewing, patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
@@ -29,6 +29,17 @@ const SNAPS = [
 const MIN_PPB = 12
 const MAX_PPB = 640
 let clipboard: Hit[] = []
+
+/**
+ * Giving a hit another pad: it keeps its place, volume, pitch, fades and how long it plays (cut short
+ * if the new sound is shorter). The start trim and extension belonged to the old sound, so they go.
+ */
+function setPad(h: Hit, pad: number) {
+  if (h.pad === pad) return
+  h.pad = pad
+  delete h.trim
+  delete h.ext
+}
 
 /** Two hits of one pad on the same spot: keep the one just placed (prefer), drop the other. */
 function dedupe(hits: Hit[], prefer: Set<Id>) {
@@ -179,7 +190,7 @@ export function TakeEditor() {
     }
     const ids = sel.has(h.id) ? [...sel] : [h.id]
     if (!sel.has(h.id)) setSel(new Set([h.id]))
-    const start = p!.hits.filter((x) => ids.includes(x.id)).map((x) => ({ id: x.id, beat: x.beat, lane: laneOf(x.pad), pad: x.pad }))
+    const start = p!.hits.filter((x) => ids.includes(x.id)).map((x) => ({ id: x.id, beat: x.beat, lane: laneOf(x.pad), pad: x.pad, trim: x.trim, ext: x.ext }))
     const minB = Math.min(...start.map((s) => s.beat))
     const maxB = Math.max(...start.map((s) => s.beat))
     const x0 = e.clientX
@@ -202,7 +213,9 @@ export function TakeEditor() {
             const x = hits.find((y) => y.id === s.id)
             if (!x) continue
             x.beat = s.beat + delta
-            x.pad = lanesOk ? lanes[s.lane + dl] : s.pad
+            // Back on its own pad: the trim and extension come back too.
+            if (!lanesOk || lanes[s.lane + dl] === s.pad) Object.assign(x, { pad: s.pad, trim: s.trim, ext: s.ext })
+            else setPad(x, lanes[s.lane + dl])
           }
         }, key)
       },
@@ -245,16 +258,23 @@ export function TakeEditor() {
     if (e.button !== 0) return
     const x0 = e.clientX
     const l0 = hitBeats(project, p!, h)
-    const max = padBeats(project, bank!, h.pad, h.pitch) - secondsToBeats(h.trim ?? 0, bpm)
+    const plain = { ...h, ext: undefined }
+    // Longer than the pad: the song carries on after the pad's end (as far as the song goes).
+    const max = padBeats(project, bank!, h.pad, h.pitch, extFor(project, bank!, plain, 1e9)) - secondsToBeats(h.trim ?? 0, bpm)
     const key = `te-len-${h.id}-${Date.now()}`
     setSel(new Set([h.id]))
     listen(
       (ev) => {
         const g = ev.altKey ? 0 : snap
         const end = snapTo(h.beat + l0 + (ev.clientX - x0) / ppb, g)
-        pat.setHit(pid, h.id, { length: clamp(end - h.beat, 0.05, max) }, key)
+        const length = clamp(end - h.beat, 0.05, max)
+        pat.setHit(pid, h.id, { length, ext: extFor(project, bank!, plain, length) || undefined }, key)
       },
-      () => useStore.getState().endGesture(),
+      () => {
+        useStore.getState().endGesture()
+        const hh = pat.patternById(pid)?.hits.find((x) => x.id === h.id)
+        if (hh) void prepareHits(bank!, [hh])
+      },
     )
   }
 
@@ -355,7 +375,7 @@ export function TakeEditor() {
       const dl = k === 'arrowup' ? -1 : 1
       if (selHits.every((h) => lanes[laneOf(h.pad) + dl] !== undefined))
         update((hits) => {
-          hits.forEach((h) => sel.has(h.id) && (h.pad = lanes[laneOf(h.pad) + dl]))
+          hits.forEach((h) => sel.has(h.id) && setPad(h, lanes[laneOf(h.pad) + dl]))
           dedupe(hits, sel)
         })
     } else handled = false
@@ -577,7 +597,7 @@ export function TakeEditor() {
                     }}
                     title="Drag to move (up/down = other pad) · right-click to delete"
                   >
-                    <HitWave bank={bank} pad={h.pad} pitch={h.pitch ?? 0} trim={h.trim ?? 0} dur={durSec} gain={h.gain ?? 0} width={w} height={LANE - 6} />
+                    <HitWave bank={bank} pad={h.pad} pitch={h.pitch ?? 0} ext={h.ext ?? 0} trim={h.trim ?? 0} dur={durSec} gain={h.gain ?? 0} width={w} height={LANE - 6} />
                     <svg className="te-fades" width={w} height={LANE - 6} aria-hidden>
                       {fi > 0 && <polygon points={`0,0 ${fi},0 0,${LANE - 6}`} />}
                       {fo > 0 && <polygon points={`${w - fo},0 ${w},0 ${w},${LANE - 6}`} />}
@@ -586,7 +606,7 @@ export function TakeEditor() {
                     </svg>
                     {tags && w > 50 && <span className="te-tag">{tags}</span>}
                     {adv && <span className="te-edge left" onPointerDown={(e) => onTrimDown(e, h)} title="Drag to trim the start" />}
-                    {adv && <span className="te-edge right" onPointerDown={(e) => onLenDown(e, h)} title="Drag to change how long it plays" />}
+                    {<span className="te-edge right" onPointerDown={(e) => onLenDown(e, h)} title="Drag to change how long it plays" />}
                     {adv && w > 24 && <span className="te-fade in" style={{ left: Math.min(fi, w - 10) }} onPointerDown={(e) => onFadeDown(e, h, 'fadeIn')} title="Drag to fade in" />}
                     {adv && w > 24 && <span className="te-fade out" style={{ right: Math.min(fo, w - 10) }} onPointerDown={(e) => onFadeDown(e, h, 'fadeOut')} title="Drag to fade out" />}
                   </div>
@@ -612,7 +632,7 @@ export function TakeEditor() {
               onChange={(e) => {
                 const pad = Number(e.target.value)
                 update((hits) => {
-                  hits.forEach((h) => sel.has(h.id) && (h.pad = pad))
+                  hits.forEach((h) => sel.has(h.id) && setPad(h, pad))
                   dedupe(hits, sel)
                 })
                 useStore.getState().endGesture()
@@ -687,11 +707,11 @@ function Ruler({ len, ppb, onPick }: { len: number; ppb: number; onPick: (beat: 
 type Wave = { data: Float32Array; sr: number; rate: number }
 const waves = new Map<string, Promise<Wave>>()
 
-function waveOf(bank: Id, pad: number, pitch: number, sig: string): Promise<Wave> {
-  const key = `${sig}|${pitch}`
+function waveOf(bank: Id, pad: number, pitch: number, ext: number, sig: string): Promise<Wave> {
+  const key = `${sig}|${pitch}|${ext}`
   let w = waves.get(key)
   if (!w) {
-    w = getSound(bank, pad, pitch ? { pitch } : undefined).then(({ buffer, rate }) => {
+    w = getSound(bank, pad, pitch ? { pitch } : undefined, ext).then(({ buffer, rate }) => {
       const n = buffer.length
       const data = new Float32Array(n)
       for (let c = 0; c < buffer.numberOfChannels; c++) {
@@ -707,7 +727,7 @@ function waveOf(bank: Id, pad: number, pitch: number, sig: string): Promise<Wave
   return w
 }
 
-function HitWave({ bank, pad, pitch, trim, dur, gain, width, height }: { bank: Id; pad: number; pitch: number; trim: number; dur: number; gain: number; width: number; height: number }) {
+function HitWave({ bank, pad, pitch, ext, trim, dur, gain, width, height }: { bank: Id; pad: number; pitch: number; ext: number; trim: number; dur: number; gain: number; width: number; height: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const project = useStore((s) => s.project)
   const rp = bankPads(project, bank)[pad]
@@ -717,7 +737,8 @@ function HitWave({ bank, pad, pitch, trim, dur, gain, width, height }: { bank: I
   useEffect(() => {
     if (!sig) return
     let dead = false
-    waveOf(bank, pad, pitch, sig).then(
+    // A short wait, so dragging a hit longer doesn't render every step of the way.
+    const t = setTimeout(() => waveOf(bank, pad, pitch, ext, sig).then(
       (wave) => {
         const cv = ref.current
         if (dead || !cv) return
@@ -748,11 +769,12 @@ function HitWave({ bank, pad, pitch, trim, dur, gain, width, height }: { bank: I
         }
       },
       () => {},
-    )
+    ), ext ? 150 : 0)
     return () => {
       dead = true
+      clearTimeout(t)
     }
-  }, [bank, pad, pitch, trim, dur, gain, w, height, sig])
+  }, [bank, pad, pitch, ext, trim, dur, gain, w, height, sig])
 
   return <canvas ref={ref} className="te-wave" style={{ width: w, height }} />
 }

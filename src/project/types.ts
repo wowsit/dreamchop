@@ -178,9 +178,10 @@ export type Kit = { pads: (KitPad | null)[] }
 /**
  * One press in a take. length: how long it plays (beats; unset = whole sound or until the pad's next hit).
  * gain (dB) and pitch (semitones) are on top of the pad's sound; trim skips the start of the sound and
- * fadeIn/fadeOut soften its edges (all three in played seconds).
+ * fadeIn/fadeOut soften its edges (all three in played seconds). ext: seconds of the song after the pad's
+ * end that this hit plays too (made longer than the pad).
  */
-export type Hit = { id: Id; pad: number; beat: number; length?: number; gain?: number; pitch?: number; trim?: number; fadeIn?: number; fadeOut?: number }
+export type Hit = { id: Id; pad: number; beat: number; length?: number; gain?: number; pitch?: number; trim?: number; fadeIn?: number; fadeOut?: number; ext?: number }
 export type Pattern = {
   id: Id
   name: string
