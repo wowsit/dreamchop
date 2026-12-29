@@ -1,3 +1,4 @@
+import { chopEvents } from './chop'
 import type { Arrangement, Clip, Cut, Id, Project, Song, SoundSettings } from './types'
 import { combine, resolvePad, secondsToBeats } from './sound'
 import { extendCut, hitPatch } from './hits'
@@ -71,6 +72,7 @@ export function clipEvents(project: Project, arr: Arrangement, clip: Clip): Play
     }
     return out
   }
+  if (clip.chop) return chopEvents(project, arr, clip)
   const r = resolvePad(project, clip.songId, clip.pad)
   if (!r) return []
   return [{ trackId: clip.trackId, startBeat: clip.start, lengthBeats: clip.length, offset: clip.offset, song: r.song, cut: r.cut, sound: combine(...r.patches, patch) }]

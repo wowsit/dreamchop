@@ -129,7 +129,14 @@ export type Clip = {
   name?: string
   color?: string
   groupId?: Id
+  /** Chopped: the clip plays these pieces of its sound one after another (the pad stays as it is). */
+  chop?: Chop
 }
+
+/** A piece of a chopped clip: from/to are seconds into the pad's sound (source time). */
+export type ChopSlice = { id: Id; from: number; to: number; color?: string; mute?: boolean; reverse?: boolean; pitch?: number; gain?: number }
+/** orig: the clip's length and trim before it was chopped (for "Reset"). */
+export type Chop = { slices: ChopSlice[]; orig: { length: number; offset: number } }
 
 export type Marker = { id: Id; beat: number; name: string }
 /** Time signature from a bar onwards. The first one is always at bar 0. */

@@ -8,6 +8,7 @@ import { barToBeat, beatToBar, beatsPerBar, beatsToSeconds, clipSound, combine, 
 import { clipEvents } from '../project/events'
 import { renderSound } from '../audio/renderSound'
 import * as pl from '../project/playlist'
+import { layout, sliceCut, totalOf } from '../project/chop'
 import { getMaster, wake } from '../audio/engine'
 import { livePosition, seek, togglePlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from './Waveform'
@@ -133,6 +134,7 @@ function ContextMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: ()
         {pl.hasFxClipboard() && <Item label={ids.length > 1 ? `Paste effects on ${ids.length} clips` : 'Paste effects'} onClick={() => pl.pasteClipFx(ids)} />}
         {(pl.clipHasFx(arr, clip) || pl.hasFxClipboard()) && <div className="pl-menu-sep" />}
         {clip.start < pl.snap(menu.beat) - 0.01 && pl.snap(menu.beat) < clip.start + clip.length - 0.01 && <Item label="Split here" keys="Ctrl+E" onClick={() => pl.splitClips(ids, pl.snap(menu.beat))} />}
+        {!clip.patternId && <Item label={clip.chop ? 'Chop…' : 'Chop'} onClick={() => useStore.getState().set({ chopClip: clip.id, selectedClips: [clip.id] })} />}
         <Item label="Duplicate" keys="Ctrl+B" onClick={() => pl.duplicateClips(ids)} />
         <Item label="Copy" keys="Ctrl+C" onClick={() => pl.copyClips(ids)} />
         {pl.linkedCount(arr, clip) > 1 && <Item label="Make unique" onClick={() => pl.makeUnique(ids)} />}
@@ -158,6 +160,7 @@ function ContextMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: ()
 /** How long a clip's sound lasts, in beats (the most it can be resized to). */
 export function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): number {
   if (clip.patternId) return 4096 // a pattern block repeats its pattern as far as you stretch it
+  if (clip.chop) return secondsToBeats(totalOf(layout(project, arr, clip)), project.bpm)
   const r = resolvePad(project, clip.songId, clip.pad)
   if (!r) return clip.length
   return secondsToBeats(soundSeconds(r.cut.end - r.cut.start, clipSound(project, arr, clip), r.song.bpm, project.bpm), project.bpm)
@@ -881,6 +884,39 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     g.fillStyle = 'rgba(38, 35, 47, 0.45)'
     const d = media.buffer.getChannelData(0)
     const sr = media.buffer.sampleRate
+    if (clip.chop) {
+      // Chopped: draw each piece where it plays (muted ones faint, colored ones tinted).
+      const pps = W / beatsToSeconds(clip.length, project.bpm)
+      for (const s of layout(project, arr, clip)) {
+        const x0 = (s.at - clip.offset) * pps
+        const x1 = (s.at + s.dur - clip.offset) * pps
+        if (x1 <= 0 || x0 >= W) continue
+        if (s.color) {
+          g.fillStyle = s.color
+          g.globalAlpha = 0.35
+          g.fillRect(x0, 0, x1 - x0, H)
+        }
+        g.globalAlpha = s.mute ? 0.12 : 1
+        g.fillStyle = 'rgba(38, 35, 47, 0.45)'
+        const sc = sliceCut(project, arr, clip, s)!
+        const fwd = sc.start === cut.start + s.from ? !s.reverse : !!s.reverse
+        const len = sc.end - sc.start
+        for (let x = Math.max(0, Math.floor(x0)); x < Math.min(W, x1); x++) {
+          const u = ((x - x0) / (x1 - x0)) * len
+          const src = fwd ? sc.start + u : sc.end - u
+          const i0 = Math.floor(src * sr)
+          const n = Math.max(1, Math.floor((len / (x1 - x0)) * sr))
+          let m = 0
+          for (let i = i0; i < i0 + n && i < d.length; i += Math.max(1, Math.floor(n / 64))) m = Math.max(m, Math.abs(d[i] ?? 0))
+          const h = Math.max(1, m * H)
+          g.fillRect(x, (H - h) / 2, 1, h)
+        }
+        g.globalAlpha = 1
+        g.fillStyle = 'rgba(38, 35, 47, 0.35)'
+        if (x0 > 0) g.fillRect(Math.round(x0), 0, 1, H)
+      }
+      return
+    }
     const total = soundSeconds(cut.end - cut.start, sound, song?.bpm ?? null, project.bpm)
     const secPerPx = (clip.length * 60) / project.bpm / W
     const scale = (cut.end - cut.start) / total // played seconds → source seconds
@@ -895,7 +931,8 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
       const h = Math.max(1, m * H)
       g.fillRect(x, (H - h) / 2, 1, h)
     }
-  }, [media, cut, clip.length, clip.offset, w, project.bpm, sound, song?.bpm])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [media, cut, clip, w, project.bpm, sound, song?.bpm, clip.chop ? arr.clipSounds : null])
 
   const gainTop = `${((GAIN_MAX - patchGain) / (GAIN_MAX - GAIN_MIN)) * 100}%`
   const hasFade = fadeInPx > 0.5 || fadeOutPx > 0.5

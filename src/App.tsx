@@ -19,6 +19,7 @@ import { Automation } from './components/Automation'
 import * as pl from './project/playlist'
 import { livePosition, togglePlaylist } from './audio/transport'
 import { toggleRecording } from './audio/recorder'
+import { ChopWindow } from './components/ChopWindow'
 
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLInputElement | null
@@ -143,6 +144,7 @@ export default function App() {
           )}
           {(hasSong || kitOpen) && <TakeEditor />}
           <Playlist />
+          <ChopWindow />
           <ClipInspector />
           <Automation />
           <Mixer />

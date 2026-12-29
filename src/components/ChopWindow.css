@@ -1,0 +1,128 @@
+.chop-back {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(20, 16, 30, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.chop-win {
+  width: min(920px, 94vw);
+  background: var(--panel, #fff);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(20, 16, 30, 0.3);
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chop-head,
+.chop-tools,
+.chop-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.chop-head .spacer {
+  flex: 1;
+}
+.chop-len {
+  font-size: 12px;
+  opacity: 0.6;
+}
+.chop-snap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  margin-left: 6px;
+}
+.chop-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: 10px;
+  background: var(--bg-2, #f4f2f8);
+  border: 1px solid rgba(120, 110, 150, 0.2);
+}
+.chop-track {
+  position: relative;
+  cursor: text;
+  user-select: none;
+  touch-action: none;
+}
+.chop-track canvas {
+  display: block;
+}
+.chop-sel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(124, 108, 220, 0.22);
+  border-left: 1px solid #7c6cdc;
+  border-right: 1px solid #7c6cdc;
+  cursor: grab;
+}
+.chop-cursor,
+.chop-drop,
+.chop-head-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  pointer-events: none;
+}
+.chop-cursor {
+  background: rgba(30, 26, 40, 0.5);
+}
+.chop-drop {
+  background: #e08a2e;
+  width: 3px;
+}
+.chop-head-line {
+  left: 0;
+  display: none;
+  background: #d4544a;
+  will-change: transform;
+}
+.chop-actions .btn.on,
+.chop-tools .btn.on {
+  background: rgba(124, 108, 220, 0.18);
+}
+.chop-sep {
+  width: 1px;
+  height: 20px;
+  background: rgba(120, 110, 150, 0.25);
+  margin: 0 4px;
+}
+.chop-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+}
+.chop-step > span {
+  min-width: 40px;
+  text-align: center;
+}
+.chop-colors {
+  display: inline-flex;
+  gap: 3px;
+}
+.chop-colors .swatch-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  padding: 0;
+  cursor: pointer;
+}
+.chop-colors .swatch-btn.none {
+  background: linear-gradient(135deg, #fff 45%, #d4544a 47%, #d4544a 53%, #fff 55%);
+}
+.chop-colors .swatch-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
