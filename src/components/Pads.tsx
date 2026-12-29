@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore } from '../store'
-import { buildBuffer, hit, onHit, padKey, release } from '../audio/engine'
+import { hit, onHit, padKey, release } from '../audio/engine'
 import { padSound } from '../project/sound'
 import { download, wavBlob } from '../audio/render'
+import { renderForExport } from '../audio/renderSound'
 import { SoundEditor } from './SoundEditor'
 
 /** A pad with a sound plays it. In pick mode an empty pad opens the song view to choose its part. */
@@ -135,7 +136,10 @@ export function PadInspector() {
         <button
           className="btn ghost"
           onClick={() =>
-            media && download(wavBlob(buildBuffer(media.buffer, cut.start, cut.end, padSound(song, i))), `${song.name} - ${cut.name ?? `pad ${i + 1}`}.wav`)
+            media &&
+            renderForExport(media.buffer, cut, padSound(song, i), song.bpm, useStore.getState().project.bpm).then((b) =>
+              download(wavBlob(b), `${song.name} - ${cut.name ?? `pad ${i + 1}`}.wav`),
+            )
           }
         >
           Save chop
