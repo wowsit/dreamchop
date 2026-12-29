@@ -54,8 +54,27 @@ export async function restore() {
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
+/**
+ * Only the newest tab saves. Two tabs would each save their own copy of the project over the
+ * other's, so when DreamChop opens in another tab this one stops saving (and says so).
+ */
+let stale = false
+function guardTabs() {
+  if (typeof BroadcastChannel === 'undefined') return
+  const ch = new BroadcastChannel('dreamchop-tabs')
+  ch.onmessage = (e) => {
+    if (e.data !== 'opened' || stale) return
+    stale = true
+    clearTimeout(timer)
+    useStore.getState().fail('DreamChop was opened in another tab, so this tab stopped saving. Reload to work here again.')
+  }
+  ch.postMessage('opened')
+}
+
 export function startAutosave() {
+  guardTabs()
   useStore.subscribe((s, prev) => {
+    if (stale) return
     // Audio: save new songs' files, delete removed ones.
     if (s.media !== prev.media || s.project.songs !== prev.project.songs) {
       const ids = new Set(s.project.songs.map((x) => x.id))
@@ -64,7 +83,7 @@ export function startAutosave() {
     }
     if (s.project === prev.project) return
     clearTimeout(timer)
-    timer = setTimeout(() => storage.saveProject(useStore.getState().project), 600)
+    timer = setTimeout(() => !stale && storage.saveProject(useStore.getState().project), 600)
   })
 }
 
