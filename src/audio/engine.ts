@@ -38,7 +38,7 @@ export async function wake() {
 // ---------- pad voices ----------
 
 /** A pad's player. The rendered buffer arrives asynchronously (renderSound caches it). */
-type Voice = { sig: string; panner: Tone.Panner; player: Tone.Player | null; ready: Promise<void>; token: number; dead: boolean }
+type Voice = { sig: string; panner: Tone.Panner; player: { buffer: Tone.ToneAudioBuffer; rate: number; vol: Tone.Volume; last: { src: Tone.ToneBufferSource; end: number } | null } | null; ready: Promise<void>; token: number; dead: boolean }
 const voices = new Map<string, Voice>()
 
 /** Quick slice + fades, no stretching (sync). Kept for callers that need an instant buffer. */
@@ -67,9 +67,37 @@ export function getSound(songId: Id, pad: number, extra?: SoundPatch): Promise<R
 
 function disposeVoice(v: Voice) {
   v.dead = true
-  v.player?.stop()
-  v.player?.dispose()
+  stopVoice(v)
+  v.player?.vol.dispose()
   v.panner.dispose()
+}
+
+/** Stop what a pad is playing (at a time, or now). */
+function stopVoice(v: Voice, at?: number) {
+  const last = v.player?.last
+  if (!last) return
+  const t = at ?? Tone.now()
+  if (last.end > t) {
+    last.src.stop(t)
+    last.end = t
+  }
+}
+
+/**
+ * Every hit gets its own source: a shared player would move the stop of the previous hit when the
+ * next one is scheduled, so hits would ring over each other. A new hit cuts the previous one.
+ */
+function startVoice(v: Voice, at: number, duration?: number) {
+  const pl = v.player!
+  stopVoice(v, at)
+  // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
+  const src = new Tone.ToneBufferSource({ url: pl.buffer, playbackRate: pl.rate, fadeIn: 0.002, fadeOut: 0.008 }).connect(pl.vol)
+  src.onended = () => src.dispose()
+  src.start(at)
+  const natural = at + pl.buffer.duration / pl.rate
+  const end = duration !== undefined && isFinite(duration) ? Math.min(natural, at + Math.max(0.01, duration)) : natural
+  if (end < natural) src.stop(end)
+  pl.last = { src, end }
 }
 
 function voiceFor(songId: Id, pad: number): Voice | null {
@@ -86,7 +114,7 @@ function voiceFor(songId: Id, pad: number): Voice | null {
   const old = voices.get(key)
   if (old && old.sig === sig) {
     old.panner.pan.value = pan
-    if (old.player) old.player.volume.value = gain
+    if (old.player) old.player.vol.volume.value = gain
     return old
   }
   if (old) disposeVoice(old)
@@ -94,13 +122,7 @@ function voiceFor(songId: Id, pad: number): Voice | null {
   const v: Voice = { sig, panner, player: null, ready: Promise.resolve(), token: 0, dead: false }
   v.ready = getSound(songId, pad).then(({ buffer, rate }) => {
     if (v.dead) return
-    const player = new Tone.Player(buffer).connect(panner)
-    // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
-    player.fadeIn = 0.002
-    player.fadeOut = 0.008
-    player.playbackRate = rate
-    player.volume.value = gain
-    v.player = player
+    v.player = { buffer: new Tone.ToneAudioBuffer(buffer), rate, vol: new Tone.Volume(gain).connect(panner), last: null }
   })
   v.ready.catch(() => {
     if (voices.get(key) === v) voices.delete(key)
@@ -118,9 +140,7 @@ export function trigger(songId: Id, pad: number, time?: number, duration?: numbe
   const play = (at: number) => {
     const player = v.player
     if (!player || v.dead || token !== v.token) return
-    if (player.state === 'started') player.stop(at)
-    player.start(at)
-    if (duration !== undefined && isFinite(duration)) player.stop(at + Math.max(0.01, duration))
+    startVoice(v, at, duration)
   }
   if (v.player) play(t)
   else v.ready.then(() => play(Math.max(t, Tone.now())), () => {})
@@ -139,7 +159,7 @@ export function release(songId: Id, pad: number, force = false) {
   const v = voices.get(padKey(songId, pad))
   if (!v) return
   v.token++ // cancels a start that is still waiting for its render
-  v.player?.stop()
+  stopVoice(v)
 }
 
 // Pre-render pads when a song's sound, pads or the project tempo change, so the first hit is fast.
@@ -175,6 +195,6 @@ useStore.subscribe((s, prev) => {
 export function stopAllPads() {
   for (const v of voices.values()) {
     v.token++
-    v.player?.stop()
+    stopVoice(v)
   }
 }
