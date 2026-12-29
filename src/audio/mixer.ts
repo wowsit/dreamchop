@@ -100,8 +100,10 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
 
   const R = 0.05
   const update = (x: Track) => {
-    channel.volume.linearRampTo(x.volume, R)
-    channel.pan.linearRampTo(x.pan, R)
+    // Parameters with automation are driven by the automation lanes, not by the fixed values.
+    const auto = new Set(x.automation.filter((l) => l.points.length).map((l) => l.param))
+    if (!auto.has('volume')) channel.volume.linearRampTo(x.volume, R)
+    if (!auto.has('pan')) channel.pan.linearRampTo(x.pan, R)
     channel.mute = x.mute
     channel.solo = x.solo
     const f = x.fx
@@ -112,7 +114,7 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
     comp.threshold.value = Math.min(-0.01, -f.comp * 36)
     comp.ratio.linearRampTo(1 + f.comp * 7, R)
     makeup.gain.linearRampTo(1 + f.comp * 0.6, R)
-    dist.wet.linearRampTo(f.saturation, R)
+    if (!auto.has('saturation')) dist.wet.linearRampTo(f.saturation, R)
     // Bitcrusher: 16 bits down to 4, fully dry at 0.
     crush.bits.linearRampTo(16 - f.bitcrush * 12, R)
     crush.wet.linearRampTo(f.bitcrush > 0 ? 1 : 0, R)

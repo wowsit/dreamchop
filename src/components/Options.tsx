@@ -341,7 +341,7 @@ export function Options() {
             label: 'Song links',
             desc: 'Loads songs from YouTube and SoundCloud links. Files you drop in always work.',
             keywords: 'cobalt youtube soundcloud download docker',
-            control: () => <ServiceStatus status={cobalt} command="docker compose up -d" />,
+            control: () => <ServiceStatus status={cobalt} command="docker compose -f cobalt/docker-compose.yml up -d" />,
           },
           {
             id: 'stems',
