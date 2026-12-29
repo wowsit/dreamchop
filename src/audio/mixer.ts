@@ -49,11 +49,15 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
   const lowpass = new Tone.Filter({ frequency: 20000, type: 'lowpass', Q: 0.707 })
   const dist = new Tone.Distortion(0.4)
   dist.wet.value = t.fx.saturation
+  // Distortion: a hard curve; the level is pulled down as it rises so it doesn't just get louder.
+  const hard = new Tone.Distortion({ distortion: 0.9, oversample: '2x' })
+  hard.wet.value = t.fx.distortion ?? 0
+  const hardLevel = new Tone.Gain(1 - (t.fx.distortion ?? 0) * 0.45)
   const crush = new Tone.BitCrusher(16)
   crush.wet.value = 0
   const duck = new Tone.Gain(1)
   const channel = new Tone.Channel({ volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, channelCount: 2 })
-  input.chain(comp, makeup, lowpass, dist, crush, duck, channel)
+  input.chain(comp, makeup, lowpass, dist, hard, hardLevel, crush, duck, channel)
   eq.connect(comp)
   // The 3-band EQ isn't perfectly flat even at 0 dB, so it only sits in the path when it's used.
   let eqOn = false
@@ -131,6 +135,8 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
     comp.ratio.linearRampTo(1 + f.comp * 7, R)
     makeup.gain.linearRampTo(1 + f.comp * 0.6, R)
     if (!auto.has('saturation')) dist.wet.linearRampTo(f.saturation, R)
+    hard.wet.linearRampTo(f.distortion ?? 0, R)
+    hardLevel.gain.linearRampTo(1 - (f.distortion ?? 0) * 0.45, R)
     // Bitcrusher: 16 bits down to 4, fully dry at 0.
     crush.bits.linearRampTo(16 - f.bitcrush * 12, R)
     crush.wet.linearRampTo(f.bitcrush > 0 ? 1 : 0, R)
@@ -152,7 +158,7 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
       transport.off('stop', stopNoise)
       transport.off('pause', stopNoise)
       stopNoise()
-      for (const n of [input, eq, comp, makeup, lowpass, dist, crush, duck, channel, vinylGain, vinylTone, noise, follower, squash, depth]) n.dispose()
+      for (const n of [input, eq, comp, makeup, lowpass, dist, hard, hardLevel, crush, duck, channel, vinylGain, vinylTone, noise, follower, squash, depth]) n.dispose()
     },
   }
   peers.set(t.id, chain)

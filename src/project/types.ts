@@ -40,7 +40,7 @@ export type SoundSettings = {
 export type SoundPatch = Partial<SoundSettings>
 
 export type FxType =
-  | 'saturation' | 'bitcrush' | 'compress' | 'pump' | 'reverb' | 'delay'
+  | 'saturation' | 'distortion' | 'bitcrush' | 'compress' | 'pump' | 'reverb' | 'delay'
   | 'chorus' | 'phaser' | 'flanger' | 'vinyl' | 'tape' | 'lofi' | 'stutter' | 'tapestop' | 'width'
 /** One effect in a sound's effect list. Params are 0…1 unless the effect says otherwise. */
 export type FxSlot = { id: Id; type: FxType; on: boolean; p: Record<string, number> }
@@ -84,6 +84,8 @@ export type TrackFx = {
   /** 0..1 amounts. */
   comp: number
   saturation: number
+  /** 0..1: hard distortion (older projects: missing = 0). */
+  distortion?: number
   bitcrush: number
   vinyl: number
   /** Duck this track when another track plays (0 = off). */

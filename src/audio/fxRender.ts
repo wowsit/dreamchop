@@ -18,6 +18,7 @@ export async function applyFx(input: AudioBuffer, fx: FxSlot[], bpm: number): Pr
     const p = f.p
     switch (f.type) {
       case 'saturation': perSample(buf, (x) => sat(x, p.drive), p.mix); break
+      case 'distortion': distortion(buf, p.drive, p.style, p.tone, p.mix); break
       case 'bitcrush': bitcrush(buf, p.bits, p.down, p.mix); break
       case 'tape': tape(buf, p.wobble, p.warmth); break
       case 'lofi': buf = await lofi(buf, p.amount); break
@@ -47,6 +48,42 @@ function perSample(b: AudioBuffer, f: (x: number) => number, mix = 1) {
 function sat(x: number, drive: number) {
   const k = 1 + drive * 7
   return (Math.tanh(x * k) / k) * (1 + drive * 1.2)
+}
+
+/**
+ * Distortion: pushes the sound hard into a clipping curve, then smooths the harsh top
+ * (tone) and brings it back to about the level it came in at, so it gets dirtier, not just louder.
+ */
+function distortion(b: AudioBuffer, drive: number, style: number, tone: number, mix: number) {
+  const k = 1 + drive * drive * 60
+  const s = Math.round(style)
+  const shape = (x: number) => {
+    const y = x * k
+    if (s === 1) return Math.max(-1, Math.min(1, y)) // hard clip
+    if (s === 2) return Math.sign(y) * (1 - Math.exp(-Math.abs(y) * 1.5)) * (y > 0 ? 1 : 0.85) // fuzz
+    if (s === 3) return Math.tanh(y + 0.25) - Math.tanh(0.25) // tube (uneven: warmer)
+    return y > 0 ? Math.tanh(y) : Math.tanh(y * 0.6) * 0.95 // crunch (uneven, like an amp)
+  }
+  const cut = 1200 + tone * tone * 14000
+  const a = Math.exp((-2 * Math.PI * cut) / b.sampleRate)
+  for (const d of chans(b)) {
+    let inE = 0
+    for (let i = 0; i < d.length; i++) inE += d[i] * d[i]
+    const wet = new Float32Array(d.length)
+    let lp = 0
+    let outE = 0
+    for (let i = 0; i < d.length; i++) {
+      lp = (1 - a) * shape(d[i]) + a * lp
+      wet[i] = lp
+      outE += lp * lp
+    }
+    // Same loudness as before (a touch more, it should feel stronger).
+    const g = outE > 0 ? Math.sqrt(inE / outE) * 1.12 : 0
+    for (let i = 0; i < d.length; i++) {
+      const v = d[i] * (1 - mix) + Math.max(-1, Math.min(1, wet[i] * g)) * mix
+      d[i] = v
+    }
+  }
 }
 
 function bitcrush(b: AudioBuffer, bits: number, down: number, mix: number) {

@@ -109,6 +109,7 @@ export const NO_FX: TrackFx = {
   eq: { low: 0, mid: 0, high: 0 },
   comp: 0,
   saturation: 0,
+  distortion: 0,
   bitcrush: 0,
   vinyl: 0,
   sidechain: { from: null, amount: 0 },

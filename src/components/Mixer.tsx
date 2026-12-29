@@ -101,6 +101,7 @@ function Strip({ track, all }: { track: Track; all: Track[] }) {
       <div className="mx-group">Effects</div>
       <Knob label="Comp" title="Compressor: evens out loud and quiet parts so the track sounds tighter" value={fx.comp} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ comp: v }, 'comp')} />
       <Knob label="Saturate" title="Saturation: adds warm grit, like pushing an old amp" value={fx.saturation} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ saturation: v }, 'sat')} />
+      <Knob label="Distort" title="Distortion: loud, dirty grit, much stronger than Saturate" value={fx.distortion ?? 0} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ distortion: v }, 'distort')} />
       <Knob label="Crush" title="Bitcrusher: makes the sound crunchy and lo-fi, like an old game console" value={fx.bitcrush} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ bitcrush: v }, 'crush')} />
       <Knob label="Vinyl" title="Vinyl: dusty crackle and hiss, like an old record (only while playing)" value={fx.vinyl} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ vinyl: v }, 'vinyl')} />
 

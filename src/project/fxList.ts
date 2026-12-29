@@ -17,6 +17,18 @@ const NOTE = [
 
 export const FX: FxInfo[] = [
   { type: 'saturation', name: 'Saturation', group: 'Color', hint: 'Warm, gritty overdrive: from tape warmth to full distortion', params: [{ key: 'drive', label: 'Drive', min: 0, max: 1, def: 0.35, hint: 'How hard it is pushed', fmt: pct }, { ...mix, def: 1 }] },
+  {
+    type: 'distortion',
+    name: 'Distortion',
+    group: 'Color',
+    hint: 'Loud, dirty distortion: crunchy guitar amp, hard clipping, fuzz or warm tube',
+    params: [
+      { key: 'drive', label: 'Drive', min: 0, max: 1, def: 0.5, hint: 'How dirty it gets', fmt: pct },
+      { key: 'style', label: 'Style', min: 0, max: 3, def: 0, hint: 'The kind of distortion', steps: [{ v: 0, l: 'Crunch' }, { v: 1, l: 'Hard' }, { v: 2, l: 'Fuzz' }, { v: 3, l: 'Tube' }] },
+      { key: 'tone', label: 'Tone', min: 0, max: 1, def: 0.6, hint: 'Dark … bright', fmt: pct },
+      { ...mix, def: 1 },
+    ],
+  },
   { type: 'bitcrush', name: 'Bitcrush', group: 'Color', hint: 'Old sampler / video game crunch', params: [{ key: 'bits', label: 'Bits', min: 3, max: 16, def: 8, hint: 'Fewer bits = more crunch', fmt: (v) => `${Math.round(v)}` }, { key: 'down', label: 'Rate', min: 1, max: 24, def: 4, hint: 'Lower sample rate = darker and dirtier', fmt: (v) => `÷${Math.round(v)}` }, { ...mix, def: 1 }] },
   { type: 'tape', name: 'Tape', group: 'Color', hint: 'Old cassette: wobbly pitch and soft highs', params: [{ key: 'wobble', label: 'Wobble', min: 0, max: 1, def: 0.4, hint: 'Pitch going slightly up and down', fmt: pct }, { key: 'warmth', label: 'Warmth', min: 0, max: 1, def: 0.4, hint: 'Softer highs and a bit of grit', fmt: pct }] },
   { type: 'lofi', name: 'Lo-fi radio', group: 'Color', hint: 'Thin, boxed-in sound like an old radio or phone', params: [{ key: 'amount', label: 'Amount', min: 0, max: 1, def: 0.6, hint: 'From a little thin to a tiny speaker', fmt: pct }] },
