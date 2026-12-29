@@ -219,6 +219,8 @@ export type Seq = {
   rows: { pad: number; steps: (SeqCell | null)[] }[]
   /** The style it started from. */
   style?: string
+  /** Pads whose rows were removed (they don't come back by themselves). */
+  hidden?: number[]
 }
 
 /** Audio that belongs to a song. Not part of the saved project data (stored separately). */

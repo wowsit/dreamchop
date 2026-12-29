@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { PAD_COLORS, useStore, type Id, type Pattern, type SeqCell } from '../store'
 import { bankPads } from '../project/sound'
-import { applyStyle, bankRoles, bankRows, bassLine, BASS_LINES, newBeat, newDrumKit, setSeq, vary } from '../project/drums'
-import { NOTE_NAMES } from '../audio/drumSynth'
+import { applyStyle, bankRoles, bankRows, addDrumSound, addRow, bassLine, BASS_LINES, newBeat, removeRow, newDrumKit, setSeq, vary } from '../project/drums'
+import { DRUM_KINDS, NOTE_NAMES, type DrumKind } from '../audio/drumSynth'
+import { SOUND_MIME, soundToPad } from '../project/sampleKit'
 import { DRUM_PRESETS, PRESET_LIST } from '../project/drumPresets'
 import * as Tone from 'tone'
 import { hit, playHit, prepareHits } from '../audio/engine'
@@ -39,7 +40,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
   // New pads on the bank get a row too.
   useEffect(() => {
     const have = new Set(seq.rows.map((r) => r.pad))
-    const missing = bankRows(bank).filter((x) => !have.has(x))
+    const missing = bankRows(bank).filter((x) => !have.has(x) && !seq.hidden?.includes(x))
     const gone = seq.rows.filter((r) => !pads[r.pad])
     if (missing.length || gone.some((r) => r.steps.every((c) => !c)))
       setSeq(p.id, (s) => {
@@ -283,15 +284,50 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
       )}
 
       <div className="beat-scroll">
-        <div className="beat-grid" ref={gridRef} style={{ '--n': n } as React.CSSProperties}>
+        <div
+          className="beat-grid"
+          ref={gridRef}
+          style={{ '--n': n } as React.CSSProperties}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes(SOUND_MIME) || e.dataTransfer.types.includes('application/x-dreamchop-pad')) {
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'copy'
+            }
+          }}
+          onDrop={(e) => {
+            // A pad or a kit sound dropped here gets its own row.
+            const snd = e.dataTransfer.getData(SOUND_MIME)
+            const pd = e.dataTransfer.getData('application/x-dreamchop-pad')
+            e.preventDefault()
+            if (snd) {
+              const d = JSON.parse(snd) as { kitId: string; index: number }
+              const pads0 = useStore.getState().project.songs.find((x) => x.id === bank)?.pads ?? useStore.getState().project.kit.pads
+              const free = pads0.findIndex((c) => !c)
+              if (free >= 0 && soundToPad(d.kitId, d.index, bank, free)) addRow(p.id, free)
+            } else if (pd) {
+              const d = JSON.parse(pd) as { songId: string; pad: number }
+              if (d.songId === bank) addRow(p.id, d.pad)
+            }
+          }}
+        >
           <div className="beat-head" ref={headRef} aria-hidden />
           {seq.rows.map((row) => {
             const cut = pads[row.pad]?.cut
             return (
               <div className="beat-row" key={row.pad} style={{ '--c': PAD_COLORS[row.pad] } as React.CSSProperties}>
-                <button className="beat-label" onClick={() => hit(bank, row.pad)} title="Hear it">
+                <button
+                  className="beat-label"
+                  onClick={() => {
+                    hit(bank, row.pad)
+                    useStore.getState().set({ selectedPad: row.pad })
+                  }}
+                  title="Hear it and change its sound"
+                >
                   <i />
                   <span>{cut?.name ?? `Pad ${row.pad + 1}`}</span>
+                  <b className="beat-x" role="button" title="Remove this row" onClick={(e) => (e.stopPropagation(), removeRow(p.id, row.pad))}>
+                    ×
+                  </b>
                 </button>
                 {row.steps.map((c, i) => (
                   <div
@@ -311,6 +347,16 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
               </div>
             )
           })}
+          {kitSong?.drums && (
+            <select className="beat-add" value="" onChange={(e) => e.target.value && addDrumSound(p.id, e.target.value as DrumKind)} title="Add another drum sound with its own row">
+              <option value="">+ Sound</option>
+              {Object.entries(DRUM_KINDS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
     </section>

@@ -544,3 +544,37 @@ export async function kitFromSong(songId: Id): Promise<Id | null> {
 }
 
 export type { DrumKind }
+
+/** Add a pad's row to a beat (if it isn't there yet). */
+export function addRow(patId: Id, pad: number) {
+  setSeq(patId, (seq) => {
+    seq.hidden = seq.hidden?.filter((x) => x !== pad)
+    if (seq.rows.some((r) => r.pad === pad)) return
+    seq.rows.push({ pad, steps: Array(seq.bars * 4 * seq.res).fill(null) })
+  })
+}
+
+/** Take a row out of a beat (the pad itself stays). */
+export function removeRow(patId: Id, pad: number) {
+  setSeq(patId, (seq) => {
+    seq.rows = seq.rows.filter((r) => r.pad !== pad)
+    seq.hidden = [...new Set([...(seq.hidden ?? []), pad])]
+  })
+}
+
+/** A new drum sound on the first free pad of a drum kit, with its own row: as many kicks as you like. */
+export function addDrumSound(patId: Id, kind: DrumKind): number | null {
+  const pat = st().project.patterns.find((x) => x.id === patId)
+  const song = pat && st().project.songs.find((x) => x.id === pat.bank)
+  if (!song?.drums) return null
+  const slot = song.pads.findIndex((c) => !c)
+  if (slot < 0) return null
+  const same = song.pads.filter((c) => c && DRUM_KINDS[kind].label && c.name?.startsWith(DRUM_KINDS[kind].label)).length
+  setDrum(song.id, slot, drumVoice(kind, {}))
+  st().update((p) => {
+    const c = p.songs.find((x) => x.id === song.id)?.pads[slot]
+    if (c && same) c.name = `${DRUM_KINDS[kind].label} ${same + 1}`
+  })
+  addRow(patId, slot)
+  return slot
+}

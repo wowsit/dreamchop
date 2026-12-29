@@ -42,3 +42,7 @@
 .beat-808 {
   font-size: 12px;
 }
+.beat-x { margin-left: auto; padding: 0 4px; opacity: 0; font-weight: 400; color: var(--ink-3, #888); }
+.beat-label:hover .beat-x { opacity: 1; }
+.beat-x:hover { color: #d4544a; }
+.beat-add { align-self: flex-start; margin-top: 4px; font-size: 12px; }
