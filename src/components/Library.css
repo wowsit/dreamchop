@@ -1,0 +1,40 @@
+.library { position: relative; }
+.library.drop { outline: 2px dashed var(--line-strong); outline-offset: 4px; border-radius: 8px; }
+.lib-item { position: relative; display: inline-flex; align-items: center; }
+.lib-item.on .song-tab { padding-right: 34px; }
+.lib-more {
+  position: absolute; right: 4px; top: 4px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink-2); font-size: 16px; line-height: 1; letter-spacing: 1px;
+}
+.lib-more:hover, .lib-more.open { background: #ebe9e4; color: var(--ink); }
+.lib-rename {
+  height: 34px; width: 200px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 8px;
+  background: var(--surface); outline: none; font-weight: 500;
+}
+.lib-menu {
+  position: absolute; z-index: 30; top: 40px; left: 0; width: 280px; padding: 12px; display: grid; gap: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(30, 25, 45, 0.14);
+}
+.lib-row { display: grid; gap: 6px; }
+.lib-label { font-size: 11px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.lib-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lib-field { display: grid; gap: 4px; }
+.lib-field input, .lib-field select, .lib-row select {
+  height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface);
+  min-width: 0; width: 100%; box-sizing: border-box;
+}
+.lib-match-btn { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); }
+.lib-swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.lib-swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--c); box-shadow: 0 0 0 1px var(--line-strong); }
+.lib-swatch.on { box-shadow: 0 0 0 2px var(--ink); }
+.lib-actions { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
+.lib-actions button {
+  height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; text-align: left; color: var(--ink);
+}
+.lib-actions button:not(:disabled):hover { background: #ebe9e4; }
+.lib-actions button.danger { color: #b3402f; }
+.lib-confirm { display: grid; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.lib-confirm-btns { display: flex; gap: 8px; }
+.lib-confirm-btns button { height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); }
+.lib-confirm-btns button.danger { background: #b3402f; border-color: #b3402f; color: #fff; }
