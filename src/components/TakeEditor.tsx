@@ -26,6 +26,8 @@ const SNAPS = [
   { v: 0.125, l: '1/32' },
   { v: 0, l: 'Off' },
 ]
+/** Empty room after the take, to drag hits into (the take grows when they land there). */
+const SPARE = BPB
 const MIN_PPB = 12
 const MAX_PPB = 640
 let clipboard: Hit[] = []
@@ -39,6 +41,12 @@ function setPad(h: Hit, pad: number) {
   h.pad = pad
   delete h.trim
   delete h.ext
+}
+
+/** The take grows (in whole bars) to hold the changed hits' ends; it never gets shorter than it was (len0). */
+function fitLength(x: { length: number; hits: Hit[] }, len0: number, ids: Set<Id>) {
+  const end = Math.max(0, ...x.hits.filter((h) => ids.has(h.id)).map((h) => h.beat + (h.length ?? 0.25)))
+  x.length = Math.max(len0, Math.ceil(end / BPB - 1e-3) * BPB)
 }
 
 /** Two hits of one pad on the same spot: keep the one just placed (prefer), drop the other. */
@@ -83,7 +91,14 @@ export function TakeEditor() {
 
   useEffect(() => setSel(new Set()), [p?.id])
   // Fit the whole take into view when a take is opened.
-  const fitLen = p ? Math.max(p.length, BPB, ...p.hits.map((h) => h.beat + hitBeats(project, p, h))) : 0
+  const fitLen = p ? Math.max(p.length, BPB, ...p.hits.map((h) => h.beat + hitBeats(project, p, h))) + SPARE : 0
+  // How the take was when it was opened, for Reset.
+  const opened = useRef<{ id: Id; hits: Hit[]; length: number } | null>(null)
+  useEffect(() => {
+    if (!open) opened.current = null
+    else if (p && opened.current?.id !== p.id) opened.current = { id: p.id, hits: JSON.parse(JSON.stringify(p.hits)), length: p.length }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, p?.id])
   useEffect(() => {
     const el = scrollRef.current
     if (!open || !el || !fitLen) return
@@ -131,7 +146,10 @@ export function TakeEditor() {
 
   const pid = p.id
   const len = Math.max(p.length, BPB)
-  const width = Math.max(len, ...p.hits.map((h) => h.beat + hitBeats(project, p, h))) * ppb
+  const total = Math.max(len, ...p.hits.map((h) => h.beat + hitBeats(project, p, h))) + SPARE
+  const width = total * ppb
+  const snapAtOpen = opened.current?.id === pid ? opened.current : null
+  const changed = !!snapAtOpen && (snapAtOpen.length !== p.length || JSON.stringify(snapAtOpen.hits) !== JSON.stringify(p.hits))
   const bpm = project.bpm
   const bs = 60 / bpm
   const previewing = playing && !recording && isPreviewing() && runningPatternId() === pid
@@ -196,6 +214,7 @@ export function TakeEditor() {
     const x0 = e.clientX
     const y0 = e.clientY
     const heard = heardNow()
+    const len0 = p!.length
     const key = `te-move-${Date.now()}`
     let moved = false
     listen(
@@ -204,10 +223,11 @@ export function TakeEditor() {
         moved = true
         const g = ev.altKey ? 0 : snap
         let delta = snapTo(h.beat + (ev.clientX - x0) / ppb, g) - h.beat
-        delta = clamp(delta, -minB, len - 0.001 - maxB)
+        delta = clamp(delta, -minB, total - 0.25 - maxB)
         const dl = Math.round((ev.clientY - y0) / LANE)
         const lanesOk = start.every((s) => lanes[s.lane + dl] !== undefined)
-        update((hits) => {
+        pat.updatePattern(pid, (take) => {
+          const hits = take.hits
           keepLengths(hits, heard)
           for (const s of start) {
             const x = hits.find((y) => y.id === s.id)
@@ -217,6 +237,7 @@ export function TakeEditor() {
             if (!lanesOk || lanes[s.lane + dl] === s.pad) Object.assign(x, { pad: s.pad, trim: s.trim, ext: s.ext })
             else setPad(x, lanes[s.lane + dl])
           }
+          fitLength(take, len0, new Set(ids))
         }, key)
       },
       () => {
@@ -262,13 +283,23 @@ export function TakeEditor() {
     // Longer than the pad: the song carries on after the pad's end (as far as the song goes).
     const max = padBeats(project, bank!, h.pad, h.pitch, extFor(project, bank!, plain, 1e9)) - secondsToBeats(h.trim ?? 0, bpm)
     const key = `te-len-${h.id}-${Date.now()}`
+    const heard = heardNow()
+    const len0 = p!.length
     setSel(new Set([h.id]))
     listen(
       (ev) => {
         const g = ev.altKey ? 0 : snap
         const end = snapTo(h.beat + l0 + (ev.clientX - x0) / ppb, g)
         const length = clamp(end - h.beat, 0.05, max)
-        pat.setHit(pid, h.id, { length, ext: extFor(project, bank!, plain, length) || undefined }, key)
+        // Past the end of the take: the take gets longer with it.
+        pat.updatePattern(pid, (take) => {
+          keepLengths(take.hits, heard)
+          const x = take.hits.find((y) => y.id === h.id)
+          if (!x) return
+          x.length = length
+          x.ext = extFor(project, bank!, plain, length) || undefined
+          fitLength(take, len0, new Set([h.id]))
+        }, key)
       },
       () => {
         useStore.getState().endGesture()
@@ -468,6 +499,17 @@ export function TakeEditor() {
           <input type="checkbox" checked={along} onChange={() => setOption({ teAlong: !along })} />
           Play along
         </label>
+        <button
+          className="btn ghost small"
+          disabled={!changed}
+          onClick={() => snapAtOpen && pat.updatePattern(pid, (x) => {
+            x.hits = JSON.parse(JSON.stringify(snapAtOpen.hits))
+            x.length = snapAtOpen.length
+          })}
+          title="Back to how this take was when you opened it"
+        >
+          Reset
+        </button>
         <button className={`btn small ${adv ? 'solid' : 'ghost'}`} aria-pressed={adv} onClick={() => setOption({ teAdvanced: !adv })} title="Show or hide the settings (stays as you leave it)">
           ⚙ Settings
         </button>
@@ -565,7 +607,7 @@ export function TakeEditor() {
           }}
         >
           <div className="te-content" style={{ width }}>
-            <Ruler len={len} ppb={ppb} onPick={(b) => playFrom(clamp(snapTo(b, snap), 0, len - 0.001))} />
+            <Ruler len={total} ppb={ppb} onPick={(b) => playFrom(clamp(snapTo(b, snap), 0, len - 0.001))} />
             <div
               ref={lanesRef}
               className="te-lanes"
@@ -614,7 +656,7 @@ export function TakeEditor() {
               })}
               {box && <div className="te-box" style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }} />}
             </div>
-            {width > len * ppb + 1 && <div className="te-past" style={{ left: len * ppb }} title="After the end of the take: a hit here rings into the next time round" />}
+            <div className="te-past" style={{ left: len * ppb }} title="End of the take" />
             <div className="te-cursor" style={{ left: cursor * ppb }} />
             <div className="te-head-line" ref={headRef} />
           </div>

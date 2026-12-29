@@ -71,7 +71,7 @@
   .te-help { display: none; }
   .te-slider { width: 100%; }
 }
-.te-past { position: absolute; top: 24px; bottom: 0; right: 0; border-left: 2px solid rgba(38, 35, 47, 0.45); background: repeating-linear-gradient(135deg, rgba(38, 35, 47, 0.06) 0 6px, transparent 6px 12px); pointer-events: none; }
+.te-past { position: absolute; top: 0; bottom: 0; right: 0; border-left: 2px solid rgba(38, 35, 47, 0.5); background: rgba(38, 35, 47, 0.035); pointer-events: none; }
 .te-along { font-size: 12px; margin-left: 4px; }
 .te-adv { padding: 0 2px; }
 .te-help.simple { font-size: 12px; margin: -2px 0 0 2px; }
