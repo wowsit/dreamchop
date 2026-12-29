@@ -1,0 +1,107 @@
+import { KIT_ID, SONG_COLORS, currentArrangement, useStore, type Clip, type Cut, type Id, type SoundPatch } from '../store'
+import { combine, lengthFactor, resolvePad, uid } from './sound'
+
+/**
+ * Making pads from other things: a playlist clip becomes a pad (the part of the song it plays, with
+ * its sound), a pad is copied onto an empty pad, and a song is copied to chop it again from scratch.
+ */
+
+const st = () => useStore.getState()
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
+
+/** One sound patch that does what the two do together (only the fields either of them sets). */
+function mergePatch(a: SoundPatch, b: SoundPatch | undefined): SoundPatch {
+  if (!b) return clone(a)
+  const all = combine(a, b)
+  const out: Record<string, unknown> = {}
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out[k] = all[k as keyof typeof all]
+  return clone(out) as SoundPatch
+}
+
+/** The part of the song a clip plays, as a pad. Take blocks can't be pads (null). */
+export function cutFromClip(clip: Clip): { songId: Id; cut: Cut; srcPad: number } | null {
+  if (clip.patternId) return null
+  const s = st()
+  const r = resolvePad(s.project, clip.songId, clip.pad)
+  if (!r) return null
+  const arr = currentArrangement(s)
+  const patch = arr.clipSounds[clip.soundRef]
+  const sound = combine(...r.patches, patch)
+  const lf = lengthFactor(sound, r.song.bpm, s.project.bpm)
+  const from = clip.offset / lf
+  const len = Math.min((clip.length * 60) / s.project.bpm / lf, r.cut.end - r.cut.start - from)
+  if (len <= 0.01) return null
+  const reversed = sound.reverse
+  const start = reversed ? r.cut.end - from - len : r.cut.start + from
+  const kp = clip.songId === KIT_ID ? s.project.kit.pads[clip.pad] : null
+  return {
+    songId: r.song.id,
+    srcPad: kp ? kp.pad : clip.pad,
+    cut: { start, end: start + len, name: clip.name ?? r.cut.name, sound: mergePatch(r.cut.sound, patch) },
+  }
+}
+
+/** Can a clip go on this bank's pads? A song's pads only hold that song; the Kit holds any song. */
+export function clipFitsBank(clip: Clip, bank: Id): boolean {
+  const c = cutFromClip(clip)
+  return !!c && (bank === KIT_ID || c.songId === bank)
+}
+
+/** Put a clip on an empty pad. */
+export function padFromClip(clip: Clip, bank: Id, slot: number): boolean {
+  const c = cutFromClip(clip)
+  if (!c || (bank !== KIT_ID && c.songId !== bank)) return false
+  st().update((p) => {
+    if (bank === KIT_ID) p.kit.pads[slot] = { songId: c.songId, pad: c.srcPad, linked: false, cut: c.cut }
+    else {
+      const song = p.songs.find((x) => x.id === bank)
+      if (song) song.pads[slot] = c.cut
+    }
+  })
+  st().set({ selectedPad: slot })
+  return true
+}
+
+/** Copy a pad onto another (empty) pad of the same bank. A Kit copy is its own pad (unlinked). */
+export function copyPad(bank: Id, from: number, to: number) {
+  if (from === to) return
+  const s = st()
+  if (bank === KIT_ID) {
+    const r = resolvePad(s.project, KIT_ID, from)
+    const kp = s.project.kit.pads[from]
+    if (!r || !kp) return
+    st().update((p) => {
+      p.kit.pads[to] = { songId: kp.songId, pad: kp.pad, linked: false, cut: clone(r.cut) }
+    })
+  } else {
+    const cut = s.project.songs.find((x) => x.id === bank)?.pads[from]
+    if (!cut) return
+    st().update((p) => {
+      const song = p.songs.find((x) => x.id === bank)
+      if (song) song.pads[to] = clone(cut)
+    })
+  }
+  st().set({ selectedPad: to })
+}
+
+/** A second copy of a song (same audio) with empty pads, to chop it a different way. */
+export function copySong(id: Id): Id | null {
+  const s = st()
+  const song = s.project.songs.find((x) => x.id === id)
+  const media = s.media[id]
+  if (!song || !media) return null
+  const nid = uid()
+  st().update((p) => {
+    p.songs.push({
+      ...clone(song),
+      id: nid,
+      name: `${song.name} (2)`,
+      color: SONG_COLORS[p.songs.length % SONG_COLORS.length],
+      sound: {},
+      pads: song.pads.map(() => null),
+      sectionCuts: [],
+    })
+  })
+  st().set({ media: { ...st().media, [nid]: media }, songId: nid, kitOpen: false, selectedPad: null, editing: null, picking: null })
+  return nid
+}

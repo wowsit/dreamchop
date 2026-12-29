@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as pads from '../project/pads'
 import { KIT_ID, PAD_COLORS, SONG_COLORS, currentArrangement, useArrangement, useStore, type Arrangement, type Clip, type Id, type Project } from '../store'
 import * as Tone from 'tone'
 import { FADE_IN, FADE_OUT } from '../project/hits'
@@ -324,10 +325,22 @@ export function Playlist() {
     const y0 = e.clientY
     let moved = false
     el.setPointerCapture(e.pointerId)
+    // Dragged out onto an empty pad: that pad gets the clip's sound (the clip stays where it was).
+    let padTarget: HTMLElement | null = null
+    const bank = s.kitOpen ? KIT_ID : s.songId
+    const setTarget = (t: HTMLElement | null) => {
+      if (t === padTarget) return
+      padTarget?.classList.remove('drop', 'nodrop')
+      padTarget = t
+      if (t) t.classList.add(bank && pads.clipFitsBank(clip, bank) ? 'drop' : 'nodrop')
+    }
     const move = (ev: PointerEvent) => {
       const dx = (ev.clientX - x0) / ppb
       if (!moved && Math.abs(ev.clientX - x0) < 3 && Math.abs(ev.clientY - y0) < 3) return
       moved = true
+      const over = !edge ? (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('.pad.empty[data-pad]') ?? null : null
+      setTarget(over)
+      if (over) return pl.moveClips(useStore.getState().selectedClips, 0, 0, base, key)
       if (edge === 'right') pl.resizeClip(clip.id, 'right', pl.snap(me.start + me.length + dx), me, maxBeats, s.project.bpm, key)
       else if (edge === 'left') pl.resizeClip(clip.id, 'left', pl.snap(me.start + dx), me, maxBeats, s.project.bpm, key)
       else {
@@ -340,6 +353,8 @@ export function Playlist() {
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerup', up)
       useStore.getState().endGesture()
+      if (padTarget && bank) pads.padFromClip(clip, bank, Number(padTarget.dataset.pad))
+      setTarget(null)
     }
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)

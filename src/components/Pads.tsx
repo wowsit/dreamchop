@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { copyPad } from '../project/pads'
 import { recordPress, recordRelease } from '../audio/recorder'
 import { KIT_ID, NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore } from '../store'
 import { hit, onHit, padKey, release } from '../audio/engine'
@@ -81,6 +82,25 @@ export function Pads() {
             className={`pad ${has ? '' : 'empty'} ${!has && !pick ? 'off' : ''} ${flash[padKey(bank, i)] ? 'hit' : ''} ${selected === i ? 'sel' : ''}`}
             style={{ '--c': PAD_COLORS[i] } as React.CSSProperties}
             draggable={has}
+            data-pad={i}
+            onDragOver={(e) => {
+              // Drop a pad on an empty pad: a copy.
+              if (has || !e.dataTransfer.types.includes('application/x-dreamchop-pad')) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'copy'
+              e.currentTarget.classList.add('drop')
+            }}
+            onDragLeave={(e) => e.currentTarget.classList.remove('drop')}
+            onDrop={(e) => {
+              e.currentTarget.classList.remove('drop')
+              if (has) return
+              try {
+                const d = JSON.parse(e.dataTransfer.getData('application/x-dreamchop-pad')) as { songId: string; pad: number }
+                if (d.songId === bank) copyPad(bank, d.pad, i)
+              } catch {
+                /* not a pad */
+              }
+            }}
             onKeyDown={(e) => {
               if ((e.key === 'Enter' || e.key === ' ') && (has || pick)) {
                 e.preventDefault()

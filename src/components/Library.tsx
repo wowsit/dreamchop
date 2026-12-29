@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copySong } from '../project/pads'
 import { SONG_COLORS, useStore } from '../store'
 import type { Draft, Song } from '../store'
 import { importSong } from '../audio/load'
@@ -360,6 +361,15 @@ function SongMenu({
         >
           Split into stems
         </button>}
+        <button
+          title="A second copy of this song with empty pads, to chop it another way"
+          onClick={() => {
+            onClose()
+            copySong(song.id)
+          }}
+        >
+          Copy song
+        </button>
         <button className="danger" onClick={() => setConfirming(true)}>
           Remove song
         </button>
