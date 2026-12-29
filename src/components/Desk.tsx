@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { HORIZONTAL, ORIGINAL, WINDOWS, horizontalWins, isBuiltIn, availWins, joinsOf, pinAll, snapMove, snapResize, useDesk, type Rect } from '../ui/desk'
+import { HORIZONTAL, WINDOWS, currentView, horizontalWins, isBuiltIn, keepOnScreen, rescale, availWins, joinsOf, pinAll, snapMove, snapResize, useDesk, type Rect } from '../ui/desk'
 import './Desk.css'
 
 const MIN_W = 220
@@ -21,6 +21,7 @@ const shown = (id: string) => {
 
 
 type Box = Rect & { id: string }
+const pick = (w: { x?: number; y?: number; w?: number; h?: number }): Rect => ({ x: w.x!, y: w.y!, w: w.w!, h: w.h! })
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /** Move a box to a spot with a soft slide instead of a jump. */
@@ -86,6 +87,53 @@ function settleAround(r: Rect, others: Box[]): [string, Rect][] {
     out.push([o.id, { ...o, x: Math.max(-o.w + 120, o.x + v.x), y: Math.max(0, o.y + v.y) }])
   }
   return out
+}
+
+/**
+ * The empty space around a dropped box, bounded by the boxes next to it and the screen. The box
+ * takes that space when it sits mostly in it: it's squeezed in, or the gap is close to its size.
+ */
+function fitGap(r: Rect, others: Box[]): Rect | null {
+  const GAP = 10
+  const desk = document.querySelector('.desk')?.getBoundingClientRect()
+  if (!desk) return null
+  const bar = useDesk.getState().wins.bar
+  const b = {
+    l: 12 - desk.left,
+    r: document.documentElement.clientWidth - 12 - desk.left,
+    t: bar?.x !== undefined && !bar.hidden ? bar.y! + bar.h! + GAP : 64,
+    b: Math.max(window.innerHeight - 12 - desk.top, r.y + r.h),
+  }
+  const cx = r.x + r.w / 2
+  const cy = r.y + Math.min(r.h / 2, 120)
+  if (others.some((o) => cx > o.x && cx < o.x + o.w && cy > o.y && cy < o.y + o.h)) return null
+  const vOver = (o: Rect, t: number, bt: number) => o.y < bt && o.y + o.h > t
+  const hOver = (o: Rect, l: number, rt: number) => o.x < rt && o.x + o.w > l
+  let l = b.l
+  let rt = b.r
+  for (const o of others) {
+    if (!vOver(o, r.y, r.y + r.h)) continue
+    if (o.x + o.w <= cx) l = Math.max(l, o.x + o.w + GAP)
+    else if (o.x >= cx) rt = Math.min(rt, o.x - GAP)
+  }
+  let t = b.t
+  let bt = b.b
+  for (const o of others) {
+    if (!hOver(o, l, rt)) continue
+    if (o.y + o.h <= cy) t = Math.max(t, o.y + o.h + GAP)
+    else if (o.y >= cy) bt = Math.min(bt, o.y - GAP)
+  }
+  for (const o of others) {
+    if (!vOver(o, t, bt) || !hOver(o, l, rt)) continue
+    if (o.x + o.w / 2 < cx) l = Math.max(l, o.x + o.w + GAP)
+    else rt = Math.min(rt, o.x - GAP)
+  }
+  const g = { x: l, y: t, w: rt - l, h: bt - t }
+  if (g.w < 160 || g.h < 100) return null
+  const squeezed = others.some((o) => area(r, o) > 0)
+  if (!squeezed && g.w * g.h > 2.6 * r.w * r.h) return null
+  if (Math.abs(g.x - r.x) + Math.abs(g.y - r.y) + Math.abs(g.w - r.w) + Math.abs(g.h - r.h) < 4) return null
+  return g
 }
 
 /** Thin lines where the moving box lines up with another one. */
@@ -228,16 +276,25 @@ export function Win({ id, children, closable = true }: { id: string; children: R
       let p = { ...s0 }
       if (mode.includes('r')) p.w = s0.w + dx
       if (mode.includes('b')) p.h = s0.h + dy
+      if (mode.includes('t')) {
+        p.h = s0.h - dy
+        p.y = Math.max(0, s0.y + dy)
+        if (s0.y + dy < 0) p.h = s0.h + s0.y
+      }
       if (mode.includes('l')) {
         p.w = s0.w - dx
         p.x = s0.x + dx
       }
       if (!ev.shiftKey) p = snapResize(p, mode, snapTo)
-      if (p.w < MIN_W) {
-        if (mode.includes('l')) p.x = s0.x + s0.w - MIN_W
-        p.w = MIN_W
+      const minW = id === 'output' ? 120 : MIN_W
+      if (p.w < minW) {
+        if (mode.includes('l')) p.x = s0.x + s0.w - minW
+        p.w = minW
       }
-      p.h = Math.max(MIN_H, p.h)
+      if (p.h < MIN_H) {
+        if (mode.includes('t')) p.y = s0.y + s0.h - MIN_H
+        p.h = MIN_H
+      }
       cur = p
       place(id, p)
       drawGuides(cur, snapTo)
@@ -273,8 +330,12 @@ export function Win({ id, children, closable = true }: { id: string; children: R
           end = { ...end, x: Math.max(-end.w + 120, sn.x), y: Math.max(0, sn.y) }
         }
       }
+      // Dropped into a gap between boxes: it takes the gap's size.
+      const fit = ev.shiftKey ? null : fitGap(end, others)
+      if (fit) return glide(id, fit)
+      end = { ...end, ...pick(keepOnScreen({ k: end }).k) }
       // Boxes that ended up mostly under this one slide aside, just far enough.
-      const pushes = settleAround(end, others)
+      const pushes = settleAround(end, others).map(([k, r]) => [k, pick(keepOnScreen({ k: r }).k)] as [string, Rect])
       if (end.x !== cur.x || end.y !== cur.y) glide(id, end)
       for (const [k, r] of pushes) glide(k, r)
     }
@@ -299,11 +360,14 @@ export function Win({ id, children, closable = true }: { id: string; children: R
       onPointerDown={onDown}
       data-win={id}
     >
-      {!locked && <div className="win-grab" onPointerDown={(e) => drag(e, 'move')} title={closable ? `Drag to move ${title}; drop it on the top bar to put it away` : `Drag to move ${title}`} />}
+      {!locked &&
+        ['t', 'r', 'b', 'l'].map((m) => (
+          <div key={m} className={`win-mv win-mv-${m}`} onPointerDown={(e) => drag(e, 'move')} title={closable ? `Drag to move ${title}; drop it on the top bar to put it away` : `Drag to move ${title}`} />
+        ))}
       <div className="win-body" ref={body}>
         {children}
       </div>
-      {!locked && ['l', 'r', 'b', 'bl', 'br'].map((m) => <div key={m} className={`win-rs win-rs-${m}`} onPointerDown={(e) => drag(e, m)} />)}
+      {!locked && ['t', 'l', 'r', 'b', 'tl', 'tr', 'bl', 'br'].map((m) => <div key={m} className={`win-rs win-rs-${m}`} onPointerDown={(e) => drag(e, m)} />)}
     </div>
   )
 }
@@ -314,7 +378,20 @@ export function Desk({ children }: { children: ReactNode }) {
   // The horizontal default is worked out for this screen the first time the desk shows.
   useLayoutEffect(() => {
     const d = useDesk.getState()
-    if (d.layoutName === HORIZONTAL && Object.keys(d.wins).length === 0) useDesk.setState({ wins: horizontalWins() })
+    if (d.layoutName === HORIZONTAL && Object.keys(d.wins).length === 0) useDesk.setState({ wins: horizontalWins(), view: currentView() })
+    else if (d.view) useDesk.setState({ wins: keepOnScreen(rescale(d.wins, d.view)), view: currentView() })
+    else useDesk.setState({ wins: keepOnScreen(d.wins), view: currentView() })
+    // Any monitor, any window size: the boxes stretch with the screen.
+    let t = 0
+    const onResize = () => {
+      clearTimeout(t)
+      t = window.setTimeout(() => {
+        const s = useDesk.getState()
+        if (s.view) useDesk.setState({ wins: keepOnScreen(rescale(s.wins, s.view)), view: currentView() })
+      }, 120)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
   }, [])
   const h = Math.max(0, ...Object.values(wins).filter((w) => !w.hidden && w.x !== undefined).map((w) => w.y! + w.h!)) + 40
   return (
@@ -375,7 +452,7 @@ export function Dock() {
           })}
           <div className="dock-menu-sep" />
           <div className="dock-menu-label">Layouts</div>
-          {[HORIZONTAL, ORIGINAL, ...Object.keys(layouts).filter((n) => !isBuiltIn(n))].map((n) => (
+          {[HORIZONTAL, ...Object.keys(layouts).filter((n) => !isBuiltIn(n))].map((n) => (
             <button
               key={n}
               role="menuitemradio"

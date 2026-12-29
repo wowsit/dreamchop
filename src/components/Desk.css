@@ -105,14 +105,29 @@ body.desk-dragging * {
 }
 
 /* resize edges */
-.win-rs { position: absolute; z-index: 3; }
-.win-rs-l, .win-rs-r { top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; }
-.win-rs-l { left: -3px; }
-.win-rs-r { right: -3px; }
-.win-rs-b { left: 12px; right: 12px; bottom: -3px; height: 7px; cursor: ns-resize; }
-.win-rs-bl, .win-rs-br { width: 14px; height: 14px; bottom: -3px; }
-.win-rs-bl { left: -3px; cursor: nesw-resize; }
-.win-rs-br { right: -3px; cursor: nwse-resize; }
+.win-rs { position: absolute; z-index: 5; }
+/* outer ring: resize from every side and corner */
+.win-rs-l, .win-rs-r { top: 10px; bottom: 10px; width: 9px; cursor: ew-resize; }
+.win-rs-l { left: -6px; }
+.win-rs-r { right: -6px; }
+.win-rs-t, .win-rs-b { left: 10px; right: 10px; height: 9px; cursor: ns-resize; }
+.win-rs-t { top: -6px; }
+.win-rs-b { bottom: -6px; }
+.win-rs-tl, .win-rs-tr, .win-rs-bl, .win-rs-br { width: 16px; height: 16px; }
+.win-rs-tl { left: -6px; top: -6px; cursor: nwse-resize; }
+.win-rs-tr { right: -6px; top: -6px; cursor: nesw-resize; }
+.win-rs-bl { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.win-rs-br { right: -6px; bottom: -6px; cursor: nwse-resize; }
+/* inner ring: grab anywhere just inside the edge to move */
+.win-mv { position: absolute; z-index: 4; cursor: grab; border-radius: 6px; transition: background 120ms; }
+.win-mv:hover { background: rgba(124, 108, 220, 0.1); }
+.win-mv-t, .win-mv-b { left: 12px; right: 12px; height: 8px; }
+.win-mv-t { top: 3px; }
+.win-mv-b { bottom: 3px; }
+.win-mv-l, .win-mv-r { top: 12px; bottom: 12px; width: 8px; }
+.win-mv-l { left: 3px; }
+.win-mv-r { right: 3px; }
+.win.flow > .win-mv { display: none; }
 .win.flow > .win-rs { display: none; }
 
 /* In the page the library list fills the width in columns. */
@@ -186,7 +201,10 @@ body.desk-drop-bar .win.float.top { opacity: 0.55; }
   padding: 0 10px;
   gap: 10px;
 }
+.win.float[data-win='bar'] > .win-rs-t,
 .win.float[data-win='bar'] > .win-rs-b,
+.win.float[data-win='bar'] > .win-rs-tl,
+.win.float[data-win='bar'] > .win-rs-tr,
 .win.float[data-win='bar'] > .win-rs-bl,
 .win.float[data-win='bar'] > .win-rs-br { display: none; }
 
@@ -240,3 +258,10 @@ body.desk-drop-bar .win.float[data-drag] { scale: 0.94; opacity: 0.6; }
   .win.float, .win.float[data-drag], .win.float[data-settle] { transition: none !important; }
   .win[data-appear] { animation: none; }
 }
+
+/* small output box: everything fits its width */
+.win.float[data-win='output'] .panel { padding: 12px; }
+.win.float[data-win='output'] .master,
+.win.float[data-win='output'] .master-out { flex-wrap: wrap; min-width: 0; gap: 8px; }
+.win.float[data-win='output'] .master-vol { min-width: 0; flex: 1 1 60px; }
+.win.float[data-win='output'] .master-vol input[type='range'] { width: 100%; min-width: 0; }

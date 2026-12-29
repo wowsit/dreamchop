@@ -24,58 +24,109 @@ export const WINDOWS: { id: string; title: string }[] = [
 ]
 
 const KEY = 'dreamchop.desk2'
-/** The first saved layout: everything where it was at the start (can't be deleted). */
-export const ORIGINAL = 'Original'
 /** The default layout: boxes side by side across the screen, worked out for its size. */
 export const HORIZONTAL = 'Horizontal'
-const BUILT_IN = [HORIZONTAL, ORIGINAL]
+const BUILT_IN = [HORIZONTAL]
 export const isBuiltIn = (n: string) => BUILT_IN.includes(n)
 
-/** Boxes side by side: library, song and pads on top; playlist and output/mixer below; the rest under. */
-export function horizontalWins(): Wins {
+/** The screen the boxes are placed for: its width, height and where the desk starts. */
+export type View = { w: number; h: number; left: number }
+export function currentView(): View {
   const desk = document.querySelector('.desk')?.getBoundingClientRect()
-  const left = desk ? desk.left + window.scrollX : 0
-  const W = Math.max(900, document.documentElement.clientWidth - 24)
-  const H = Math.max(640, window.innerHeight)
-  const G = 10
-  const x0 = 12 - left
-  const top = 64
-  const h1 = Math.round((H - top - 12) * 0.5)
-  const h2 = H - top - 12 - h1 - G
-  const col = (f: number) => Math.round((W - 2 * G) * f)
-  const libW = col(0.22)
-  const songW = col(0.42)
-  const padW = W - libW - songW - 2 * G
-  const plW = Math.round((W - G) * 0.72)
-  const sideW = W - plW - G
-  const y2 = top + h1 + G
+  return { w: document.documentElement.clientWidth, h: window.innerHeight, left: desk ? desk.left + window.scrollX : 0 }
+}
+
+const TOP = 64 // below the top bar
+const G = 10 // gap between boxes
+
+/** Boxes side by side: library, song, pads and a small output on top; the playlist across the bottom; the rest under it. */
+export function horizontalWins(v: View = currentView()): Wins {
+  const W = Math.max(900, v.w - 24)
+  const H = Math.max(640, v.h)
+  const x0 = 12 - v.left
+  const h1 = Math.round((H - TOP - 12 - G) * 0.52)
+  const h2 = H - TOP - 12 - G - h1
+  const outW = 150
+  const rest = W - outW - 3 * G
+  const libW = Math.round(rest * 0.24)
+  const songW = Math.round(rest * 0.42)
+  const padW = rest - libW - songW
+  const y2 = TOP + h1 + G
   const y3 = y2 + h2 + G
+  const half = Math.round((W - G) / 2)
   return {
     bar: { x: x0, y: 6, w: W, h: 48 },
-    library: { x: x0, y: top, w: libW, h: h1 },
-    song: { x: x0 + libW + G, y: top, w: songW, h: h1 },
-    pads: { x: x0 + libW + songW + 2 * G, y: top, w: padW, h: h1 },
-    playlist: { x: x0, y: y2, w: plW, h: h2 },
-    output: { x: x0 + plW + G, y: y2, w: sideW, h: 170 },
-    mixer: { x: x0 + plW + G, y: y2 + 170 + G, w: sideW, h: Math.max(160, h2 - 170 - G) },
-    beat: { x: x0, y: y3, w: Math.round(W * 0.6), h: 420 },
-    clip: { x: x0 + Math.round(W * 0.6) + G, y: y3, w: W - Math.round(W * 0.6) - G, h: 200 },
-    automation: { x: x0 + Math.round(W * 0.6) + G, y: y3 + 200 + G, w: W - Math.round(W * 0.6) - G, h: 210 },
+    library: { x: x0, y: TOP, w: libW, h: h1 },
+    song: { x: x0 + libW + G, y: TOP, w: songW, h: h1 },
+    pads: { x: x0 + libW + songW + 2 * G, y: TOP, w: padW, h: h1 },
+    output: { x: x0 + W - outW, y: TOP, w: outW, h: h1 },
+    playlist: { x: x0, y: y2, w: W, h: h2 },
+    beat: { x: x0, y: y3, w: half, h: 420 },
+    mixer: { x: x0 + half + G, y: y3, w: W - half - G, h: 420 },
+    clip: { x: x0, y: y3 + 420 + G, w: half, h: 220 },
+    automation: { x: x0 + half + G, y: y3 + 420 + G, w: W - half - G, h: 220 },
   }
 }
-type Saved = { wins: Wins; order: string[]; layouts: Record<string, Wins>; locked: boolean; layoutName: string }
+
+/** Every box fully on screen sideways (and not above the top), so none can get lost. */
+export function keepOnScreen(wins: Wins, v: View = currentView()): Wins {
+  const L = 12 - v.left
+  const R = v.w - 12 - v.left
+  let changed = false
+  const out: Wins = {}
+  for (const [id, w] of Object.entries(wins)) {
+    if (w.x === undefined) {
+      out[id] = w
+      continue
+    }
+    const nw = Math.min(w.w!, R - L)
+    const nx = Math.max(L, Math.min(R - nw, w.x))
+    const ny = Math.max(0, Math.min(4000, w.y!))
+    if (nw !== w.w || nx !== w.x || ny !== w.y) changed = true
+    out[id] = { ...w, x: nx, y: ny, w: nw }
+  }
+  return changed ? out : wins
+}
+
+/** Stretch boxes placed for one screen onto another, keeping their proportions. */
+export function rescale(wins: Wins, from: View, to: View = currentView()): Wins {
+  const kx = (to.w - 24) / Math.max(1, from.w - 24)
+  const ky = (to.h - TOP - 12) / Math.max(1, from.h - TOP - 12)
+  if (Math.abs(kx - 1) < 0.005 && Math.abs(ky - 1) < 0.005 && Math.abs(to.left - from.left) < 1) return wins
+  const out: Wins = {}
+  for (const [id, w] of Object.entries(wins)) {
+    if (w.x === undefined) {
+      out[id] = w
+      continue
+    }
+    const px = w.x + from.left // on the page
+    const nx = 12 + (px - 12) * kx - to.left
+    const nw = Math.max(id === 'output' ? 120 : 220, w.w! * kx)
+    if (id === 'bar') {
+      out[id] = { ...w, x: nx, w: nw }
+      continue
+    }
+    const ny = w.y! < TOP ? w.y! : TOP + (w.y! - TOP) * ky
+    out[id] = { ...w, x: Math.round(nx), y: Math.round(ny), w: Math.round(nw), h: Math.round(Math.max(120, w.h! * ky)) }
+  }
+  return out
+}
+
+type Saved = { wins: Wins; order: string[]; layouts: Record<string, Wins>; locked: boolean; layoutName: string; view?: View; views?: Record<string, View> }
 function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
     if (s?.wins) {
-      // Once: the old default (nothing moved) becomes the new horizontal default.
-      const fresh = !(s as { v?: number }).v && Object.keys(s.wins).length === 0
-      return { wins: s.wins, order: s.order ?? [], layouts: { ...(s.layouts ?? {}), [HORIZONTAL]: {}, [ORIGINAL]: {} }, locked: s.locked ?? true, layoutName: fresh ? HORIZONTAL : (s.layoutName ?? ORIGINAL) }
+      // The old single-column layout is gone: nothing moved, or "Original" picked, means the horizontal one.
+      const layouts = { ...(s.layouts ?? {}) }
+      delete layouts.Original
+      const old = Object.keys(s.wins).length === 0 || !s.layoutName || s.layoutName === 'Original'
+      return { ...s, wins: old ? {} : s.wins, order: s.order ?? [], layouts: { ...layouts, [HORIZONTAL]: {} }, locked: s.locked ?? true, layoutName: old ? HORIZONTAL : s.layoutName, views: s.views ?? {} }
     }
   } catch {
     /* fall back to the default */
   }
-  return { wins: {}, order: [], layouts: { [HORIZONTAL]: {}, [ORIGINAL]: {} }, locked: true, layoutName: HORIZONTAL }
+  return { wins: {}, order: [], layouts: { [HORIZONTAL]: {} }, locked: true, layoutName: HORIZONTAL, views: {} }
 }
 
 type Desk = Saved & {
@@ -100,18 +151,21 @@ export const useDesk = create<Desk>((set, get) => ({
   toggle: (id) => {
     const w = get().wins[id]
     get().place(id, { hidden: !w?.hidden })
+    if (w?.hidden) set({ wins: keepOnScreen(get().wins) })
     if (w?.hidden) get().front(id)
   },
   show: (id) => {
     get().place(id, { hidden: false })
+    set({ wins: keepOnScreen(get().wins) })
     get().front(id)
   },
-  reset: () => set({ wins: horizontalWins(), order: [], layoutName: HORIZONTAL }),
-  saveLayout: (name) => !isBuiltIn(name) && set({ layouts: { ...get().layouts, [name]: structuredClone(get().wins) }, layoutName: name }),
+  reset: () => set({ wins: horizontalWins(), order: [], layoutName: HORIZONTAL, view: currentView() }),
+  saveLayout: (name) => !isBuiltIn(name) && set({ layouts: { ...get().layouts, [name]: structuredClone(get().wins) }, views: { ...get().views, [name]: currentView() }, layoutName: name }),
   useLayout: (name) => {
-    if (name === HORIZONTAL) return set({ wins: horizontalWins(), layoutName: name })
+    if (name === HORIZONTAL) return set({ wins: horizontalWins(), layoutName: name, view: currentView() })
     const l = get().layouts[name]
-    if (l) set({ wins: structuredClone(l), layoutName: name })
+    const from = get().views?.[name]
+    if (l) set({ wins: keepOnScreen(from ? rescale(structuredClone(l), from) : structuredClone(l)), layoutName: name, view: currentView() })
   },
   deleteLayout: (name) => {
     if (isBuiltIn(name)) return
@@ -122,7 +176,7 @@ export const useDesk = create<Desk>((set, get) => ({
   setLocked: (v) => set({ locked: v }),
 }))
 
-useDesk.subscribe((s) => localStorage.setItem(KEY, JSON.stringify({ wins: s.wins, order: s.order, layouts: s.layouts, locked: s.locked, layoutName: s.layoutName, v: 2 })))
+useDesk.subscribe((s) => localStorage.setItem(KEY, JSON.stringify({ wins: s.wins, order: s.order, layouts: s.layouts, locked: s.locked, layoutName: s.layoutName, view: s.view, views: s.views, v: 3 })))
 
 /**
  * Pin every box that still sits in the page at the spot where it is now. Done before anything
@@ -253,5 +307,10 @@ export function snapResize(r: Rect, mode: string, others: Rect[]): Rect {
     p.x = nx
   }
   if (mode.includes('b')) p.h = pick(r.y + r.h, ys) - r.y
+  if (mode.includes('t')) {
+    const ny = pick(r.y, ys)
+    p.h = r.h + r.y - ny
+    p.y = ny
+  }
   return p
 }
