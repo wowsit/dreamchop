@@ -7,4 +7,4 @@ services:
     container_name: dreamchop-stems
     restart: unless-stopped
     ports:
-      - "9100:8000"
+      - "127.0.0.1:9100:8000" # only this computer can reach it

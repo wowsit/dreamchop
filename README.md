@@ -43,6 +43,11 @@ The official `api.cobalt.tools` does not allow other apps, so pick a community i
 
 If Cobalt isn't running, you can still drop in an audio or video file.
 
+**Backup downloader (yt-dlp).** When Cobalt fails or returns an empty file (YouTube blocks
+some music videos for it), the app tries [yt-dlp](https://github.com/yt-dlp/yt-dlp) instead.
+It runs in the stems server below (with Deno for YouTube's checks) and updates itself every
+time that container starts. Start the stems server to have the backup.
+
 > YouTube's terms forbid downloading, and most songs are copyrighted. Keep this for personal use,
 > and get permission before releasing music that uses someone else's song.
 
@@ -72,7 +77,7 @@ Settings → Connections shows whether it is running.
 | State and undo | Zustand + Immer |
 | Autosave | idb-keyval (IndexedDB) |
 | WAV / MP3 encoding | audiobuffer-to-wav / @breezystack/lamejs |
-| Link downloads | Cobalt |
+| Link downloads | Cobalt, with yt-dlp as backup |
 | Stems | Demucs (Docker) |
 
 ## Where things are
@@ -85,5 +90,5 @@ Settings → Connections shows whether it is running.
 - `src/audio/exportMix.ts`: WAV/MP3/stem export; `key.ts`: key detection; `onsets.ts`: hit detection
 - `src/components/`: Library (song tabs), Pads, Picker (big song view), Waveform ("Cut a section"),
   Playlist, SoundEditor, Mixer, Automation, Options (the Settings page), TopBar, Import
-- `stems/`: the Demucs server; `cobalt/`: the Cobalt setup
+- `stems/`: the Demucs server (also the yt-dlp backup downloader); `cobalt/`: the Cobalt setup
 - `PLAN.md`: the build plan and decisions

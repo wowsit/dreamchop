@@ -4,6 +4,7 @@ DreamChop stem separation server (local use only).
 POST /jobs            multipart "file"  -> {"id": "..."}
 GET  /jobs/{id}                         -> {"status": "queued|working|done|error", "stems": [...], "error": "..."}
 GET  /jobs/{id}/{stem}.mp3              -> the stem audio (drums, bass, other, vocals)
+GET  /download?url=...                  -> the link's audio as MP3 (yt-dlp; the app's backup when Cobalt fails)
 """
 import os
 import shutil
@@ -15,6 +16,7 @@ from queue import Queue
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 app = FastAPI()
 ROOT = tempfile.mkdtemp(prefix="dreamchop-stems-")
@@ -78,3 +80,29 @@ def stem(job_id: str, stem: str):
     if not path:
         raise HTTPException(404, "not ready")
     return FileResponse(path, media_type="audio/mpeg")
+
+
+@app.get("/download")
+def download(url: str):
+    """Backup downloader: yt-dlp, best audio, converted to MP3 320."""
+    if not url.startswith(("http://", "https://")) or len(url) > 2000:
+        raise HTTPException(400, "That link doesn't look right.")
+    folder = tempfile.mkdtemp(prefix="dl-", dir=ROOT)
+    cmd = [
+        "python", "-m", "yt_dlp", "--no-playlist", "--no-warnings", "-q",
+        "-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "320K",
+        "--max-filesize", "300M", "-o", os.path.join(folder, "%(title).150B.%(ext)s"),
+        "--", url,  # "--": the link can never be read as an option
+    ]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise HTTPException(504, "The download took too long.")
+    files = [f for f in os.listdir(folder) if f.endswith(".mp3")]
+    if p.returncode != 0 or not files or os.path.getsize(os.path.join(folder, files[0])) == 0:
+        shutil.rmtree(folder, ignore_errors=True)
+        err = (p.stderr or "").strip().splitlines()
+        raise HTTPException(502, err[-1][-300:] if err else "Nothing came back for that link.")
+    path = os.path.join(folder, files[0])
+    return FileResponse(path, media_type="audio/mpeg", filename=files[0], background=BackgroundTask(shutil.rmtree, folder, True))

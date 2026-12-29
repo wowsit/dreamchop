@@ -25,13 +25,38 @@ function cleanLink(link: string): string {
   }
 }
 
+/** Try Cobalt first; if it fails (or isn't running), the backup downloader (yt-dlp in the stems server). */
 export async function fetchFromLink(link: string): Promise<{ blob: Blob; name: string }> {
+  const url = cleanLink(link)
+  try {
+    return await viaCobalt(url)
+  } catch (first) {
+    try {
+      return await viaBackup(url)
+    } catch {
+      throw first
+    }
+  }
+}
+
+async function viaBackup(url: string): Promise<{ blob: Blob; name: string }> {
+  const res = await fetch(`/stems/download?url=${encodeURIComponent(url)}`)
+  if (!res.ok) throw new Error('backup failed')
+  const blob = await res.blob()
+  if (blob.size === 0) throw new Error('backup empty')
+  const cd = res.headers.get('content-disposition') ?? ''
+  const m = /filename\*=utf-8''([^;]+)/i.exec(cd) ?? /filename="?([^";]+)"?/i.exec(cd)
+  const name = (m ? decodeURIComponent(m[1]) : 'song.mp3').replace(/\.[a-z0-9]+$/i, '')
+  return { blob, name }
+}
+
+async function viaCobalt(url: string): Promise<{ blob: Blob; name: string }> {
   let res: Response
   try {
     res = await fetch('/cobalt/', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: cleanLink(link), downloadMode: 'audio', audioFormat: 'mp3', audioBitrate: '320' }),
+      body: JSON.stringify({ url, downloadMode: 'audio', audioFormat: 'mp3', audioBitrate: '320' }),
     })
   } catch {
     throw new Error("Couldn't reach the downloader. Is Cobalt running?")
