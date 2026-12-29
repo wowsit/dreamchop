@@ -4,7 +4,7 @@ import RegionsPlugin, { type Region } from 'wavesurfer.js/plugins/regions'
 import { PAD_COLORS, currentSong, fmtTime, useMedia, useSong, useStore } from '../store'
 
 type Chop = { start: number; end: number }
-import { snapCut } from '../audio/onsets'
+import { detectHits, snapCut } from '../audio/onsets'
 import { hit } from '../audio/engine'
 import { wheelZoom } from '../audio/wheelZoom'
 import { PauseIcon, PlayIcon } from './Waveform'
@@ -121,6 +121,31 @@ export function Picker() {
     st.set({ picking: null, selectedPad: pad, editing: { level: 'cut', pad } })
     setTimeout(() => hit(song.id, pad), 30)
   }
+  const advanced = useStore((s) => s.options.advanced)
+
+  function moveSelection(f: (t: number) => number) {
+    const r = rangeRef.current
+    if (!r) return
+    const dur = source.buffer.duration
+    let start = Math.max(0, Math.min(dur, f(r.start)))
+    let end = Math.max(0, Math.min(dur, f(r.end)))
+    if (end - start < 0.05) {
+      start = r.start
+      end = r.end
+    }
+    sel.current?.setOptions({ start, end })
+    setRange({ start, end })
+  }
+  function snapToBeats() {
+    if (!song.bpm) return
+    const beat = 60 / song.bpm
+    const hits = detectHits(source.buffer, 0, Math.min(20, source.buffer.duration), 0.5)
+    const phase = (hits.find((h) => h > 0.05) ?? 0) % beat
+    moveSelection((t) => phase + Math.round((t - phase) / beat) * beat)
+  }
+  function fitToSounds() {
+    moveSelection((t) => snapCut(source.buffer, t, 0.15, 0.15))
+  }
   function listen() {
     const w = ws.current
     if (!w) return
@@ -171,6 +196,16 @@ export function Picker() {
             {range ? `${fmtTime(range.start)} – ${fmtTime(range.end)} · ${(range.end - range.start).toFixed(2)}s` : 'Nothing selected yet'}
           </span>
           <div className="spacer" />
+          {advanced && (
+            <>
+              <button className="btn ghost" onClick={snapToBeats} disabled={!range || !song.bpm} title={song.bpm ? 'Move the start and end to the nearest beat' : 'The tempo of this song is not known'}>
+                Snap to beats
+              </button>
+              <button className="btn ghost" onClick={fitToSounds} disabled={!range} title="Move the start and end to the nearest sound starts">
+                Fit to sounds
+              </button>
+            </>
+          )}
           <button className="btn ghost" onClick={close}>
             Cancel
           </button>
