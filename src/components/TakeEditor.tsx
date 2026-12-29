@@ -30,6 +30,15 @@ const MIN_PPB = 12
 const MAX_PPB = 640
 let clipboard: Hit[] = []
 
+/** Two hits of one pad on the same spot: keep the one just placed (prefer), drop the other. */
+function dedupe(hits: Hit[], prefer: Set<Id>) {
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i]
+    const twin = hits.find((x) => x !== h && x.pad === h.pad && Math.abs(x.beat - h.beat) < 0.01)
+    if (twin && (!prefer.has(h.id) || prefer.has(twin.id)) && (prefer.has(twin.id) || hits.indexOf(twin) < i)) hits.splice(i, 1)
+  }
+  hits.sort((a, b) => a.beat - b.beat)
+}
 const snapTo = (b: number, g: number) => (g > 0 ? Math.round(b / g) * g : b)
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
 const signed = (v: number) => (v > 0 ? `+${v}` : String(v))
@@ -44,6 +53,9 @@ export function TakeEditor() {
   const playing = useStore((s) => s.playing)
   const recording = useStore((s) => s.recording)
   const p = project.patterns.find((x) => x.id === patternId && x.bank === bank)
+  const adv = useStore((s) => s.options.teAdvanced)
+  const along = useStore((s) => s.options.teAlong)
+  const setOption = useStore((s) => s.setOption)
 
   const [ppb, setPpb] = useState(90)
   const [snap, setSnap] = useState(0.25)
@@ -146,7 +158,7 @@ export function TakeEditor() {
   function playFrom(beat: number) {
     setCursor(beat)
     if (useStore.getState().playing) stopPlaylist()
-    void togglePatternPlay(beat)
+    void togglePatternPlay(beat, !useStore.getState().options.teAlong)
   }
 
   // ---------- hit dragging ----------
@@ -189,6 +201,7 @@ export function TakeEditor() {
         }, key)
       },
       () => {
+        if (moved) update((hits) => dedupe(hits, new Set(ids)), key)
         useStore.getState().endGesture()
         if (!moved) {
           setSel(new Set([h.id]))
@@ -326,10 +339,17 @@ export function TakeEditor() {
       const minB = Math.min(...selHits.map((h) => h.beat))
       const maxB = Math.max(...selHits.map((h) => h.beat))
       const d = clamp(step, -minB, len - 0.001 - maxB)
-      update((hits) => hits.forEach((h) => sel.has(h.id) && (h.beat += d)), `te-nudge-${[...sel].join()}`)
+      update((hits) => {
+        hits.forEach((h) => sel.has(h.id) && (h.beat += d))
+        dedupe(hits, sel)
+      }, `te-nudge-${[...sel].join()}`)
     } else if ((k === 'arrowup' || k === 'arrowdown') && sel.size) {
       const dl = k === 'arrowup' ? -1 : 1
-      if (selHits.every((h) => lanes[laneOf(h.pad) + dl] !== undefined)) update((hits) => hits.forEach((h) => sel.has(h.id) && (h.pad = lanes[laneOf(h.pad) + dl])))
+      if (selHits.every((h) => lanes[laneOf(h.pad) + dl] !== undefined))
+        update((hits) => {
+          hits.forEach((h) => sel.has(h.id) && (h.pad = lanes[laneOf(h.pad) + dl]))
+          dedupe(hits, sel)
+        })
     } else handled = false
     if (handled) {
       e.preventDefault()
@@ -353,7 +373,7 @@ export function TakeEditor() {
         ids.push(id)
         hits.push({ ...c, id, beat })
       }
-      hits.sort((a, b) => a.beat - b.beat)
+      dedupe(hits, new Set(ids))
     })
     setSel(new Set(ids))
   }
@@ -378,7 +398,7 @@ export function TakeEditor() {
         const target = n * g + (n % 2 ? swing * g * 0.5 : 0)
         h.beat = clamp(h.beat + (target - h.beat) * strength, 0, len - 0.001)
       }
-      hits.sort((a, b) => a.beat - b.beat)
+      dedupe(hits, new Set())
     })
   }
   function trimSilence() {
@@ -406,6 +426,28 @@ export function TakeEditor() {
         <b className="te-name" style={{ '--c': p.color } as React.CSSProperties}>
           {p.name}
         </b>
+        <div className="te-zoom" role="group" aria-label="Zoom">
+          <button className="btn ghost small" onClick={() => zoom(1 / 1.5)} aria-label="Zoom out" title="Zoom out (Ctrl + wheel)">
+            −
+          </button>
+          <button className="btn ghost small" onClick={() => zoom(1.5)} aria-label="Zoom in" title="Zoom in (Ctrl + wheel)">
+            +
+          </button>
+        </div>
+        <label className="check te-along" title="On: the playlist or song you chose under Record plays along. Off: only this take plays.">
+          <input type="checkbox" checked={along} onChange={() => setOption({ teAlong: !along })} />
+          Play along
+        </label>
+        <button className={`btn small ${adv ? 'solid' : 'ghost'}`} aria-pressed={adv} onClick={() => setOption({ teAdvanced: !adv })} title="Show or hide the settings (stays as you leave it)">
+          ⚙ Settings
+        </button>
+        <button className="btn ghost small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
+          Close
+        </button>
+      </div>
+
+      {adv && (
+        <div className="te-bar te-adv">
         <label className="te-field" title="How long the take is before it goes round">
           Length
           <select className="select" value={bars} onChange={(e) => setLength(Number(e.target.value))}>
@@ -429,14 +471,6 @@ export function TakeEditor() {
             ))}
           </select>
         </label>
-        <div className="te-zoom" role="group" aria-label="Zoom">
-          <button className="btn ghost small" onClick={() => zoom(1 / 1.5)} aria-label="Zoom out" title="Zoom out (Ctrl + wheel)">
-            −
-          </button>
-          <button className="btn ghost small" onClick={() => zoom(1.5)} aria-label="Zoom in" title="Zoom in (Ctrl + wheel)">
-            +
-          </button>
-        </div>
         <button
           className="btn ghost small"
           onClick={() => {
@@ -447,11 +481,9 @@ export function TakeEditor() {
         >
           Copy take
         </button>
-        <button className="btn ghost small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
-          Close
-        </button>
-      </div>
-
+        </div>
+      )}
+      {adv && (
       <div className="te-bar te-timing">
         <button className="btn small" onClick={fixTiming} title={sel.size ? 'Pull the selected hits onto the snap grid' : 'Pull every hit onto the snap grid'}>
           Fix timing{sel.size ? ` (${sel.size})` : ''}
@@ -462,8 +494,10 @@ export function TakeEditor() {
         <div className="te-slider">
           <Slider label="Swing" title="Pushes every second step a little later, for a bouncy groove" min={0} max={0.75} step={0.05} value={swing} format={(v) => `${Math.round(v * 100)}%`} onChange={setSwing} reset={() => setSwing(0)} />
         </div>
-        <span className="muted te-help">Double-click a lane to add · drag to move · edges trim · corners fade · Ctrl+C/V/D · Del</span>
+        <span className="muted te-help">Edges trim · corners fade · Alt = no snap · Ctrl+C/V/D · arrows nudge</span>
       </div>
+      )}
+      {!adv && <span className="muted te-help simple">Drag a hit to move it (up or down for another pad) · double-click to add · right-click to delete</span>}
 
       <div className="te-main">
         <div className="te-heads">
@@ -516,7 +550,7 @@ export function TakeEditor() {
                 const l = laneOf(h.pad)
                 if (l < 0) return null
                 const beats = hitBeats(project, p, h)
-                const w = Math.max(6, beats * ppb)
+                const w = Math.max(6, beats * ppb - 1)
                 const durSec = beats * bs
                 const fi = Math.min(w, secondsToBeats(h.fadeIn ?? 0, bpm) * ppb)
                 const fo = Math.min(w, secondsToBeats(h.fadeOut ?? 0, bpm) * ppb)
@@ -543,10 +577,10 @@ export function TakeEditor() {
                       {fo > 0 && <line x1={w - fo} y1={0} x2={w} y2={LANE - 6} />}
                     </svg>
                     {tags && w > 50 && <span className="te-tag">{tags}</span>}
-                    <span className="te-edge left" onPointerDown={(e) => onTrimDown(e, h)} title="Drag to trim the start" />
-                    <span className="te-edge right" onPointerDown={(e) => onLenDown(e, h)} title="Drag to change how long it plays" />
-                    {w > 24 && <span className="te-fade in" style={{ left: Math.min(fi, w - 10) }} onPointerDown={(e) => onFadeDown(e, h, 'fadeIn')} title="Drag to fade in" />}
-                    {w > 24 && <span className="te-fade out" style={{ right: Math.min(fo, w - 10) }} onPointerDown={(e) => onFadeDown(e, h, 'fadeOut')} title="Drag to fade out" />}
+                    {adv && <span className="te-edge left" onPointerDown={(e) => onTrimDown(e, h)} title="Drag to trim the start" />}
+                    {adv && <span className="te-edge right" onPointerDown={(e) => onLenDown(e, h)} title="Drag to change how long it plays" />}
+                    {adv && w > 24 && <span className="te-fade in" style={{ left: Math.min(fi, w - 10) }} onPointerDown={(e) => onFadeDown(e, h, 'fadeIn')} title="Drag to fade in" />}
+                    {adv && w > 24 && <span className="te-fade out" style={{ right: Math.min(fo, w - 10) }} onPointerDown={(e) => onFadeDown(e, h, 'fadeOut')} title="Drag to fade out" />}
                   </div>
                 )
               })}
@@ -560,7 +594,7 @@ export function TakeEditor() {
         </div>
       </div>
 
-      {first && (
+      {adv && first && (
         <div className="te-inspector">
           <b>{selHits.length === 1 ? 'Hit' : `${selHits.length} hits`}</b>
           <label className="te-field">
@@ -570,7 +604,10 @@ export function TakeEditor() {
               value={selHits.every((h) => h.pad === first.pad) ? first.pad : ''}
               onChange={(e) => {
                 const pad = Number(e.target.value)
-                setSelected({ pad }, 'pad')
+                update((hits) => {
+                  hits.forEach((h) => sel.has(h.id) && (h.pad = pad))
+                  dedupe(hits, sel)
+                })
                 useStore.getState().endGesture()
                 if (!lanes.includes(pad)) setExtra((x) => [...x, pad])
               }}

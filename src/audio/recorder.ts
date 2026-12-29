@@ -21,6 +21,7 @@ let recId: Id | null = null
 let free = false
 /** Pattern looping on its own (Play button of the pattern) without recording. */
 let previewing = false
+let alonePlay = false
 /** Pads being held: their hit, and when the press was heard (beats since start). */
 const held = new Map<string, { hit: Id; at: number; max: number }>()
 /** Hits recorded in the current pass, so the scheduler doesn't play them a second time. */
@@ -168,8 +169,8 @@ export async function toggleRecording() {
   startScheduler()
 }
 
-/** Play the open pattern on a loop (no recording), optionally from a beat inside it. */
-export async function togglePatternPlay(from = 0) {
+/** Play the open pattern on a loop (no recording), optionally from a beat inside it. Alone = without the play-along choice. */
+export async function togglePatternPlay(from = 0, alone = false) {
   const st = useStore.getState()
   if (st.playing) return stopPlaylist()
   const bank = currentBank()
@@ -179,15 +180,17 @@ export async function togglePatternPlay(from = 0) {
   if (!p || p.length <= 0) return
   await prepareHits(bank, p.hits)
   startOff = Math.max(0, Math.min(p.length - 0.001, from))
+  alonePlay = alone
   recId = id
   previewing = true
   free = false
-  const choice = st.options.recAlong
+  const choice = alone ? 'none' : st.options.recAlong
   await playPlaylist(choice === 'playlist' ? st.playhead : 0, { silent: choice !== 'playlist' })
   if (choice !== 'none' && choice !== 'playlist') await startAlong(choice)
   startScheduler()
 }
 
+export const previewAlone = () => alonePlay
 export const patternRunning = () => running()
 export const isPreviewing = () => previewing && running()
 

@@ -76,9 +76,9 @@ export function PatternStrip() {
                   e.dataTransfer.setData(PATTERN_MIME, x.id)
                   e.dataTransfer.effectAllowed = 'copy'
                 }}
-                onClick={() => set({ patternId: x.id })}
+                onClick={() => set({ patternId: x.id, takeEditor: true })}
                 onDoubleClick={() => setRenaming(x.id)}
-                title="Drag into the playlist · double-click to rename"
+                title="Click to edit · drag into the playlist · double-click to rename"
               >
                 <span className="take-name">{x.name}</span>
                 <span className="take-hits" aria-hidden>
@@ -86,18 +86,6 @@ export function PatternStrip() {
                     x.hits.map((h) => <i key={h.id} style={{ left: `${(h.beat / x.length) * 100}%`, top: `${((h.pad % 4) / 4) * 100}%`, background: PAD_COLORS[h.pad] }} />)}
                 </span>
                 <span className="take-len mono">{x.length > 0 ? `${+(x.length / BPB).toFixed(2)} bar${x.length === BPB ? '' : 's'}` : '…'}</span>
-                {x.id === current?.id && !recording && (
-                  <button
-                    className="take-edit"
-                    title="Open the take editor"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      set({ takeEditor: true })
-                    }}
-                  >
-                    Edit
-                  </button>
-                )}
                 {x.id === current?.id && !recording && (
                   <button
                     className="take-x"

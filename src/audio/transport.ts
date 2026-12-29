@@ -134,7 +134,8 @@ export async function playPlaylist(fromBeat?: number, opts: { countIn?: number; 
   clearInterval(countTimer)
   t.bpm.value = s.project.bpm
   const from = fromBeat ?? s.playhead
-  startedAt = from
+  // A silent run (a take playing alone) leaves the playlist's own position alone.
+  startedAt = silent ? s.playhead : from
   if (!(await schedule())) return
   applyLoop()
   const beat = 60 / s.project.bpm
@@ -176,7 +177,7 @@ export function seek(beat: number) {
 /** The live position in beats (reads the transport while playing). */
 export function livePosition(): number {
   const s = useStore.getState()
-  if (!s.playing) return s.playhead
+  if (!s.playing || silent) return s.playhead
   return secondsToBeats(Tone.getTransport().seconds, s.project.bpm)
 }
 
@@ -186,7 +187,7 @@ export function livePosition(): number {
  */
 export function heardPosition(): number {
   const s = useStore.getState()
-  if (!s.playing) return s.playhead
+  if (!s.playing || silent) return s.playhead
   const t = Tone.getTransport()
   const ctx = Tone.getContext().rawContext as AudioContext
   const latency = (ctx.outputLatency || ctx.baseLatency || 0) as number

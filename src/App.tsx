@@ -1,4 +1,5 @@
 import { stopAllPads } from './audio/engine'
+import { backgroundPause } from './audio/pause'
 import { KitChooser, KitInspector } from './components/Kit'
 import { PatternStrip } from './components/Pattern'
 import { TakeEditor } from './components/TakeEditor'
@@ -95,8 +96,9 @@ export default function App() {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null
       if (e.button !== 0 || !t?.closest) return
-      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [draggable="true"], .pl-scroll, .pattern, .picker, .inspector')) return
+      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .pl-menu')) return
       stopAllPads()
+      backgroundPause()
     }
     window.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey)
