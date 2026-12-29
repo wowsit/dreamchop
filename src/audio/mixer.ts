@@ -46,7 +46,7 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
   const eq = new Tone.EQ3({ low: t.fx.eq.low, mid: t.fx.eq.mid, high: t.fx.eq.high })
   const comp = new Tone.Compressor({ threshold: -0.01, ratio: 1, attack: 0.01, release: 0.2 })
   const makeup = new Tone.Gain(1)
-  const lowpass = new Tone.Filter(20000, 'lowpass')
+  const lowpass = new Tone.Filter({ frequency: 20000, type: 'lowpass', Q: 0.707 })
   const dist = new Tone.Distortion(0.4)
   dist.wet.value = t.fx.saturation
   const crush = new Tone.BitCrusher(16)

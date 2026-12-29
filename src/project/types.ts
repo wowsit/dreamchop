@@ -30,12 +30,20 @@ export type SoundSettings = {
   lowCut: number
   /** Low-pass cutoff in Hz (0 = off). The lowest wins. */
   highCut: number
+  /** Effects, in order. Each level adds its own after the level above (song → pad → clip). */
+  fx: FxSlot[]
   /** Pads: one-shot plays to the end, gate stops when you let go. */
   mode: 'oneshot' | 'gate'
   /** Stretch the song to the project tempo (needs the song's BPM). */
   matchTempo: boolean
 }
 export type SoundPatch = Partial<SoundSettings>
+
+export type FxType =
+  | 'saturation' | 'bitcrush' | 'compress' | 'pump' | 'reverb' | 'delay'
+  | 'chorus' | 'phaser' | 'flanger' | 'vinyl' | 'tape' | 'lofi' | 'stutter' | 'tapestop' | 'width'
+/** One effect in a sound's effect list. Params are 0…1 unless the effect says otherwise. */
+export type FxSlot = { id: Id; type: FxType; on: boolean; p: Record<string, number> }
 
 /** A piece of a song that lives on a pad. */
 export type Cut = {

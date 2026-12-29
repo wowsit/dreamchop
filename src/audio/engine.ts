@@ -95,6 +95,9 @@ function voiceFor(songId: Id, pad: number): Voice | null {
   v.ready = getSound(songId, pad).then(({ buffer, rate }) => {
     if (v.dead) return
     const player = new Tone.Player(buffer).connect(panner)
+    // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
+    player.fadeIn = 0.002
+    player.fadeOut = 0.008
     player.playbackRate = rate
     player.volume.value = gain
     v.player = player
@@ -167,3 +170,11 @@ useStore.subscribe((s, prev) => {
     prewarmTimer = setTimeout(prewarm, 300)
   }
 })
+
+/** Stop every pad that is sounding (e.g. clicking on an empty spot). */
+export function stopAllPads() {
+  for (const v of voices.values()) {
+    v.token++
+    v.player?.stop()
+  }
+}

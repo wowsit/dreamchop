@@ -101,6 +101,9 @@ export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
       if (!chain) continue
       const panner = new Tone.Panner({ pan: it.sound.pan, channelCount: 2 }).connect(chain.input)
       const player = new Tone.Player(it.r.buffer).connect(panner)
+      // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
+      player.fadeIn = 0.002
+      player.fadeOut = 0.008
       player.playbackRate = it.r.rate
       player.volume.value = it.sound.gain
       player.start(it.start, it.offset, it.dur)

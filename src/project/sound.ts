@@ -1,4 +1,4 @@
-import { KIT_ID, type Arrangement, type Clip, type Cut, type Id, type Project, type Song, type SoundPatch, type SoundSettings, type TimeSig, type TrackFx } from './types'
+import { KIT_ID, type Arrangement, type Clip, type Cut, type FxSlot, type Id, type Project, type Song, type SoundPatch, type SoundSettings, type TimeSig, type TrackFx } from './types'
 
 export const DEFAULT_SOUND: SoundSettings = {
   gain: 0,
@@ -14,6 +14,7 @@ export const DEFAULT_SOUND: SoundSettings = {
   highCut: 0,
   mode: 'oneshot',
   matchTempo: false,
+  fx: [],
 }
 
 /** Combine levels (song → cut → clip) into the sound that actually plays. */
@@ -34,6 +35,7 @@ export function combine(...levels: (SoundPatch | undefined)[]): SoundSettings {
     if (l.highCut) out.highCut = out.highCut ? Math.min(out.highCut, l.highCut) : l.highCut
     if (l.mode !== undefined) out.mode = l.mode
     if (l.matchTempo !== undefined) out.matchTempo = l.matchTempo
+    if (l.fx?.length) out.fx = [...out.fx, ...l.fx.filter((f) => f.on)]
   }
   return out
 }
@@ -85,7 +87,22 @@ export function lengthFactor(s: SoundSettings, songBpm: number | null, projectBp
 
 /** Seconds a sound lasts once played. */
 export function soundSeconds(cutLength: number, s: SoundSettings, songBpm: number | null, projectBpm: number) {
-  return cutLength * lengthFactor(s, songBpm, projectBpm)
+  return cutLength * lengthFactor(s, songBpm, projectBpm) + fxTail(s.fx, projectBpm)
+}
+
+/** Seconds of tail effects add after the sound (reverb, echoes). */
+export function fxTail(fx: FxSlot[] | undefined, bpm: number): number {
+  let t = 0
+  for (const f of fx ?? []) {
+    if (!f.on) continue
+    if (f.type === 'reverb') t += 0.6 + f.p.size * 6
+    if (f.type === 'delay') {
+      const fb = Math.min(0.92, f.p.feedback)
+      const echoes = fb > 0.01 ? Math.log(0.003) / Math.log(fb) : 1
+      t += Math.min(8, (f.p.time * 60) / bpm * echoes)
+    }
+  }
+  return Math.min(10, t)
 }
 
 export const NO_FX: TrackFx = {

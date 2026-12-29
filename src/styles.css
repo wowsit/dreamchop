@@ -224,12 +224,19 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 
 /* Song view: the part stands out (the rest fades), green start flag, orange end flag. */
 .picker-wave ::part(region-handle) {
-  width: 18px; border: none; cursor: ew-resize; z-index: 3; background: transparent;
+  width: 18px; border: none; cursor: ew-resize; z-index: 3; --hc: #1d9e75;
+  background:
+    linear-gradient(var(--hc), var(--hc)) center / 2px 100% no-repeat,
+    linear-gradient(var(--hc), var(--hc)) center / 10px 34px no-repeat;
+  border-radius: 0;
 }
-.picker-wave ::part(region-handle-left) { left: -9px; border-left: none; background: linear-gradient(to right, transparent 7px, #1d9e75 7px 11px, transparent 11px); }
-.picker-wave ::part(region-handle-right) { right: -9px; border-right: none; background: linear-gradient(to right, transparent 7px, #d85a30 7px 11px, transparent 11px); }
-.picker-wave ::part(region-handle-left):hover { background: linear-gradient(to right, rgba(29, 158, 117, 0.15) 0 7px, #1d9e75 7px 11px, rgba(29, 158, 117, 0.15) 11px); }
-.picker-wave ::part(region-handle-right):hover { background: linear-gradient(to right, rgba(216, 90, 48, 0.15) 0 7px, #d85a30 7px 11px, rgba(216, 90, 48, 0.15) 11px); }
+.picker-wave ::part(region-handle-left) { left: -9px; border-left: none; }
+.picker-wave ::part(region-handle-right) { right: -9px; border-right: none; --hc: #d85a30; }
+.picker-wave ::part(region-handle):hover {
+  background:
+    linear-gradient(var(--hc), var(--hc)) center / 2px 100% no-repeat,
+    linear-gradient(var(--hc), var(--hc)) center / 12px 44px no-repeat;
+}
 .picker-stage { position: relative; padding-top: 24px; min-width: 0; }
 .picker-flags { position: absolute; inset: 0 0 auto 0; height: 24px; overflow: hidden; pointer-events: none; }
 .flag { position: absolute; top: 2px; height: 18px; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 4px; font: 600 11px/1 var(--mono, ui-monospace, monospace); color: #fff; white-space: nowrap; }

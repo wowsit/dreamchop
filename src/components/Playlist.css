@@ -86,3 +86,5 @@
 .pl-menu-sep { height: 1px; margin: 4px 2px; background: var(--line); }
 .pl-menu-colors { display: grid; grid-template-columns: repeat(8, 16px); gap: 4px; padding: 6px 8px; }
 .pl-drop-here { position: absolute; left: 16px; top: 18px; font-size: 12px; color: var(--ink-3); pointer-events: none; }
+.pl-menu-sub { display: grid; }
+.pl-menu-swatch { width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; display: inline-block; vertical-align: -1px; }

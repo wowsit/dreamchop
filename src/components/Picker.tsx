@@ -128,8 +128,8 @@ export function Picker() {
     const spotlight = (r: Region) => {
       const e = r.element
       if (!e) return
-      e.style.boxShadow = '0 0 0 100000px rgba(244, 242, 238, 0.72)'
-      e.style.outline = `2px solid ${PAD_COLORS[pad]}`
+      e.style.boxShadow = '0 0 0 100000px rgba(244, 242, 238, 0.55)'
+      e.style.outline = 'none'
       e.style.zIndex = '2'
     }
     const take = (r: Region, fine = false) => {
@@ -167,10 +167,10 @@ export function Picker() {
       })
       const mine = picks[pad]
       if (mine) {
-        sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: `${PAD_COLORS[pad]}55` })
+        sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: `${PAD_COLORS[pad]}26` })
         spotlight(sel.current)
       }
-      reg.enableDragSelection({ color: `${PAD_COLORS[pad]}55` })
+      reg.enableDragSelection({ color: `${PAD_COLORS[pad]}26` })
     })
     reg.on('region-created', (r) => {
       if (r.id.startsWith('other-') || r.id === 'sel') return

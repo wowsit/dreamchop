@@ -2,6 +2,7 @@ import SignalsmithStretch from 'signalsmith-stretch'
 import type { Cut, SoundSettings } from '../project/types'
 import { lengthFactor } from '../project/sound'
 import { sliceBuffer } from './sounds'
+import { applyFx } from './fxRender'
 
 export type Rendered = { buffer: AudioBuffer; rate: number; seconds: number }
 
@@ -44,6 +45,7 @@ export function renderSound(
   const key = JSON.stringify([
     idOf(song), cut.start, cut.end, s.reverse, s.fadeIn, s.fadeOut, s.lowCut, s.highCut,
     +factor.toFixed(6), semitones, formant, +rate.toFixed(6),
+    s.fx.length ? [s.fx, projectBpm] : 0,
   ])
   const cached = cache.get(key)
   if (cached) {
@@ -52,7 +54,7 @@ export function renderSound(
     return cached
   }
   const seconds = (cut.end - cut.start) * lf
-  const p = render(song, cut, s, factor, semitones, formant, rate, seconds)
+  const p = render(song, cut, s, factor, semitones, formant, rate, seconds).then((r) => (s.fx.length ? withFx(r, s, projectBpm) : r))
   cache.set(key, p)
   p.catch(() => cache.delete(key))
   while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value as string)
@@ -86,6 +88,23 @@ async function render(
   }
   fade(buffer, s.fadeIn * rate, s.fadeOut * rate)
   return { buffer, rate, seconds }
+}
+
+/** Effects work on what you hear, so the playback speed is baked in first. */
+async function withFx(r: Rendered, s: SoundSettings, bpm: number): Promise<Rendered> {
+  const baked = Math.abs(r.rate - 1) < EPS ? r.buffer : await enqueue(() => bakeRate(r.buffer, r.rate))
+  const buffer = await enqueue(() => applyFx(baked, s.fx, bpm))
+  return { buffer, rate: 1, seconds: buffer.duration }
+}
+
+function bakeRate(buffer: AudioBuffer, rate: number) {
+  const ctx = new OfflineAudioContext(buffer.numberOfChannels, Math.max(1, Math.ceil(buffer.length / rate)), buffer.sampleRate)
+  const bs = ctx.createBufferSource()
+  bs.buffer = buffer
+  bs.playbackRate.value = rate
+  bs.connect(ctx.destination)
+  bs.start()
+  return ctx.startRendering()
 }
 
 /** Fades in/out (in buffer seconds), applied to the final result. */

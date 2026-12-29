@@ -41,6 +41,9 @@ async function previewClip(clip: Clip) {
     end = Math.max(end, at + dur)
     const panner = new Tone.Panner({ pan: ev.sound.pan, channelCount: 2 }).connect(getMaster().input)
     const player = new Tone.Player(r.buffer).connect(panner)
+    // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
+    player.fadeIn = 0.002
+    player.fadeOut = 0.008
     player.playbackRate = r.rate
     player.volume.value = ev.sound.gain
     player.start(t0 + at, ev.offset * r.rate, dur * r.rate)
@@ -62,6 +65,7 @@ function ContextMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: ()
   const selected = useStore((s) => s.selectedClips)
   const clip = menu.clipId ? arr.clips.find((c) => c.id === menu.clipId) : undefined
   const [pos, setPos] = useState({ x: menu.x, y: menu.y })
+  const [colorOpen, setColorOpen] = useState(false)
 
   useEffect(() => {
     const el = ref.current
@@ -107,12 +111,24 @@ function ContextMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: ()
         <Item label="Play this clip" onClick={() => void previewClip(clip).catch(() => {})} />
         <Item label="Edit sound" onClick={() => useStore.setState({ editing: { level: 'clip', clipId: clip.id } })} />
         <Item label="Rename" onClick={() => onRename(clip.id)} />
-        <div className="pl-menu-colors" role="group" aria-label="Color">
-          {PAD_COLORS.map((c) => (
-            <button key={c} className={`swatch-btn ${clip.color === c ? 'on' : ''}`} style={{ background: c }} aria-label="Color" onClick={run(() => pl.setClipProps(ids, { color: c }))} />
-          ))}
+        <div className="pl-menu-sub">
+          <button className="pl-menu-item" role="menuitem" aria-haspopup="true" aria-expanded={colorOpen} onClick={() => setColorOpen(!colorOpen)}>
+            <span className="pl-menu-swatch" style={{ background: clip.color ?? PAD_COLORS[clip.pad] }} />
+            Color
+            <span className="pl-menu-keys">▸</span>
+          </button>
+          {colorOpen && (
+            <div className="pl-menu-colors" role="group" aria-label="Color">
+              {PAD_COLORS.map((c) => (
+                <button key={c} className={`swatch-btn ${clip.color === c ? 'on' : ''}`} style={{ background: c }} aria-label="Color" onClick={run(() => pl.setClipProps(ids, { color: c }))} />
+              ))}
+            </div>
+          )}
         </div>
         <div className="pl-menu-sep" />
+        {pl.clipHasFx(arr, clip) && <Item label="Copy effects" onClick={() => pl.copyClipFx(clip.id)} />}
+        {pl.hasFxClipboard() && <Item label={ids.length > 1 ? `Paste effects on ${ids.length} clips` : 'Paste effects'} onClick={() => pl.pasteClipFx(ids)} />}
+        {(pl.clipHasFx(arr, clip) || pl.hasFxClipboard()) && <div className="pl-menu-sep" />}
         <Item label="Duplicate" keys="Ctrl+B" onClick={() => pl.duplicateClips(ids)} />
         <Item label="Copy" keys="Ctrl+C" onClick={() => pl.copyClips(ids)} />
         {pl.linkedCount(arr, clip) > 1 && <Item label="Make unique" onClick={() => pl.makeUnique(ids)} />}
@@ -885,11 +901,6 @@ export function ClipInspector() {
           placeholder={clipLabel(project, { ...clip, name: undefined })}
           onChange={(e) => pl.setClipProps([clip.id], { name: e.target.value || undefined }, `clipname-${clip.id}`)}
         />
-        <div className="swatches">
-          {PAD_COLORS.slice(0, 8).map((c) => (
-            <button key={c} className={`swatch-btn ${clip.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => pl.setClipProps([clip.id], { color: c })} aria-label="Color" />
-          ))}
-        </div>
         <button className="btn ghost small" onClick={() => useStore.setState({ editing: null })}>
           Close
         </button>

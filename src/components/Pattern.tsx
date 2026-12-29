@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { KIT_ID, PAD_COLORS, useStore, type Hit, type Id } from '../store'
-import { bankPads } from '../project/sound'
+import { bankPads, combine, secondsToBeats, soundSeconds } from '../project/sound'
 import * as pat from '../project/patterns'
 import { isPreviewing, patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
@@ -93,6 +93,18 @@ export function PatternStrip() {
                     x.hits.map((h) => <i key={h.id} style={{ left: `${(h.beat / x.length) * 100}%`, top: `${((h.pad % 4) / 4) * 100}%`, background: PAD_COLORS[h.pad] }} />)}
                 </span>
                 <span className="take-len mono">{x.length > 0 ? `${+(x.length / BPB).toFixed(2)} bar${x.length === BPB ? '' : 's'}` : '…'}</span>
+                {x.id === current?.id && !recording && !showGrid && (
+                  <button
+                    className="take-edit"
+                    title="Edit the hits of this take"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setOption({ beatGrid: true })
+                    }}
+                  >
+                    Edit
+                  </button>
+                )}
                 {x.id === current?.id && !recording && (
                   <button
                     className="take-x"
@@ -212,7 +224,7 @@ function PatternGrid({ bank, patternId, bars }: { bank: Id; patternId: Id | null
     const move = (ev: PointerEvent) => {
       if (Math.abs(ev.clientX - x0) > 3) moved = true
       if (!moved) return
-      const g = grid > 0 ? grid : STEP
+      const g = ev.altKey ? 0.01 : grid > 0 ? grid : STEP
       const nb = Math.max(0, Math.min(length - 0.001, Math.round((b0 + (ev.clientX - x0) / ppb) / g) * g))
       pat.setHit(patternId, h.id, { beat: nb }, key)
     }
@@ -222,6 +234,42 @@ function PatternGrid({ bank, patternId, bars }: { bank: Id; patternId: Id | null
       useStore.getState().endGesture()
       // A click without moving removes the hit.
       if (!moved) pat.removeHits(patternId, [h.id])
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  /** How long each pad's sound lasts, in beats. */
+  const soundBeats = (pad: number) => {
+    const rp = pads[pad]
+    if (!rp) return 1
+    return secondsToBeats(soundSeconds(rp.cut.end - rp.cut.start, combine(...rp.patches), rp.song.bpm, project.bpm), project.bpm)
+  }
+  /** What a hit really plays: its own length, the sound's length, or until the same pad hits again. */
+  function heard(h: Hit) {
+    const next = p?.hits.filter((x) => x.pad === h.pad && x.beat > h.beat + 1e-6).map((x) => x.beat)[0]
+    const wrap = p && !next ? (p.hits.find((x) => x.pad === h.pad)?.beat ?? 0) + p.length : undefined
+    return Math.min(h.length ?? Infinity, soundBeats(h.pad), (next ?? wrap ?? Infinity) - h.beat)
+  }
+
+  /** Drag the right edge of a hit: how long it plays. Alt = no snapping. */
+  function onEdgeDown(e: React.PointerEvent, h: Hit) {
+    e.stopPropagation()
+    e.preventDefault()
+    if (!patternId || e.button !== 0) return
+    const x0 = e.clientX
+    const l0 = heard(h)
+    const max = soundBeats(h.pad)
+    const key = `hit-len-${h.id}-${Date.now()}`
+    const move = (ev: PointerEvent) => {
+      const g = ev.altKey ? 0.01 : grid > 0 ? grid / 2 : STEP / 2
+      const nl = Math.max(0.05, Math.min(max, Math.round((l0 + (ev.clientX - x0) / ppb) / g) * g))
+      pat.setHit(patternId, h.id, { length: nl }, key)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      useStore.getState().endGesture()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -249,10 +297,12 @@ function PatternGrid({ bank, patternId, bars }: { bank: Id; patternId: Id | null
                   <span
                     key={h.id}
                     className="pat-hit"
-                    style={{ left: h.beat * ppb, width: Math.max(CELL - 4, (h.length ?? 0) * ppb - 2), '--c': PAD_COLORS[i] } as React.CSSProperties}
+                    style={{ left: h.beat * ppb, width: Math.max(8, heard(h) * ppb - 2), '--c': PAD_COLORS[i] } as React.CSSProperties}
                     onPointerDown={(e) => onHitDown(e, h)}
-                    title="Drag to move · click to remove"
-                  />
+                    title="Drag to move · click or right-click to remove · drag the right edge to change how long it plays"
+                  >
+                    <span className="pat-edge" onPointerDown={(e) => onEdgeDown(e, h)} />
+                  </span>
                 ))}
             </div>
           ))}

@@ -1,6 +1,8 @@
 import { KIT_ID, currentArrangement, useStore, type Draft, type Id, type Project, type SoundPatch } from '../store'
 import { combine, DEFAULT_SOUND } from '../project/sound'
 import { hit } from '../audio/engine'
+import { FxRack } from './FxRack'
+import { fxInfo } from '../project/fxList'
 import './SoundEditor.css'
 
 export type SoundLevel = { level: 'song' } | { level: 'cut'; pad: number } | { level: 'clip'; clipId: Id }
@@ -75,6 +77,7 @@ function describe(s: ReturnType<typeof combine>): string[] {
   if (s.highCut !== D.highCut) out.push(`high cut ${fmtHz(s.highCut)}`)
   if (s.mode !== D.mode) out.push('gate mode')
   if (s.matchTempo !== D.matchTempo) out.push('matches project tempo')
+  for (const f of s.fx) out.push(fxInfo(f.type).name.toLowerCase())
   return out
 }
 
@@ -148,6 +151,8 @@ export function SoundEditor(props: SoundLevel & { songId?: Id }) {
         />
         Reverse
       </label>
+
+      <FxRack fx={patch.fx ?? []} onChange={(fx) => change({ fx })} onEnd={preview} />
 
       {advanced && (
         <div className="se-advanced">

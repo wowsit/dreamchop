@@ -1,3 +1,4 @@
+import { stopAllPads } from './audio/engine'
 import { KitChooser, KitInspector } from './components/Kit'
 import { PatternStrip } from './components/Pattern'
 import { useEffect } from 'react'
@@ -89,9 +90,18 @@ export default function App() {
       const i = padForKey(st.options.layout, e.key)
       if (i >= 0) releasePad(i)
     }
+    // Clicking an empty spot stops a pad that is still sounding.
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null
+      if (e.button !== 0 || !t?.closest) return
+      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [draggable="true"], .pl-scroll, .pattern, .picker, .inspector')) return
+      stopAllPads()
+    }
+    window.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onUp)
     return () => {
+      window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onUp)
     }
@@ -120,7 +130,7 @@ export default function App() {
           {!advanced && (
             <section className="panel">
               <div className="panel-head">
-                <h2>Master</h2>
+                <h2>Output</h2>
               </div>
               <MasterPanel />
             </section>

@@ -14,7 +14,7 @@ const air = (e: Effects) => Math.max(0, e.tone) * 8
  * Built fresh for live play and for export.
  */
 export function makeMaster(fx: Effects) {
-  const filter = new Tone.Filter(20000, 'lowpass')
+  const filter = new Tone.Filter({ frequency: 20000, type: 'lowpass', Q: 0.707 })
   const shelf = new Tone.Filter({ type: 'highshelf', frequency: 5000, gain: 0 })
   const wobble = new Tone.Vibrato({ frequency: 0.7, depth: 0.12 })
   const warmth = new Tone.Distortion(0.3)
@@ -30,7 +30,9 @@ export function makeMaster(fx: Effects) {
 
   let bypassed = false
   const values = (e: Effects) => {
-    const off = bypassed
+    // Master effects are retired (effects are on pads and clips); only the volume is used.
+    void bypassed
+    const off = true
     return {
       cut: off ? 20000 : cutoff(e),
       air: off ? 0 : air(e),

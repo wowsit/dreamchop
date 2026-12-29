@@ -1,4 +1,4 @@
-import { currentArrangement, newTrack, useStore, type Arrangement, type Clip, type Draft, type Id, type Project, type SoundPatch } from '../store'
+import { currentArrangement, newTrack, useStore, type Arrangement, type Clip, type Draft, type FxSlot, type Id, type Project, type SoundPatch } from '../store'
 import { secondsToBeats, snapBeat, uid } from './sound'
 
 /** Everything that changes the playlist. All of it is undoable (goes through update). */
@@ -224,4 +224,30 @@ export function addPatternClip(patternId: Id, trackId: Id, beat: number) {
   })
   st().set({ selectedClips: [id] })
   return id
+}
+
+// ---------- copying effects between clips ----------
+let fxClipboard: FxSlot[] | null = null
+
+/** Remember a clip's own effects (not the pad's or song's). */
+export function copyClipFx(clipId: Id) {
+  const arr = currentArrangement(st())
+  const clip = arr.clips.find((c) => c.id === clipId)
+  fxClipboard = clip ? JSON.parse(JSON.stringify(arr.clipSounds[clip.soundRef]?.fx ?? [])) : null
+}
+export const hasFxClipboard = () => !!fxClipboard?.length
+export const clipHasFx = (arr: Arrangement, clip: Clip) => !!arr.clipSounds[clip.soundRef]?.fx?.length
+
+/** Give these clips the copied effects (replacing their own). */
+export function pasteClipFx(ids: Id[]) {
+  const fx = fxClipboard
+  if (!fx) return
+  st().update((p) => {
+    const arr = arrOf(p)
+    for (const c of arr.clips) {
+      if (!ids.includes(c.id)) continue
+      arr.clipSounds[c.soundRef] ??= {}
+      arr.clipSounds[c.soundRef].fx = fx.map((f) => ({ ...f, p: { ...f.p }, id: uid() }))
+    }
+  })
 }

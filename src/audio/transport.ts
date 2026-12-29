@@ -79,6 +79,9 @@ async function schedule() {
     if (!chain) continue
     const panner = new Tone.Panner({ pan: x.sound.pan, channelCount: 2 }).connect(chain.input)
     const player = new Tone.Player(x.r.buffer).connect(panner)
+    // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
+    player.fadeIn = 0.002
+    player.fadeOut = 0.008
     player.playbackRate = x.r.rate
     player.volume.value = x.sound.gain
     // Offset and duration are in buffer time; the clip's are in played time.
