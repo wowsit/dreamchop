@@ -1,5 +1,6 @@
 import type { FxSlot } from '../project/types'
 import { fxTail } from '../project/sound'
+import { eqHz } from '../project/fxList'
 
 /**
  * Effects on a sound, rendered offline into its buffer: the same result live, in the
@@ -19,6 +20,7 @@ export async function applyFx(input: AudioBuffer, fx: FxSlot[], bpm: number): Pr
     switch (f.type) {
       case 'saturation': perSample(buf, (x) => sat(x, p.drive), p.mix); break
       case 'distortion': distortion(buf, p.drive, p.style, p.tone, p.mix); break
+      case 'eq': eq(buf, p.low, p.mid, p.freq, p.high); break
       case 'vintage': vintage(buf, p.age, p.filter, p.mix); break
       case 'punch': punch(buf, p.attack, p.sustain, p.mix); break
       case 'room': room(buf, p.size, p.air, p.mix); break
@@ -109,6 +111,43 @@ function distortion(b: AudioBuffer, drive: number, style: number, tone: number, 
       const v = d[i] * (1 - mix) + Math.max(-1, Math.min(1, wet[i] * g)) * mix
       d[i] = v
     }
+  }
+}
+
+/** RBJ biquad, in place: low shelf, peak or high shelf with a gain in dB. */
+function shelf(d: Float32Array, kind: 'low' | 'peak' | 'high', f: number, gainDb: number, sr: number, q = 0.9) {
+  if (Math.abs(gainDb) < 0.05) return
+  const A = Math.pow(10, gainDb / 40)
+  const w = (2 * Math.PI * Math.min(f, sr * 0.45)) / sr
+  const cs = Math.cos(w), sn = Math.sin(w)
+  let b0, b1, b2, a0, a1, a2
+  if (kind === 'peak') {
+    const al = sn / (2 * q)
+    b0 = 1 + al * A; b1 = -2 * cs; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cs; a2 = 1 - al / A
+  } else {
+    const al = (sn / 2) * Math.SQRT2
+    const sA = 2 * Math.sqrt(A) * al
+    if (kind === 'low') {
+      b0 = A * (A + 1 - (A - 1) * cs + sA); b1 = 2 * A * (A - 1 - (A + 1) * cs); b2 = A * (A + 1 - (A - 1) * cs - sA)
+      a0 = A + 1 + (A - 1) * cs + sA; a1 = -2 * (A - 1 + (A + 1) * cs); a2 = A + 1 + (A - 1) * cs - sA
+    } else {
+      b0 = A * (A + 1 + (A - 1) * cs + sA); b1 = -2 * A * (A - 1 + (A + 1) * cs); b2 = A * (A + 1 + (A - 1) * cs - sA)
+      a0 = A + 1 - (A - 1) * cs + sA; a1 = 2 * (A - 1 - (A + 1) * cs); a2 = A + 1 - (A - 1) * cs - sA
+    }
+  }
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0
+  for (let i = 0; i < d.length; i++) {
+    const y = (b0 * d[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0
+    x2 = x1; x1 = d[i]; y2 = y1; y1 = y
+    d[i] = y
+  }
+}
+
+function eq(b: AudioBuffer, low: number, mid: number, freq: number, high: number) {
+  for (const d of chans(b)) {
+    shelf(d, 'low', 120, low, b.sampleRate)
+    shelf(d, 'peak', eqHz(freq), mid, b.sampleRate, 1.1)
+    shelf(d, 'high', 6000, high, b.sampleRate)
   }
 }
 

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { PAD_COLORS, useStore, type Id, type Pattern, type SeqCell } from '../store'
 import { bankPads } from '../project/sound'
-import { applyStyle, bankRoles, bankRows, newBeat, newDrumKit, setSeq, vary } from '../project/drums'
+import { applyStyle, bankRoles, bankRows, bassLine, BASS_LINES, newBeat, newDrumKit, setSeq, vary } from '../project/drums'
+import { NOTE_NAMES } from '../audio/drumSynth'
 import { DRUM_PRESETS, PRESET_LIST } from '../project/drumPresets'
-import { hit } from '../audio/engine'
+import * as Tone from 'tone'
+import { hit, playHit, prepareHits } from '../audio/engine'
 import { isPreviewing, patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from './Waveform'
@@ -26,6 +28,11 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
   const headRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const pads = bankPads(project, bank)
+  const bassPad = bankRoles(bank).get('808')
+  const kitSong = project.songs.find((x) => x.id === bank)
+  // The 808's own note (its key), so step notes can show as note names.
+  const bassRoot = bassPad !== undefined ? kitSong?.drums?.[bassPad]?.p.note : undefined
+  const noteName = (n: number) => (bassRoot === undefined ? (n > 0 ? `+${n}` : String(n)) : NOTE_NAMES[(((bassRoot + n) % 12) + 12) % 12])
   const n = seq.bars * 4 * seq.res
   const previewing = playing && !recording && isPreviewing() && runningPatternId() === p.id
 
@@ -123,6 +130,33 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
     window.addEventListener('pointerup', up)
   }
 
+  // Mouse wheel on an 808 step: its note. A real listener, so the page doesn't scroll too.
+  const wheelRef = useRef<(e: WheelEvent) => void>(() => {})
+  wheelRef.current = (e: WheelEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.beat-cell')
+    if (!el || bassPad === undefined || Number(el.dataset.pad) !== bassPad) return
+    const i = Number(el.dataset.step)
+    const c = seq.rows.find((r) => r.pad === bassPad)?.steps[i]
+    if (!c) return
+    e.preventDefault()
+    onCellWheel(e, bassPad, i, c)
+  }
+  useEffect(() => {
+    const g = gridRef.current
+    if (!g) return
+    const on = (e: WheelEvent) => wheelRef.current(e)
+    g.addEventListener('wheel', on, { passive: false })
+    return () => g.removeEventListener('wheel', on)
+  }, [])
+
+  function onCellWheel(e: WheelEvent, pad: number, i: number, c: SeqCell) {
+    const d = (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 12 : 1)
+    const n = Math.max(-24, Math.min(24, (c.n ?? 0) + d))
+    setCell(pad, i, { ...c, n: n || undefined }, `note-${p.id}-${pad}-${i}`)
+    const h = { id: 'preview', pad, beat: 0, pitch: n || undefined }
+    prepareHits(bank, [h]).then(() => playHit(bank, h, Tone.now() + 0.01, 1.5))
+  }
+
   function onCellMenu(e: React.MouseEvent, pad: number, i: number) {
     e.preventDefault()
     const c = seq.rows.find((r) => r.pad === pad)?.steps[i] ?? null
@@ -168,6 +202,21 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
           <button className="btn ghost small" onClick={() => useStore.getState().update((x) => void (x.bpm = DRUM_PRESETS[seq.style!].bpm))} title="Set the project to the tempo this style is made for">
             {DRUM_PRESETS[seq.style].bpm} BPM
           </button>
+        )}
+        {bassPad !== undefined && (
+          <select
+            className="beat-808"
+            value=""
+            title="Write an 808 line (turn the mouse wheel on an 808 step to change its note)"
+            onChange={(e) => e.target.value && bassLine(p.id, e.target.value)}
+          >
+            <option value="">808 ▾</option>
+            {Object.entries(BASS_LINES).map(([k, b]) => (
+              <option key={k} value={k} title={b.tip}>
+                {b.name}
+              </option>
+            ))}
+          </select>
         )}
         <button className="btn ghost small" onClick={() => vary(p.id)} title="Make a variation">
           🎲
@@ -253,8 +302,10 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
                     style={c ? ({ '--v': c.v } as React.CSSProperties) : undefined}
                     onPointerDown={(e) => onCellDown(e, row.pad, i)}
                     onContextMenu={(e) => onCellMenu(e, row.pad, i)}
+                    title={row.pad === bassPad && c ? `Note ${noteName(c.n ?? 0)} (mouse wheel: change, Shift: octave)` : undefined}
                   >
                     {c?.r && c.r > 1 && <span className="beat-roll">{'•'.repeat(c.r)}</span>}
+                    {row.pad === bassPad && c && <span className="beat-note">{noteName(c.n ?? 0)}</span>}
                   </div>
                 ))}
               </div>

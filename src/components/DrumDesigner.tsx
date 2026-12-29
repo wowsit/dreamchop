@@ -24,6 +24,16 @@ function keyRoot(key: string | null): number | null {
 }
 
 /** The drum sound of one pad of a drum kit made in the app: kind and knobs. */
+/** Ready 808 sounds: knob settings, the note is kept. */
+const SOUNDS_808: Record<string, { name: string; p: Record<string, number> }> = {
+  clean: { name: 'Clean sub', p: { length: 0.55, slide: 0, glide: 0.3, drive: 0, click: 0.1 } },
+  trap: { name: 'Long trap', p: { length: 0.85, slide: 0.15, glide: 0.3, drive: 0.3, click: 0.25 } },
+  dist: { name: 'Distorted', p: { length: 0.7, slide: 0.1, glide: 0.3, drive: 0.85, click: 0.35 } },
+  punchy: { name: 'Short & punchy', p: { length: 0.3, slide: 0.25, glide: 0.15, drive: 0.4, click: 0.6 } },
+  heart: { name: 'Heartbreak boom', p: { length: 1, slide: 0.05, glide: 0.4, drive: 0.15, click: 0.15 } },
+  drill: { name: 'Drill slide', p: { length: 0.75, slide: 0.6, glide: 0.45, drive: 0.4, click: 0.3 } },
+}
+
 export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; voice: DrumVoice }) {
   const [more, setMore] = useState(false)
   const spec = DRUM_KINDS[voice.kind]
@@ -75,6 +85,25 @@ export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; 
         <button className="btn ghost small" onClick={() => hit(songId, pad)} title="Hear it">
           ▶
         </button>
+        {voice.kind === '808' && (
+          <select
+            className="drum-key"
+            value=""
+            aria-label="808 sound"
+            title="Pick an 808 sound (keeps its note)"
+            onChange={(e) => {
+              const v = SOUNDS_808[e.target.value]
+              if (v) change(v.p, 'sound808')
+            }}
+          >
+            <option value="">808 sound…</option>
+            {Object.entries(SOUNDS_808).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        )}
         {voice.kind === '808' && keyed.length > 0 && (
           <select
             className="drum-key"

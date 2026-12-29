@@ -15,7 +15,22 @@ const NOTE = [
   { v: 2, l: '1/2' },
 ]
 
+/** The EQ's middle frequency from its 0…1 knob: 150 Hz … 6 kHz. */
+export const eqHz = (v: number) => 150 * Math.pow(40, Math.max(0, Math.min(1.3, v)))
+
 export const FX: FxInfo[] = [
+  {
+    type: 'eq',
+    name: 'EQ',
+    group: 'Color',
+    hint: 'More or less bass, middle and treble',
+    params: [
+      { key: 'low', label: 'Bass', min: -12, max: 12, def: 0, hint: 'Below about 120 Hz', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB` },
+      { key: 'mid', label: 'Middle', min: -12, max: 12, def: 0, hint: 'Around the frequency below', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB` },
+      { key: 'freq', label: 'Where', min: 0, max: 1, def: 0.5, hint: 'Which middle: low and boxy … high and cracking', fmt: (v) => `${Math.round(eqHz(v))} Hz` },
+      { key: 'high', label: 'Treble', min: -12, max: 12, def: 0, hint: 'Above about 6 kHz', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB` },
+    ],
+  },
   { type: 'saturation', name: 'Saturation', group: 'Color', hint: 'Warm, gritty overdrive: from tape warmth to full distortion', params: [{ key: 'drive', label: 'Drive', min: 0, max: 1, def: 0.35, hint: 'How hard it is pushed', fmt: pct }, { ...mix, def: 1 }] },
   {
     type: 'distortion',

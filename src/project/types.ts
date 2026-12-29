@@ -40,7 +40,7 @@ export type SoundSettings = {
 export type SoundPatch = Partial<SoundSettings>
 
 export type FxType =
-  | 'saturation' | 'distortion' | 'vintage' | 'punch' | 'room' | 'bitcrush' | 'compress' | 'pump' | 'reverb' | 'delay'
+  | 'eq' | 'saturation' | 'distortion' | 'vintage' | 'punch' | 'room' | 'bitcrush' | 'compress' | 'pump' | 'reverb' | 'delay'
   | 'chorus' | 'phaser' | 'flanger' | 'vinyl' | 'tape' | 'lofi' | 'stutter' | 'tapestop' | 'width'
 /** One effect in a sound's effect list. Params are 0…1 unless the effect says otherwise. */
 export type FxSlot = { id: Id; type: FxType; on: boolean; p: Record<string, number> }
@@ -204,7 +204,8 @@ export type Pattern = {
 }
 
 /** One step of a beat: how loud (0…1) and a roll (2–4 quick hits in the step). */
-export type SeqCell = { v: number; r?: number }
+/** v = how loud, r = a roll of 2-4, n = note in semitones (808s and other tuned parts). */
+export type SeqCell = { v: number; r?: number; n?: number }
 export type Seq = {
   /** Steps per beat: 4 = sixteenths, 3 = triplets, 8 = thirty-seconds. */
   res: number

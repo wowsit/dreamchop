@@ -28,3 +28,17 @@
 .drum-knob { display: grid; grid-template-columns: 78px 1fr 36px; align-items: center; gap: 8px; font-size: 12px; }
 .drum-val { text-align: right; color: var(--ink-3, #8f8a9e); }
 .drum-add { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; }
+
+.beat-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+.beat-808 {
+  font-size: 12px;
+}

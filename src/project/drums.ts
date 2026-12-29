@@ -204,6 +204,7 @@ export function seqHits(seq: Seq): Hit[] {
           pad: row.pad,
           beat: Math.max(0, beat + (k * step) / r + (si === 0 && k === 0 ? Math.max(0, jitter) : jitter)),
           gain: gain || undefined,
+          pitch: c.n || undefined,
           length: r > 1 ? step / r : undefined,
         })
       }
@@ -341,9 +342,67 @@ export function applyStyle(id: Id, style: string, sounds = true) {
         const pad = roles.get(role as Role)
         const row = seq.rows.find((r) => r.pad === pad)
         if (row) row.steps = parseSteps(txt, bars * 4 * res)
+        if (row && role === '808' && preset.notes) withNotes(row.steps, preset.notes)
       }
     },
     `style-${id}`,
+  )
+}
+
+/** Gives the steps that are on these notes, in turn. */
+function withNotes(steps: (SeqCell | null)[], notes: number[]) {
+  let k = 0
+  for (const c of steps) if (c) c.n = notes[k++ % notes.length] || undefined
+}
+
+/** Ready-made 808 lines. Notes are semitones from the 808's own note (its key). */
+export const BASS_LINES: Record<string, { name: string; tip: string }> = {
+  kick: { name: 'Follow the kick', tip: 'An 808 on every kick, on the key note' },
+  bounce: { name: 'Bounce', tip: 'Follows the kick and jumps an octave now and then' },
+  walk: { name: 'Walk', tip: 'Follows the kick and moves through the scale' },
+  long: { name: 'Long notes', tip: 'One long 808 at the start of each bar, changing note every bar' },
+  drill: { name: 'Drill slides', tip: 'Gaps and off-beat notes that slide down' },
+}
+
+/** Fills the 808 row from the kick row in one of the BASS_LINES ways. */
+export function bassLine(id: Id, mode: string) {
+  const pat = st().project.patterns.find((x) => x.id === id)
+  if (!pat?.seq) return
+  const roles = bankRoles(pat.bank)
+  const bassPad = roles.get('808')
+  const kickPad = roles.get('kick')
+  if (bassPad === undefined) return
+  setSeq(
+    id,
+    (seq) => {
+      const row = seq.rows.find((r) => r.pad === bassPad)
+      if (!row) return
+      const kick = seq.rows.find((r) => r.pad === kickPad)?.steps ?? []
+      const n = row.steps.length
+      const bar = seq.res * 4
+      const minor = [0, 0, 3, 5, 7, 10, -2, -5]
+      row.steps = Array(n).fill(null)
+      for (let i = 0; i < n; i++) {
+        const k = kick[i]
+        const b = Math.floor(i / bar)
+        if (mode === 'long') {
+          if (i % bar === 0) row.steps[i] = { v: 1, n: [0, -2, -4, -5][b % 4] || undefined }
+          continue
+        }
+        if (mode === 'drill') {
+          const pos = i % bar
+          const hitIt = pos === 0 || pos === Math.round(bar * 0.375) || pos === Math.round(bar * 0.6875) || (b % 2 === 1 && pos === Math.round(bar * 0.875))
+          if (hitIt) row.steps[i] = { v: 0.9, n: [0, 0, -2, 3][(i + b) % 4] || undefined }
+          continue
+        }
+        if (!k) continue
+        let note = 0
+        if (mode === 'bounce') note = hash(b, i, 3) > 0.7 ? 12 : 0
+        if (mode === 'walk') note = i % bar === 0 ? 0 : minor[Math.floor(hash(b, i, 5) * minor.length)]
+        row.steps[i] = { v: Math.max(0.6, k.v), n: note || undefined }
+      }
+    },
+    `bass-${id}`,
   )
 }
 

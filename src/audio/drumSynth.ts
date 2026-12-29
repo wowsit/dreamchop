@@ -24,6 +24,7 @@ export const DRUM_KINDS: Record<DrumKind, KindSpec> = {
       { k: 'drive', label: 'Drive', def: 0.2, tip: 'Distortion' },
       { k: 'drop', label: 'Pitch drop', def: 0.5, tip: 'How fast the pitch falls' },
       { k: 'sub', label: 'Sub', def: 0, tip: 'A deep layer under the kick that rings longer' },
+      { k: 'tone', label: 'Tone', def: 1, tip: 'Dark and boomy … bright (darkens the distortion too)' },
     ],
   },
   '808': {
@@ -201,6 +202,8 @@ const mixInto = (to: Float32Array, from: Float32Array, g: number) => {
 }
 /** Seconds of the sound for a 0…1 length knob between lo and hi. */
 const span = (v: number, lo: number, hi: number) => lo + (hi - lo) * v * v
+/** Kick tone: a low-pass after the distortion (1 = open). */
+const kickTone = (x: Float32Array, t: number) => (t >= 0.99 ? x : biquad(biquad(x, 'lp', 150 + t * t * 9000, 0.6), 'lp', 150 + t * t * 9000, 0.6))
 /** Short fade at the very end so nothing clicks. */
 function tail(x: Float32Array) {
   const n = Math.min(x.length, Math.round(SR * 0.004))
@@ -240,9 +243,9 @@ export function renderDrum(v: DrumVoice): Float32Array {
         const y = new Float32Array(m)
         y.set(x)
         sweep(m, (t) => f0 * 0.98 * (1 + 0.4 * Math.exp(-t / 0.02)), (t) => Math.exp((-t * 3) / long) * Math.min(1, t / 0.004), y, sub * 0.9)
-        return tail(normalize(drive(y, g('drive') * 0.8 + g('punch') * 0.15)))
+        return tail(normalize(kickTone(drive(y, g('drive') * 0.8 + g('punch') * 0.15), g('tone', 1))))
       }
-      return tail(normalize(drive(x, g('drive') * 0.8 + g('punch') * 0.15)))
+      return tail(normalize(kickTone(drive(x, g('drive') * 0.8 + g('punch') * 0.15), g('tone', 1))))
     }
     case '808': {
       const dur = span(g('length'), 0.35, 3)
