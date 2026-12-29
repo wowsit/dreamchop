@@ -10,7 +10,7 @@ export const FINE_PX_PER_SEC = 2500
  * Hold the middle mouse button and drag to move along the track.
  * Shift + wheel (or a sideways trackpad swipe) still scrolls.
  */
-export function wheelZoom(w: WaveSurfer, el: HTMLElement, onChange?: (factor: number) => void) {
+export function wheelZoom(w: WaveSurfer, el: HTMLElement, onChange?: (factor: number) => void, opts: { leftPan?: boolean } = {}) {
   const fit = () => el.clientWidth / Math.max(0.001, w.getDuration())
   const current = () => w.options.minPxPerSec || fit()
 
@@ -31,16 +31,28 @@ export function wheelZoom(w: WaveSurfer, el: HTMLElement, onChange?: (factor: nu
     zoomTo((current() / fit()) * Math.exp(-e.deltaY * 0.0025), x)
   }
 
-  let panFrom: { x: number; scroll: number } | null = null
+  let panFrom: { x: number; scroll: number; moved: boolean } | null = null
+  // With leftPan the left button drags the view too, except on the part's edges (those move the edge).
+  const onHandle = (e: MouseEvent) => e.composedPath().some((n) => n instanceof Element && /region-handle/.test(n.getAttribute('part') ?? ''))
   const onDown = (e: MouseEvent) => {
-    if (e.button !== 1) return
-    e.preventDefault() // no browser auto-scroll
-    panFrom = { x: e.clientX, scroll: w.getScroll() }
+    if (!(e.button === 1 || (opts.leftPan && e.button === 0 && !onHandle(e)))) return
+    if (e.button === 1) e.preventDefault() // no browser auto-scroll
+    panFrom = { x: e.clientX, scroll: w.getScroll(), moved: false }
   }
   const onMove = (e: MouseEvent) => {
-    if (panFrom) w.setScroll(Math.max(0, panFrom.scroll - (e.clientX - panFrom.x)))
+    if (!panFrom) return
+    if (Math.abs(e.clientX - panFrom.x) > 3) panFrom.moved = true
+    if (panFrom.moved) w.setScroll(Math.max(0, panFrom.scroll - (e.clientX - panFrom.x)))
   }
-  const onUp = () => (panFrom = null)
+  const onUp = () => {
+    // A drag isn't a click: don't move the cursor when it ends.
+    if (panFrom?.moved) {
+      const stop = (ev: Event) => ev.stopPropagation()
+      el.addEventListener('click', stop, { capture: true, once: true })
+      setTimeout(() => el.removeEventListener('click', stop, { capture: true }), 0)
+    }
+    panFrom = null
+  }
 
   el.addEventListener('wheel', onWheel, { passive: false })
   el.addEventListener('mousedown', onDown)

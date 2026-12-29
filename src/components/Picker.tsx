@@ -130,10 +130,15 @@ export function Picker() {
       plugins: [reg],
     })
     ws.current = w
-    const zm = wheelZoom(w, box.current, (f) => {
-      setZoom(f)
-      measure()
-    })
+    const zm = wheelZoom(
+      w,
+      box.current,
+      (f) => {
+        setZoom(f)
+        measure()
+      },
+      { leftPan: true },
+    )
     const el = box.current
     const measure = () => {
       const d = w.getDuration()
@@ -188,13 +193,13 @@ export function Picker() {
       })
       const mine = picks[pad]
       if (mine) {
-        sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: `${PAD_COLORS[pad]}26` })
+        sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: `${PAD_COLORS[pad]}26`, drag: false })
         spotlight(sel.current)
         // The whole part in view, big enough to edit without zooming first.
         zm.fitRange(mine.start, mine.end)
         w.setTime(mine.start)
       }
-      reg.enableDragSelection({ color: `${PAD_COLORS[pad]}26` })
+      // Dragging the waveform scrolls it; a new part is made with the strips above and below.
     })
     reg.on('region-created', (r) => {
       if (r.id.startsWith('other-') || r.id === 'sel') return
@@ -229,7 +234,7 @@ export function Picker() {
     const channels = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c))
     setEdges.current = (start, end) => {
       if (end - start < 0.02) return
-      if (!sel.current) sel.current = reg.addRegion({ id: 'sel', start, end, color: `${PAD_COLORS[pad]}26` })
+      if (!sel.current) sel.current = reg.addRegion({ id: 'sel', start, end, color: `${PAD_COLORS[pad]}26`, drag: false })
       else sel.current.setOptions({ start, end })
       spotlight(sel.current)
       setRange({ start, end })
@@ -442,6 +447,28 @@ export function Picker() {
     }
   })
 
+  /** Drag the yellow line along the song. */
+  function onMarkDown(e: React.PointerEvent) {
+    const w = ws.current
+    const el = box.current
+    if (!w || !el || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const d = w.getDuration()
+    const move = (ev: PointerEvent) => {
+      const pps = w.options.minPxPerSec || el.clientWidth / d
+      const t = Math.max(0, Math.min(d, (ev.clientX - el.getBoundingClientRect().left + w.getScroll()) / pps))
+      setMark(t)
+      if (!w.isPlaying()) w.setTime(t)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
   /** Top strip moves the start (green), bottom strip the end (orange); drag along to keep moving it. */
   function onStrip(e: React.PointerEvent, which: 'start' | 'end') {
     const w = ws.current
@@ -454,7 +481,11 @@ export function Picker() {
       return Math.max(0, Math.min(d, (x - el.getBoundingClientRect().left + w.getScroll()) / pps))
     }
     const apply = (x: number) => {
-      const t = at(x)
+      let t = at(x)
+      // On the yellow line: exactly there.
+      const m = markRef.current
+      const pps = w.options.minPxPerSec || el.clientWidth / d
+      if (m !== null && Math.abs(m - t) * pps < 8) t = m
       const r = rangeRef.current
       if (which === 'start') setEdges.current(t, r && r.end > t + 0.02 ? r.end : Math.min(d, t + 2))
       else setEdges.current(r && r.start < t - 0.02 ? r.start : Math.max(0, t - 2), t)
@@ -508,7 +539,18 @@ export function Picker() {
           <div className="edge-strip top" onPointerDown={(e) => onStrip(e, 'start')} title="Move the start here" />
           <div ref={box} className="picker-wave" />
           <div className="edge-strip bottom" onPointerDown={(e) => onStrip(e, 'end')} title="Move the end here" />
-          {mark !== null && view.pps > 0 && <span className="repeat-mark" style={{ left: mark * view.pps - view.scroll }} title="Repeat point (right click it to remove)" />}
+          {mark !== null && view.pps > 0 && (
+            <span
+              className="repeat-mark"
+              style={{ left: mark * view.pps - view.scroll }}
+              title="Repeat point: drag to move, right click to remove"
+              onPointerDown={onMarkDown}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                setMark(null)
+              }}
+            />
+          )}
           {song.bpm && <FineGrid bpm={song.bpm} phase={Number(gridEl.current?.dataset.phase ?? 0)} pps={view.pps} scroll={view.scroll} width={box.current?.clientWidth ?? 0} />}
         </div>
 

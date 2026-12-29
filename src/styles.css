@@ -180,7 +180,8 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .picker { width: min(1200px, 94vw); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; box-shadow: 0 16px 48px rgba(30, 25, 45, 0.18); }
 .picker-head { display: flex; align-items: center; gap: 10px; }
 .picker-head .song { max-width: 480px; }
-.picker-wave { min-width: 0; overflow: hidden; border-radius: 8px; background: var(--bg); cursor: text; }
+.picker-wave { min-width: 0; overflow: hidden; border-radius: 8px; background: var(--bg); cursor: grab; }
+.picker-wave:active { cursor: grabbing; }
 .pick-label { display: inline-block; margin: 4px; padding: 0 5px; border-radius: 4px; background: var(--surface); font-size: 11px; font-weight: 600; }
 
 /* song library: one tab per song */
@@ -275,8 +276,10 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .fine-line.quarter { border-left-color: rgba(38, 35, 47, 0.24); }
 .fine-line.beat { border-left: 1px solid rgba(38, 35, 47, 0.4); }
 /* Repeat point in the song view. */
-.repeat-mark { position: absolute; top: 18px; bottom: 12px; width: 0; border-left: 2px solid #d79a4a; z-index: 6; pointer-events: none; }
-.repeat-mark::before { content: ''; position: absolute; top: -2px; left: -7px; border: 6px solid transparent; border-top: 8px solid #d79a4a; }
+.repeat-mark { position: absolute; top: 24px; bottom: 12px; width: 0; border-left: 2px solid #d79a4a; z-index: 6; cursor: ew-resize; }
+/* A wider invisible grab area around the yellow line. */
+.repeat-mark::after { content: ''; position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; }
+.repeat-mark::before { pointer-events: none; content: ''; position: absolute; top: -8px; left: -7px; border: 6px solid transparent; border-top: 8px solid #d79a4a; }
 /* Strips above and below the song view: click to move the start (top) or end (bottom). */
 .edge-strip { position: absolute; left: 0; right: 0; z-index: 5; cursor: pointer; }
 .edge-strip.top { top: 0; height: 24px; }
