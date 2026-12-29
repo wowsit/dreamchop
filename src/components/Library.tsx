@@ -143,7 +143,7 @@ export function Library() {
       <button className="add" onClick={() => set({ adding: true, error: null })}>
         <span className="plus">+</span> Add song
       </button>
-      <button className="add" onClick={() => newBeat(newDrumKit('boombap'), 'boombap')} title="A drum kit made in DreamChop, with a beat to start from">
+      <button className="add" onClick={() => newBeat(newDrumKit('kanyesoul'), 'kanyesoul')} title="A drum kit made in DreamChop, with a beat to start from">
         <span className="plus">+</span> Drums
       </button>
       <span className="add-kit">

@@ -119,8 +119,8 @@ function styleSound(preset: DrumPreset, role: Role, gain: number): SoundPatch {
 export const isDrumKit = (song: Song | null | undefined) => !!song?.drums
 
 /** A new drum kit with a preset's sounds. Returns its id. */
-export function newDrumKit(style = 'boombap', name?: string): Id {
-  const preset = DRUM_PRESETS[style] ?? DRUM_PRESETS.boombap
+export function newDrumKit(style = 'kanyesoul', name?: string): Id {
+  const preset = DRUM_PRESETS[style] ?? DRUM_PRESETS.kanyesoul
   const id = uid()
   const voices: (DrumVoice | null)[] = Array(emptyPads().length).fill(null)
   const pads = emptyPads()
@@ -577,4 +577,63 @@ export function addDrumSound(patId: Id, kind: DrumKind): number | null {
   })
   addRow(patId, slot)
   return slot
+}
+
+/** Beats you saved: kept in this browser, usable on any kit (rows are matched by drum part). */
+export type MyBeat = { name: string; res: number; bars: number; swing: number; human: number; rows: { name: string; role: Role | null; steps: (SeqCell | null)[] }[] }
+const MY_KEY = 'dreamchop.myBeats'
+export function myBeats(): MyBeat[] {
+  try {
+    return JSON.parse(localStorage.getItem(MY_KEY) ?? '[]') as MyBeat[]
+  } catch {
+    return []
+  }
+}
+export function saveMyBeat(patId: Id, name: string) {
+  const pat = st().project.patterns.find((x) => x.id === patId)
+  if (!pat?.seq) return
+  const pads = bankPadNames(pat.bank)
+  const beat: MyBeat = {
+    name,
+    res: pat.seq.res,
+    bars: pat.seq.bars,
+    swing: pat.seq.swing,
+    human: pat.seq.human,
+    rows: pat.seq.rows.filter((r) => r.steps.some(Boolean)).map((r) => ({ name: pads[r.pad] ?? '', role: roleOfName(pads[r.pad]), steps: clone(r.steps) })),
+  }
+  const all = myBeats().filter((b) => b.name !== name)
+  localStorage.setItem(MY_KEY, JSON.stringify([...all, beat]))
+}
+export function deleteMyBeat(name: string) {
+  localStorage.setItem(MY_KEY, JSON.stringify(myBeats().filter((b) => b.name !== name)))
+}
+export function applyMyBeat(patId: Id, name: string) {
+  const b = myBeats().find((x) => x.name === name)
+  const pat = st().project.patterns.find((x) => x.id === patId)
+  if (!b || !pat?.seq) return
+  const pads = bankPadNames(pat.bank)
+  setSeq(patId, (seq) => {
+    seq.res = b.res
+    seq.bars = b.bars
+    seq.swing = b.swing
+    seq.human = b.human
+    seq.style = undefined
+    const n = b.bars * 4 * b.res
+    for (const r of seq.rows) r.steps = Array(n).fill(null)
+    const used = new Set<number>()
+    for (const row of b.rows) {
+      // Same name first, then the same drum part.
+      const target =
+        seq.rows.find((r) => !used.has(r.pad) && pads[r.pad] === row.name) ??
+        seq.rows.find((r) => !used.has(r.pad) && row.role && roleOfName(pads[r.pad]) === row.role)
+      if (!target) continue
+      used.add(target.pad)
+      target.steps = clone(row.steps).slice(0, n)
+    }
+  })
+}
+function bankPadNames(bank: Id): (string | undefined)[] {
+  const s = st()
+  const song = s.project.songs.find((x) => x.id === bank)
+  return (song ? song.pads : s.project.kit.pads.map((k) => k?.cut ?? null)).map((c) => (c as { name?: string } | null)?.name)
 }

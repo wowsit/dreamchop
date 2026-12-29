@@ -16,6 +16,8 @@ export function PatternStrip() {
   const kitOpen = useStore((s) => s.kitOpen)
   const songId = useStore((s) => s.songId)
   const bank: Id | null = kitOpen ? KIT_ID : songId
+  // Beats are for drum kits (made in the app or uploaded).
+  const isKit = useStore((s) => !!s.project.songs.find((x) => x.id === s.songId && (x.drums || x.sounds)))
   const project = useStore((s) => s.project)
   const patternId = useStore((s) => s.patternId)
   const playing = useStore((s) => s.playing)
@@ -38,16 +40,18 @@ export function PatternStrip() {
         <RecordControls />
         <button
           className="btn icon"
-          onClick={() => (previewing ? stopPlaylist() : togglePatternPlay())}
+          onClick={() => (previewing ? stopPlaylist() : togglePatternPlay(0, true))}
           disabled={!current || current.length <= 0 || recording}
           aria-label={previewing ? 'Stop' : 'Play take'}
           title={previewing ? 'Stop' : 'Play the selected take'}
         >
           {previewing ? <StopIcon /> : <PlayIcon />}
         </button>
-        <button className="btn small" onClick={() => newBeat(bank)} disabled={recording} title="A new beat: put the pads on steps">
-          + Beat
-        </button>
+        {isKit && (
+          <button className="btn small" onClick={() => newBeat(bank)} disabled={recording} title="A new beat: put the pads on steps">
+            + Beat
+          </button>
+        )}
         <div className="takes" role="list" aria-label="Takes">
           {mine.map((x) =>
             renaming === x.id ? (

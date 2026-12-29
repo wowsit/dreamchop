@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PAD_COLORS, useStore, type Id, type Pattern, type SeqCell } from '../store'
 import { bankPads } from '../project/sound'
-import { applyStyle, bankRoles, bankRows, addDrumSound, addRow, bassLine, BASS_LINES, newBeat, removeRow, newDrumKit, setSeq, vary } from '../project/drums'
+import { applyStyle, bankRoles, bankRows, addDrumSound, addRow, applyMyBeat, deleteMyBeat, myBeats, saveMyBeat, bassLine, BASS_LINES, newBeat, removeRow, newDrumKit, setSeq, vary } from '../project/drums'
 import { DRUM_KINDS, NOTE_NAMES, type DrumKind } from '../audio/drumSynth'
 import { SOUND_MIME, soundToPad } from '../project/sampleKit'
 import { DRUM_PRESETS, PRESET_LIST } from '../project/drumPresets'
@@ -25,6 +25,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
   const recording = useStore((s) => s.recording)
   const along = useStore((s) => s.options.teAlong)
   const [more, setMore] = useState(false)
+  const [saved, setSaved] = useState(myBeats)
   const od = useStore((s) => s.options.overdrive)
   const headRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -168,6 +169,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
 
   function chooseStyle(style: string) {
     if (!style) return
+    if (style.startsWith('my:')) return applyMyBeat(p.id, style.slice(3))
     const song = project.songs.find((x) => x.id === bank)
     // A bank without drum parts gets a new drum kit in that style.
     if (!song?.drums && bankRoles(bank).size === 0) return newBeat(newDrumKit(style), style)
@@ -189,6 +191,15 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
         <b className="beat-name">{p.name}</b>
         <select className="beat-style" value={seq.style ?? ''} onChange={(e) => chooseStyle(e.target.value)} aria-label="Style" title="Start from a style: its pattern (and on a DreamChop drum kit, its sounds)">
           <option value="">Style…</option>
+          {saved.length > 0 && (
+            <optgroup label="My beats">
+              {saved.map((b) => (
+                <option key={b.name} value={`my:${b.name}`}>
+                  {b.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
           {[...new Set(PRESET_LIST.map((x) => x.group))].map((g) => (
             <optgroup key={g} label={g}>
               {PRESET_LIST.filter((x) => x.group === g).map((x) => (
@@ -219,6 +230,25 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
             ))}
           </select>
         )}
+        <button
+          className="btn ghost small"
+          title="Save this beat (it shows under My beats in the style list, for any kit). Right-click: delete a saved beat with that name"
+          onClick={() => {
+            const name = window.prompt('Name', p.name)?.trim()
+            if (!name) return
+            saveMyBeat(p.id, name)
+            setSaved(myBeats())
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            const name = window.prompt('Delete saved beat', saved.at(-1)?.name ?? '')?.trim()
+            if (!name) return
+            deleteMyBeat(name)
+            setSaved(myBeats())
+          }}
+        >
+          💾
+        </button>
         <button className="btn ghost small" onClick={() => vary(p.id)} title="Make a variation">
           🎲
         </button>
