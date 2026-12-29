@@ -2,49 +2,113 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(20, 16, 30, 0.35);
+  background: rgba(20, 16, 30, 0.38);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .chop-win {
-  width: min(920px, 94vw);
-  background: var(--panel, #fff);
+  width: min(1180px, 95vw);
+  background: var(--surface, #fff);
   border-radius: 14px;
-  box-shadow: 0 20px 60px rgba(20, 16, 30, 0.3);
-  padding: 14px 16px 16px;
+  box-shadow: 0 24px 70px rgba(20, 16, 30, 0.32);
+  padding: 14px 16px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 .chop-head,
-.chop-tools,
+.chop-bar,
 .chop-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   flex-wrap: wrap;
 }
-.chop-head .spacer {
-  flex: 1;
-}
-.chop-len {
+.chop-meta {
   font-size: 12px;
-  opacity: 0.6;
+  color: var(--ink-2);
 }
-.chop-snap {
-  display: flex;
+.chop-group {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+}
+.chop-group + .chop-group {
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.chop-bar .spacer + .chop-group {
+  border-left: none;
+}
+.chop-bar .btn.chop-play {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.chop-bar .btn.chop-play:hover {
+  background: #3a3646;
+}
+.chop-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 4px 0 8px;
+  border-radius: 7px;
+  background: #f0eee9;
+  color: var(--ink-2);
   font-size: 12px;
-  margin-left: 6px;
+  margin-right: 4px;
+}
+.chop-field select {
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--ink);
+  height: 24px;
+  cursor: pointer;
+  outline: none;
+}
+.chop-lanes {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.chop-src {
+  position: relative;
+  background: #eceae5;
+  border-bottom: 1px solid var(--line);
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+}
+.chop-src canvas,
+.chop-track canvas {
+  display: block;
+}
+.chop-srcsel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(38, 35, 47, 0.14);
+  border-left: 1.5px solid var(--ink);
+  border-right: 1.5px solid var(--ink);
+  cursor: grab;
 }
 .chop-scroll {
   overflow-x: auto;
   overflow-y: hidden;
-  border-radius: 10px;
-  background: var(--bg-2, #f4f2f8);
-  border: 1px solid rgba(120, 110, 150, 0.2);
+  background: #f7f6f3;
 }
 .chop-track {
   position: relative;
@@ -52,17 +116,49 @@
   user-select: none;
   touch-action: none;
 }
-.chop-track canvas {
-  display: block;
-}
 .chop-sel {
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  background: rgba(124, 108, 220, 0.2);
+  border-left: 1.5px solid var(--accent);
+  border-right: 1.5px solid var(--accent);
+  cursor: grab;
+}
+.chop-edge {
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  width: 9px;
+  margin-left: -4px;
+  cursor: ew-resize;
+  z-index: 2;
+}
+.chop-edge.first {
+  margin-left: 0;
+}
+.chop-edge.last {
+  margin-left: -9px;
+}
+.chop-edge::after {
+  content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(124, 108, 220, 0.22);
-  border-left: 1px solid #7c6cdc;
-  border-right: 1px solid #7c6cdc;
-  cursor: grab;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+}
+.chop-edge.first::after {
+  left: 0;
+}
+.chop-edge.last::after {
+  left: 8px;
+}
+.chop-edge:hover::after {
+  width: 2px;
+  margin-left: -0.5px;
+  background: var(--ink);
 }
 .chop-cursor,
 .chop-drop,
@@ -75,41 +171,37 @@
   pointer-events: none;
 }
 .chop-cursor {
-  background: rgba(30, 26, 40, 0.5);
+  background: rgba(38, 35, 47, 0.45);
 }
 .chop-drop {
   background: #e08a2e;
   width: 3px;
+  z-index: 3;
 }
 .chop-head-line {
   left: 0;
   display: none;
   background: #d4544a;
   will-change: transform;
+  z-index: 3;
 }
 .chop-actions .btn.on,
-.chop-tools .btn.on {
+.chop-bar .btn.on {
   background: rgba(124, 108, 220, 0.18);
-}
-.chop-sep {
-  width: 1px;
-  height: 20px;
-  background: rgba(120, 110, 150, 0.25);
-  margin: 0 4px;
+  color: var(--ink);
 }
 .chop-step {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   font-size: 12px;
 }
 .chop-step > span {
-  min-width: 40px;
+  min-width: 44px;
   text-align: center;
 }
 .chop-colors {
-  display: inline-flex;
-  gap: 3px;
+  gap: 4px;
 }
 .chop-colors .swatch-btn {
   width: 18px;
