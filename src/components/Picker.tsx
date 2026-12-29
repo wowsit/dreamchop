@@ -92,7 +92,16 @@ export function Picker() {
   const [view, setView] = useState({ pps: 0, scroll: 0 })
   const rangeRef = useRef(range)
   rangeRef.current = range
-  /** While true, the selected part plays over and over. */
+  /**
+   * How the lines work together while listening:
+   * - green = the part's start, orange = its end, yellow = repeat point, black = where you are.
+   * - Space plays from the yellow line if there is one, otherwise from the black line.
+   * - Playing from anywhere before the orange end: on reaching it, it jumps back to green and loops.
+   *   Playing from after the orange end just plays on.
+   * - Space again stops; with a yellow line the black line goes back to it.
+   * - Clicking while playing jumps there and keeps going (the same loop rule applies from there).
+   * - Moving an edge while playing takes effect right away.
+   */
   const looping = useRef(false)
   /** Listening speed (1 = normal). Only for listening here; the pad isn't changed. */
   const [speed, setSpeed] = useState(1)
@@ -208,23 +217,33 @@ export function Picker() {
       take(r)
     })
     reg.on('region-updated', (r) => r === sel.current && take(r, true))
-    // A click only moves the cursor (Space plays from there); while playing it jumps there.
-    w.on('click', () => {
-      looping.current = false
+    // A click only moves the black line (Space plays from there); while playing it jumps there.
+    w.on('interaction', (t) => {
+      const r = rangeRef.current
+      looping.current = !!r && t < r.end - 0.005
     })
+    // The loop: at the orange end, back to green (always the current edges). Checked every few
+    // milliseconds, not only once per screen frame, so it jumps right at the end.
+    const loopCheck = () => {
+      const r = rangeRef.current
+      if (!looping.current || !r || !w.isPlaying()) return
+      if (w.getCurrentTime() >= r.end) w.setTime(r.start)
+    }
+    w.on('timeupdate', loopCheck)
+    const loopTimer = setInterval(loopCheck, 5)
     // Fine stage: a smooth waveform instead of bars, so the exact wave shows.
     w.on('zoom', (pps) => {
       const deep = pps >= FINE_PX_PER_SEC
       if (deep !== (w.options.barWidth === 0)) w.setOptions(deep ? { barWidth: 0, barGap: 0, barRadius: 0 } : { barWidth: 2, barGap: 1, barRadius: 2 })
     })
     w.on('play', () => setPlaying(true))
-    w.on('pause', () => {
+    // A part that ends at the very end of the song: the song finishing counts as reaching orange.
+    w.on('finish', () => {
       const r = rangeRef.current
-      // Reached the end of the part: start it again.
-      if (looping.current && r && w.getCurrentTime() >= r.end - 0.03) {
-        w.play(r.start, r.end)
-        return
-      }
+      if (looping.current && r) w.play(r.start).then(() => (looping.current = true))
+    })
+    w.on('pause', () => {
+      if (looping.current && w.getCurrentTime() >= w.getDuration() - 0.01) return // looping on (handled above)
       looping.current = false
       setPlaying(false)
     })
@@ -256,6 +275,7 @@ export function Picker() {
 
     w.loadBlob(source.blob, channels, b.duration).catch(() => {})
     return () => {
+      clearInterval(loopTimer)
       el.removeEventListener('contextmenu', onMenu)
       zm.destroy()
       w.destroy()
@@ -407,13 +427,11 @@ export function Picker() {
       return
     }
     if (m !== null) w.setTime(m)
-    // From the cursor (or the repeat point). Inside the part it plays to the part's end and then loops the part.
     const r = rangeRef.current
     const t = w.getCurrentTime()
-    const inside = !!r && t >= r.start - 0.005 && t < r.end - 0.02
-    looping.current = inside
-    if (r && inside) w.play(Math.max(t, r.start), r.end)
-    else w.play(t)
+    w.play(t).then(() => {
+      looping.current = !!r && t < r.end - 0.005
+    })
   }
 
   useEffect(() => {
