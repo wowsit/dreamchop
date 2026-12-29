@@ -1,4 +1,4 @@
-import { currentArrangement, newTrack, useStore, type Arrangement, type Clip, type Draft, type Id, type Project } from '../store'
+import { currentArrangement, newTrack, useStore, type Arrangement, type Clip, type Draft, type Id, type Project, type SoundPatch } from '../store'
 import { secondsToBeats, snapBeat, uid } from './sound'
 
 /** Everything that changes the playlist. All of it is undoable (goes through update). */
@@ -136,6 +136,15 @@ export const linkedCount = (arr: Arrangement, clip: Clip) => arr.clips.filter((c
 export function setClipProps(ids: Id[], props: Partial<Pick<Clip, 'name' | 'color'>>, key?: string) {
   st().update((p) => {
     for (const c of arrOf(p).clips) if (ids.includes(c.id)) Object.assign(c, props)
+  }, key)
+}
+
+/** Change the clip-level sound (fades, gain, ...) of clips. Linked copies share it. */
+export function setClipSound(ids: Id[], patch: SoundPatch, key?: string) {
+  st().update((p) => {
+    const a = arrOf(p)
+    const refs = new Set(a.clips.filter((c) => ids.includes(c.id)).map((c) => c.soundRef))
+    for (const ref of refs) a.clipSounds[ref] = { ...(a.clipSounds[ref] ?? {}), ...patch }
   }, key)
 }
 
