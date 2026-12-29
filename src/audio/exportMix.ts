@@ -4,7 +4,8 @@ import { currentArrangement, songById, useStore } from '../store'
 import { beatsToSeconds, clipSound } from '../project/sound'
 import type { Id, SoundSettings } from '../project/types'
 import { renderSound, type Rendered } from './renderSound'
-import { makeTrackChain } from './mixer'
+import { makeChainsFor } from './mixer'
+import { valueAt } from './automation'
 import { makeMaster } from './sounds'
 
 /** Offline rendering of the playlist (same scheduling as transport.ts) and file encoding. */
@@ -73,8 +74,27 @@ export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
   const tracks = arr.tracks.filter((t) => live(t.id))
   const out = await Tone.Offline(async () => {
     const master = makeMaster(p.master)
-    const chains = new Map<Id, ReturnType<typeof makeTrackChain>>()
-    for (const t of tracks) chains.set(t.id, makeTrackChain({ ...t, mute: false, solo: false }, master.input))
+    const chains = makeChainsFor(
+      tracks.map((t) => ({ ...t, mute: false, solo: false })),
+      master.input,
+    )
+    // Automation: same curves as live playback, in offline time.
+    const startBeat = loop ? loop.start : 0
+    for (const t of tracks) {
+      const chain = chains.get(t.id)
+      if (!chain) continue
+      for (const lane of t.automation) {
+        const pts = [...lane.points].sort((a, b) => a.beat - b.beat)
+        if (!pts.length) continue
+        const param = chain.params[lane.param] as unknown as Tone.Param<'number'>
+        param.cancelScheduledValues(0)
+        param.setValueAtTime(valueAt(pts, startBeat), 0)
+        for (const pt of pts) {
+          if (pt.beat <= startBeat) continue
+          param.linearRampToValueAtTime(pt.value, beatsToSeconds(pt.beat - startBeat, p.bpm))
+        }
+      }
+    }
     await master.ready
     for (const it of items) {
       const chain = chains.get(it.trackId)

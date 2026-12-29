@@ -8,6 +8,8 @@ import { Picker } from './components/Picker'
 import { Library } from './components/Library'
 import { MasterPanel } from './components/Modules'
 import { ClipInspector, Playlist } from './components/Playlist'
+import { Mixer } from './components/Mixer'
+import { Automation } from './components/Automation'
 import * as pl from './project/playlist'
 import { livePosition, togglePlaylist } from './audio/transport'
 
@@ -103,6 +105,8 @@ export default function App() {
           )}
           <Playlist />
           <ClipInspector />
+          <Automation />
+          <Mixer />
           <section className="panel">
             <div className="panel-head">
               <h2>Master</h2>
