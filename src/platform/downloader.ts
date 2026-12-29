@@ -14,13 +14,24 @@ const friendly: Record<string, string> = {
   'error.api.fetch.fail': "The downloader couldn't get that video. Try again or another link.",
 }
 
+/** Only the video itself: drop playlist / radio / time parts of YouTube links. */
+function cleanLink(link: string): string {
+  try {
+    const u = new URL(link.trim())
+    if (/(^|\.)youtube\.com$/.test(u.hostname) && u.searchParams.get('v')) return `https://www.youtube.com/watch?v=${u.searchParams.get('v')}`
+    return u.toString()
+  } catch {
+    return link.trim()
+  }
+}
+
 export async function fetchFromLink(link: string): Promise<{ blob: Blob; name: string }> {
   let res: Response
   try {
     res = await fetch('/cobalt/', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: link.trim(), downloadMode: 'audio', audioFormat: 'mp3', audioBitrate: '320' }),
+      body: JSON.stringify({ url: cleanLink(link), downloadMode: 'audio', audioFormat: 'mp3', audioBitrate: '320' }),
     })
   } catch {
     throw new Error("Couldn't reach the downloader. Is Cobalt running?")
@@ -44,6 +55,8 @@ export async function fetchFromLink(link: string): Promise<{ blob: Blob; name: s
   const fileRes = await fetch(viaProxy)
   if (!fileRes.ok) throw new Error('The download stopped halfway. Try again.')
   const blob = await fileRes.blob()
+  // YouTube sometimes hands the downloader an empty stream (it blocks some music videos).
+  if (blob.size === 0) throw new Error('YouTube blocked the download of this video. Try another upload of the same song (e.g. a lyric or "Topic" version).')
   const name = String(data.filename ?? 'song.mp3').replace(/\.[a-z0-9]+$/i, '')
   return { blob, name }
 }
