@@ -264,3 +264,9 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 /* An empty pad something can be dropped on. */
 .pad.empty.drop { outline: 2px dashed var(--accent); outline-offset: -4px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .pad.empty.nodrop { outline: 2px dashed #c9604f; outline-offset: -4px; cursor: not-allowed; }
+/* The fine grid in the song view (zoomed far in). */
+.fine-grid { position: absolute; left: 0; right: 0; top: 24px; bottom: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.fine-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid rgba(38, 35, 47, 0.08); }
+.fine-line.group { border-left-color: rgba(38, 35, 47, 0.14); }
+.fine-line.quarter { border-left-color: rgba(38, 35, 47, 0.24); }
+.fine-line.beat { border-left: 1px solid rgba(38, 35, 47, 0.4); }

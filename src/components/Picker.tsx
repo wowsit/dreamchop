@@ -6,7 +6,7 @@ import { PAD_COLORS, currentSong, fmtTime, useMedia, useSong, useStore } from '.
 type Chop = { start: number; end: number }
 import { detectHits, snapCut } from '../audio/onsets'
 import { hit } from '../audio/engine'
-import { wheelZoom } from '../audio/wheelZoom'
+import { FINE_PX_PER_SEC, wheelZoom } from '../audio/wheelZoom'
 import { PauseIcon, PlayIcon } from './Waveform'
 import * as Tone from 'tone'
 import { combine, secondsToBeats, soundSeconds } from '../project/sound'
@@ -35,6 +35,7 @@ function drawBars(wrapper: HTMLElement, buffer: AudioBuffer, bpm: number) {
   g.className = 'bar-grid'
   const bars = Math.floor((dur - phase) / (beat * 4)) + 1
   g.dataset.bars = String(bars)
+  g.dataset.phase = String(phase)
   g.style.setProperty('--beat', `${(beat / dur) * 100}%`)
   g.style.setProperty('--phase', `${(phase / dur) * 100}%`)
   for (let i = 0; i < bars; i++) {
@@ -135,7 +136,8 @@ export function Picker() {
     const take = (r: Region, fine = false) => {
       spotlight(r)
       let { start, end } = r
-      if (useStore.getState().options.snap) {
+      const deep = (w.options.minPxPerSec || 0) >= FINE_PX_PER_SEC
+      if (useStore.getState().options.snap && !deep) {
         const win = fine ? 0.02 : 0.08
         const s = snapCut(source.buffer, start, win, win)
         const e = snapCut(source.buffer, end, win, win)
@@ -146,11 +148,8 @@ export function Picker() {
       }
       r.setOptions({ start, end })
       setRange({ start, end })
-      // Hear it right away, on a loop. Changing the edges while it plays keeps it looping.
-      if (!looping.current || !w.isPlaying()) {
-        looping.current = true
-        w.play(start, end)
-      }
+      // Nothing starts by itself: Space plays. The cursor waits at the start of the part.
+      if (!w.isPlaying()) w.setTime(start)
     }
 
     w.on('ready', () => {
@@ -169,6 +168,9 @@ export function Picker() {
       if (mine) {
         sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: `${PAD_COLORS[pad]}26` })
         spotlight(sel.current)
+        // The whole part in view, big enough to edit without zooming first.
+        zm.fitRange(mine.start, mine.end)
+        w.setTime(mine.start)
       }
       reg.enableDragSelection({ color: `${PAD_COLORS[pad]}26` })
     })
@@ -179,9 +181,14 @@ export function Picker() {
       take(r)
     })
     reg.on('region-updated', (r) => r === sel.current && take(r, true))
+    // A click only moves the cursor (Space plays from there); while playing it jumps there.
     w.on('click', () => {
-      looping.current = false // click = listen from here, once
-      w.play()
+      looping.current = false
+    })
+    // Fine stage: a smooth waveform instead of bars, so the exact wave shows.
+    w.on('zoom', (pps) => {
+      const deep = pps >= FINE_PX_PER_SEC
+      if (deep !== (w.options.barWidth === 0)) w.setOptions(deep ? { barWidth: 0, barGap: 0, barRadius: 0 } : { barWidth: 2, barGap: 1, barRadius: 2 })
     })
     w.on('play', () => setPlaying(true))
     w.on('pause', () => {
@@ -314,10 +321,13 @@ export function Picker() {
       looping.current = false
       return w.pause()
     }
+    // From the cursor. Inside the part it plays to the part's end and then loops the part.
     const r = rangeRef.current
-    looping.current = !!r
-    if (r) w.play(r.start, r.end)
-    else w.play()
+    const t = w.getCurrentTime()
+    const inside = !!r && t >= r.start - 0.005 && t < r.end - 0.02
+    looping.current = inside
+    if (r && inside) w.play(Math.max(t, r.start), r.end)
+    else w.play(t)
   }
 
   // Space listens, Enter keeps it, Esc closes.
@@ -351,6 +361,9 @@ export function Picker() {
                 {z === 1 ? 'Whole song' : `${z}×`}
               </button>
             ))}
+            <button disabled={!range} onClick={() => range && zoomer.current?.fitRange(range.start, range.end)} title="Zoom to the whole part">
+              Part
+            </button>
           </div>
         </div>
 
@@ -368,6 +381,7 @@ export function Picker() {
             )}
           </div>
           <div ref={box} className="picker-wave" />
+          {song.bpm && <FineGrid bpm={song.bpm} phase={Number(gridEl.current?.dataset.phase ?? 0)} pps={view.pps} scroll={view.scroll} width={box.current?.clientWidth ?? 0} />}
         </div>
 
         <div className="toolbar">
@@ -418,6 +432,31 @@ export function Picker() {
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Zoomed far in: a fine grid of beat steps (as fine as fits on screen) over the
+ * waveform, so a cut can go exactly on the beat or exactly where a wave starts.
+ */
+function FineGrid({ bpm, phase, pps, scroll, width }: { bpm: number; phase: number; pps: number; scroll: number; width: number }) {
+  const beat = 60 / bpm
+  const steps = [4, 8, 16, 32, 64, 128, 256, 512].filter((k) => (beat / k) * pps >= 14)
+  if (!steps.length || !width || pps < FINE_PX_PER_SEC) return null
+  const k = steps[steps.length - 1]
+  const step = beat / k
+  const t0 = scroll / pps
+  const t1 = (scroll + width) / pps
+  const lines = []
+  for (let n = Math.floor((t0 - phase) / step); phase + n * step <= t1; n++) {
+    const t = phase + n * step
+    const strong = n % k === 0 ? 'beat' : n % (k / 4) === 0 ? 'quarter' : n % 4 === 0 ? 'group' : ''
+    lines.push(<span key={n} className={`fine-line ${strong}`} style={{ left: t * pps - scroll }} />)
+  }
+  return (
+    <div className="fine-grid" aria-hidden>
+      {lines}
     </div>
   )
 }

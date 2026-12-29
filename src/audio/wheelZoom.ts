@@ -1,6 +1,9 @@
 import type WaveSurfer from 'wavesurfer.js'
 
-const MAX_PX_PER_SEC = 3000
+/** Deep enough to place a cut on a single wave (the fine stage, with a fine grid). */
+export const MAX_PX_PER_SEC = 24000
+/** From here on the view is the fine stage: no snapping to sounds, a smooth waveform, the fine grid. */
+export const FINE_PX_PER_SEC = 2500
 
 /**
  * Mouse wheel zooms the waveform in and out around the mouse pointer.
@@ -45,6 +48,15 @@ export function wheelZoom(w: WaveSurfer, el: HTMLElement, onChange?: (factor: nu
   window.addEventListener('mouseup', onUp)
   return {
     zoomTo,
+    /** Zoom so a part fills most of the view (a little room on both sides). */
+    fitRange(start: number, end: number) {
+      if (!w.getDuration()) return
+      const len = Math.max(0.05, end - start)
+      const px = Math.min(MAX_PX_PER_SEC, Math.max(fit(), (el.clientWidth * 0.7) / len))
+      w.zoom(px <= fit() * 1.001 ? 0 : px)
+      w.setScroll(Math.max(0, (start - len * 0.21) * px))
+      onChange?.(px / fit())
+    },
     /** Zoom so a time is near the left edge (used to jump to a selection). */
     zoomAt(factor: number, time: number) {
       zoomTo(factor, 0)
