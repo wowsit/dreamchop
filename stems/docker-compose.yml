@@ -1,0 +1,10 @@
+# Stem separation for DreamChop (optional). Start with:
+#   docker compose -f stems/docker-compose.yml up -d --build
+# The first build downloads PyTorch and the Demucs model (about 2 GB).
+services:
+  stems:
+    build: .
+    container_name: dreamchop-stems
+    restart: unless-stopped
+    ports:
+      - "9100:8000"

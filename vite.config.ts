@@ -8,12 +8,19 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = env.COBALT_URL || 'http://localhost:9000'
   const apiKey = env.COBALT_API_KEY
+  // Optional stem splitter (Demucs), see stems/docker-compose.yml.
+  const stemsTarget = env.STEMS_URL || 'http://localhost:9100'
 
   return {
     plugins: [react()],
     server: {
       port: 5173,
       proxy: {
+        '/stems': {
+          target: stemsTarget,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/stems/, '') || '/',
+        },
         '/cobalt': {
           target,
           changeOrigin: true,

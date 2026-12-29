@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { SONG_COLORS, useStore } from '../store'
 import type { Draft, Song } from '../store'
 import { importSong } from '../audio/load'
+import { splitIntoStems } from '../platform/stems'
 import { semitonesBetween } from '../audio/key'
 import './Library.css'
 
@@ -317,6 +318,16 @@ function SongMenu({
           }}
         >
           Song sound
+        </button>
+        <button
+          disabled={!!useStore.getState().busy}
+          title="Split this song into drums, bass, vocals and the rest. Each part becomes its own song you can sample."
+          onClick={() => {
+            onClose()
+            splitIntoStems(song.id)
+          }}
+        >
+          Split into stems
         </button>
         <button className="danger" onClick={() => setConfirming(true)}>
           Remove song
