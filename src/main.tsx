@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles.css'
-import { restore, startAutosave } from './audio/storage'
+import { restore, startAutosave } from './project/persist'
 
 restore().finally(startAutosave)
 

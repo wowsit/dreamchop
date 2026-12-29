@@ -55,6 +55,10 @@ export function Options() {
             </p>
           </div>
           <label className="opt check">
+            <input type="checkbox" checked={options.advanced} onChange={() => setOption({ advanced: !options.advanced })} />
+            Show advanced tools
+          </label>
+          <label className="opt check">
             <input type="checkbox" checked={options.snap} onChange={() => setOption({ snap: !options.snap })} />
             Snap to the start of a sound
           </label>

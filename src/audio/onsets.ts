@@ -13,10 +13,10 @@ const PAD_MAX = 16
 
 // ---------- FFT (radix-2, in place) ----------
 
-type Fft = { n: number; rev: Uint32Array; cos: Float32Array; sin: Float32Array; win: Float32Array }
+export type Fft = { n: number; rev: Uint32Array; cos: Float32Array; sin: Float32Array; win: Float32Array }
 const ffts = new Map<number, Fft>()
 
-function getFft(n: number): Fft {
+export function getFft(n: number): Fft {
   let f = ffts.get(n)
   if (f) return f
   const bits = Math.log2(n)
@@ -39,7 +39,13 @@ function getFft(n: number): Fft {
   return f
 }
 
-function fftMag(f: Fft, re: Float32Array, im: Float32Array, out: Float32Array) {
+export function fftMag(f: Fft, re: Float32Array, im: Float32Array, out: Float32Array) {
+  fftInPlace(f, re, im)
+  for (let k = 0; k < out.length; k++) out[k] = Math.log1p(100 * Math.hypot(re[k], im[k]))
+}
+
+/** In-place FFT of re (im is cleared first). */
+export function fftInPlace(f: Fft, re: Float32Array, im: Float32Array) {
   const { n, rev, cos, sin } = f
   for (let i = 0; i < n; i++) {
     const j = rev[i]
@@ -68,12 +74,11 @@ function fftMag(f: Fft, re: Float32Array, im: Float32Array, out: Float32Array) {
       }
     }
   }
-  for (let k = 0; k < out.length; k++) out[k] = Math.log1p(100 * Math.hypot(re[k], im[k]))
 }
 
 // ---------- analysis ----------
 
-function mono(buf: AudioBuffer): Float32Array {
+export function mono(buf: AudioBuffer): Float32Array {
   if (buf.numberOfChannels === 1) return buf.getChannelData(0)
   const cached = monoCache.get(buf)
   if (cached) return cached

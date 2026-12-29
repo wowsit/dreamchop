@@ -1,7 +1,7 @@
 /**
- * Download audio from a link (YouTube, SoundCloud, ...) through Cobalt.
- * Requests go to /cobalt on our own dev server, which forwards them to the
- * Cobalt instance configured in .env (see vite.config.ts).
+ * Download audio from a link (YouTube, SoundCloud, ...). All link downloads go through here.
+ * Now: Cobalt, reached through /cobalt on our own dev server (see vite.config.ts).
+ * Later (Electron): swap this for a bundled yt-dlp; nothing else needs to change.
  */
 const friendly: Record<string, string> = {
   'error.api.link.invalid': "That link doesn't look right. Copy it straight from the address bar.",

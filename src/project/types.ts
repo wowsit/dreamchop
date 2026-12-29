@@ -1,0 +1,138 @@
+/**
+ * The project format. Plain data only (no AudioBuffers, no functions), so it can be
+ * saved to browser storage now and as a file on disk later (Electron).
+ *
+ * Sound is set at three levels, combined in this order (see sound.ts):
+ *   Song sound → Cut sound (pad) → Clip sound (playlist item)
+ */
+export type Id = string
+
+/** Every way a sound can be changed. Each level stores only what it changes (SoundPatch). */
+export type SoundSettings = {
+  /** Volume in dB. Levels add up. */
+  gain: number
+  /** -1 left … 1 right. Levels add up. */
+  pan: number
+  /** Semitones. Levels add up. */
+  pitch: number
+  /** Length factor: 1 = original, 2 = twice as long (slower). Levels multiply. */
+  stretch: number
+  /** true = tape style: pitch also changes speed (no stretching). Last level that sets it wins. */
+  repitch: boolean
+  /** Formant shift in semitones (voice character). Levels add up. Needs repitch off. */
+  formant: number
+  /** Play backwards. Each level that sets it flips it. */
+  reverse: boolean
+  /** Seconds. Last level that sets it wins. */
+  fadeIn: number
+  fadeOut: number
+  /** High-pass cutoff in Hz (0 = off). The highest wins. */
+  lowCut: number
+  /** Low-pass cutoff in Hz (0 = off). The lowest wins. */
+  highCut: number
+  /** Pads: one-shot plays to the end, gate stops when you let go. */
+  mode: 'oneshot' | 'gate'
+  /** Stretch the song to the project tempo (needs the song's BPM). */
+  matchTempo: boolean
+}
+export type SoundPatch = Partial<SoundSettings>
+
+/** A piece of a song that lives on a pad. */
+export type Cut = {
+  start: number
+  end: number
+  name?: string
+  sound: SoundPatch
+}
+
+export type Song = {
+  id: Id
+  name: string
+  duration: number
+  bpm: number | null
+  /** e.g. "A minor" (filled in by key detection). */
+  key: string | null
+  color: string
+  sound: SoundPatch
+  /** 16 pad slots (numpad mode uses the first 9). null = empty pad. */
+  pads: (Cut | null)[]
+  /** "Cut a section" chopping: the section and its cut points (writes into pads). */
+  section: { start: number; end: number }
+  sectionCuts: number[]
+}
+
+export type TrackFx = {
+  /** dB per band. */
+  eq: { low: number; mid: number; high: number }
+  /** 0..1 amounts. */
+  comp: number
+  saturation: number
+  bitcrush: number
+  vinyl: number
+  /** Duck this track when another track plays (0 = off). */
+  sidechain: { from: Id | null; amount: number }
+}
+
+export type AutomationParam = 'volume' | 'pan' | 'highCut' | 'saturation'
+export type AutomationPoint = { beat: number; value: number }
+export type AutomationLane = { param: AutomationParam; points: AutomationPoint[]; shown: boolean }
+
+export type Track = {
+  id: Id
+  name: string
+  color: string
+  /** dB */
+  volume: number
+  pan: number
+  mute: boolean
+  solo: boolean
+  fx: TrackFx
+  automation: AutomationLane[]
+}
+
+/** One item in the playlist. Positions are in beats (quarter notes). */
+export type Clip = {
+  id: Id
+  trackId: Id
+  /** The pad it plays: song + pad number. */
+  songId: Id
+  pad: number
+  start: number
+  length: number
+  /** Seconds trimmed from the start of the sound (resizing from the left). */
+  offset: number
+  /** Key into Arrangement.clipSounds. Ctrl+B copies share it until "Make unique". */
+  soundRef: Id
+  name?: string
+  color?: string
+  groupId?: Id
+}
+
+export type Marker = { id: Id; beat: number; name: string }
+/** Time signature from a bar onwards. The first one is always at bar 0. */
+export type TimeSig = { bar: number; num: number; den: number }
+
+export type Arrangement = {
+  id: Id
+  name: string
+  tracks: Track[]
+  clips: Clip[]
+  clipSounds: Record<Id, SoundPatch>
+  markers: Marker[]
+  timeSigs: TimeSig[]
+  loop: { start: number; end: number; on: boolean }
+}
+
+export type MasterFx = { room: number; tape: number; muffle: number }
+
+export type Project = {
+  version: 3
+  bpm: number
+  songs: Song[]
+  arrangements: Arrangement[]
+  arrangementId: Id
+  master: MasterFx
+}
+
+/** Audio that belongs to a song. Not part of the saved project data (stored separately). */
+export type Media = { blob: Blob; buffer: AudioBuffer }

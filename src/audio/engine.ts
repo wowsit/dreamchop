@@ -1,115 +1,98 @@
 import * as Tone from 'tone'
-import { DRUM_ROWS, PAD_COUNT, STEPS, padChops, useStore } from '../store'
-import { makeDrums, makeMaster, sliceBuffer } from './sounds'
+import { soundOfPad, useStore, type Id, type SoundSettings } from '../store'
+import { makeMaster, sliceBuffer } from './sounds'
 
 /**
- * The live audio engine. Built on Tone.js: one Player per pad, a 16-step
- * Tone.Sequence for the sequencer, and a master effects chain.
+ * The live audio engine (Tone.js). Pads of any song can be played; each pad's sound
+ * is its song + cut settings combined (see project/sound.ts).
  */
 let master: ReturnType<typeof makeMaster> | null = null
-let drums: ReturnType<typeof makeDrums> | null = null
-let players: (Tone.Player | null)[] = []
-let seq: Tone.Sequence<number> | null = null
-const listeners = new Set<(pad: string) => void>()
+const listeners = new Set<(key: string) => void>()
+
+export const padKey = (songId: Id, pad: number) => `${songId}:${pad}`
 
 /** UI can listen for pad hits to make them bounce. */
-export function onHit(cb: (pad: string) => void) {
+export function onHit(cb: (key: string) => void) {
   listeners.add(cb)
   return () => {
     listeners.delete(cb)
   }
 }
-const emit = (pad: string) => listeners.forEach((l) => l(pad))
+export const emit = (key: string) => listeners.forEach((l) => l(key))
 
-function ensureGraph() {
-  if (master) return
-  master = makeMaster(useStore.getState().effects)
-  drums = makeDrums(master.input)
+export function getMaster() {
+  if (!master) master = makeMaster(useStore.getState().project.master)
+  return master
 }
 
 export async function wake() {
   if (Tone.getContext().state !== 'running') await Tone.start()
-  ensureGraph()
+  getMaster()
 }
 
-function rebuildPlayers() {
-  ensureGraph()
-  players.forEach((p) => p?.dispose())
+// ---------- pad voices ----------
+
+type Voice = { player: Tone.Player; panner: Tone.Panner; sig: string }
+const voices = new Map<string, Voice>()
+
+/** Turn a cut + its settings into the buffer that plays. Replaced by renderSound in phase 2. */
+export function buildBuffer(buf: AudioBuffer, start: number, end: number, s: SoundSettings): AudioBuffer {
+  const out = sliceBuffer(buf, start, end, s.reverse)
+  const sr = out.sampleRate
+  const fi = Math.min(out.length, Math.floor(s.fadeIn * sr))
+  const fo = Math.min(out.length, Math.floor(s.fadeOut * sr))
+  for (let c = 0; c < out.numberOfChannels; c++) {
+    const d = out.getChannelData(c)
+    for (let i = 0; i < fi; i++) d[i] *= i / fi
+    for (let i = 0; i < fo; i++) d[d.length - 1 - i] *= i / fo
+  }
+  return out
+}
+
+function voiceFor(songId: Id, pad: number): Voice | null {
   const st = useStore.getState()
-  const { source, pads } = st
-  players = Array(PAD_COUNT).fill(null)
-  if (!source) return
-  padChops(st).forEach((chop, i) => {
-    if (!chop) return
-    const pad = pads[i]
-    const p = new Tone.Player(sliceBuffer(source.buffer, chop.start, chop.end, pad.reverse))
-    p.playbackRate = Math.pow(2, pad.pitch / 12)
-    p.volume.value = pad.volume
-    p.connect(master!.input)
-    players[i] = p
-  })
+  const song = st.project.songs.find((s) => s.id === songId)
+  const cut = song?.pads[pad]
+  const media = st.media[songId]
+  const sound = soundOfPad(st, songId, pad)
+  if (!song || !cut || !media || !sound) return null
+  const key = padKey(songId, pad)
+  const sig = JSON.stringify([cut.start, cut.end, sound])
+  const old = voices.get(key)
+  if (old && old.sig === sig) return old
+  old?.player.dispose()
+  old?.panner.dispose()
+  const panner = new Tone.Panner(sound.pan).connect(getMaster().input)
+  const player = new Tone.Player(buildBuffer(media.buffer, cut.start, cut.end, sound)).connect(panner)
+  player.playbackRate = Math.pow(2, sound.pitch / 12)
+  player.volume.value = sound.gain
+  const v = { player, panner, sig }
+  voices.set(key, v)
+  return v
 }
 
-/** Play a pad (or drum row) right now, or at a scheduled time. */
-export function trigger(row: string, time?: number) {
+/** Play a pad now (or at a scheduled time). */
+export function trigger(songId: Id, pad: number, time?: number) {
+  const v = voiceFor(songId, pad)
+  if (!v) return
   const t = time ?? Tone.now()
-  if (row.startsWith('pad')) {
-    const p = players[Number(row.slice(3))]
-    if (!p) return
-    if (p.state === 'started') p.stop(t)
-    p.start(t)
-  } else if (drums && (DRUM_ROWS as readonly string[]).includes(row)) {
-    drums[row as (typeof DRUM_ROWS)[number]](t)
-  }
+  if (v.player.state === 'started') v.player.stop(t)
+  v.player.start(t)
 }
 
-export function hit(row: string) {
-  wake().then(() => trigger(row))
-  emit(row)
+export function hit(songId: Id, pad: number) {
+  wake().then(() => trigger(songId, pad))
+  emit(padKey(songId, pad))
 }
 
-export async function play() {
-  await wake()
-  const transport = Tone.getTransport()
-  if (!seq) {
-    seq = new Tone.Sequence<number>(
-      (time, step) => {
-        const st = useStore.getState()
-        const s = 60 / st.bpm / 4
-        const t = time + (step % 2 === 1 ? (st.swing * s) / 3 : 0)
-        for (const [row, cells] of Object.entries(st.pattern)) {
-          if (cells[step]) {
-            trigger(row, t)
-            Tone.getDraw().schedule(() => emit(row), t)
-          }
-        }
-        Tone.getDraw().schedule(() => useStore.setState({ playStep: step }), time)
-      },
-      Array.from({ length: STEPS }, (_, i) => i),
-      '16n',
-    ).start(0)
-  }
-  transport.bpm.value = useStore.getState().bpm
-  transport.start('+0.05')
-  useStore.setState({ playing: true })
+/** Gate mode: letting go of the pad stops it. */
+export function release(songId: Id, pad: number) {
+  const sound = soundOfPad(useStore.getState(), songId, pad)
+  if (sound?.mode !== 'gate') return
+  voices.get(padKey(songId, pad))?.player.stop()
 }
 
-export function stop() {
-  Tone.getTransport().stop()
-  Tone.getTransport().position = 0
-  useStore.setState({ playing: false, playStep: -1 })
-}
-
-export function togglePlay() {
-  return useStore.getState().playing ? stop() : play()
-}
-
-// Keep the engine in sync with the app state.
+// Keep the master effects in sync.
 useStore.subscribe((s, prev) => {
-  if (s.source !== prev.source || s.cuts !== prev.cuts || s.zone !== prev.zone || s.pads !== prev.pads || s.picks !== prev.picks || s.options !== prev.options) {
-    rebuildPlayers()
-  }
-  if (s.effects !== prev.effects) master?.apply(s.effects)
-  if (!s.modules.sequencer && s.playing) stop()
-  if (s.bpm !== prev.bpm) Tone.getTransport().bpm.rampTo(s.bpm, 0.1)
+  if (s.project.master !== prev.project.master) master?.apply(s.project.master)
 })

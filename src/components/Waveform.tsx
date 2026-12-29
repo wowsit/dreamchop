@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
 import RegionsPlugin from 'wavesurfer.js/plugins/regions'
-import { PAD_COLORS, fmtTime, getChops, padCount, useStore, type ChopMode } from '../store'
+import { PAD_COLORS, currentSong, fmtTime, getChops, padCount, useMedia, useSong, useStore, type ChopMode } from '../store'
+
+/** The current song's section, cut points and audio, read fresh. */
+function now() {
+  const st = useStore.getState()
+  const song = currentSong(st)
+  return { st, song, media: song ? st.media[song.id] : undefined, zone: song?.section ?? { start: 0, end: 0 }, cuts: song?.sectionCuts ?? [] }
+}
 import { wheelZoom } from '../audio/wheelZoom'
 import { detectHits, equalCuts, snapCut, chopsFor } from '../audio/onsets'
 
 /** Recalculate cut points from the current mode and section. */
 function autoCut() {
-  const { source, zone, chopMode, autoAmount, evenParts, setCuts } = useStore.getState()
-  if (!source) return
-  if (chopMode === 'auto') setCuts(detectHits(source.buffer, zone.start, zone.end, autoAmount))
-  if (chopMode === 'even') setCuts(equalCuts(zone.start, zone.end, evenParts))
+  const { st, media, zone } = now()
+  if (!media) return
+  if (st.chopMode === 'auto') st.setSectionCuts(detectHits(media.buffer, zone.start, zone.end, st.autoAmount))
+  if (st.chopMode === 'even') st.setSectionCuts(equalCuts(zone.start, zone.end, st.evenParts))
 }
 
 const MODES: { id: ChopMode; label: string }[] = [
@@ -20,9 +27,10 @@ const MODES: { id: ChopMode; label: string }[] = [
 ]
 
 export function Waveform() {
-  const source = useStore((s) => s.source)!
-  const zone = useStore((s) => s.zone)
-  const cuts = useStore((s) => s.cuts)
+  const source = useMedia()!
+  const song = useSong()!
+  const zone = song.section
+  const cuts = song.sectionCuts
   const chopMode = useStore((s) => s.chopMode)
   const autoAmount = useStore((s) => s.autoAmount)
   const evenParts = useStore((s) => s.evenParts)
@@ -60,17 +68,18 @@ export function Waveform() {
     setReady(false)
 
     w.on('ready', () => {
-      const z = useStore.getState().zone
+      const z = now().zone
       reg.addRegion({ id: 'zone', start: z.start, end: z.end, color: 'rgba(124, 108, 220, 0.10)', drag: true, resize: true })
       setReady(true)
-      if (useStore.getState().cuts.length === 0) autoCut()
+      if (now().cuts.length === 0) autoCut()
     })
     w.on('play', () => setPlaying(true))
     w.on('pause', () => setPlaying(false))
 
     w.on('click', (rx) => {
       const t = rx * w.getDuration()
-      const { zone: z, cuts: c, setCuts, source: src } = useStore.getState()
+      const { zone: z, cuts: c, st: store, media: src } = now()
+      const setCuts = store.setSectionCuts
       if (!src || t < z.start || t > z.end) return
       // Land on the real start of the sound (unless snapping is off in Options).
       const at = useStore.getState().options.snap ? snapCut(src.buffer, t) : t
@@ -80,17 +89,17 @@ export function Waveform() {
     reg.on('region-updated', (r) => {
       const st = useStore.getState()
       if (r.id === 'zone') {
-        st.set({ zone: { start: r.start, end: r.end } })
+        st.setSection({ start: r.start, end: r.end })
         if (st.chopMode !== 'tap') autoCut()
       } else if (r.id.startsWith('cut-')) {
-        st.setCuts(reg.getRegions().filter((x) => x.id.startsWith('cut-')).map((x) => x.start))
+        st.setSectionCuts(reg.getRegions().filter((x) => x.id.startsWith('cut-')).map((x) => x.start))
       }
     })
     reg.on('region-double-clicked', (r, e) => {
       if (!r.id.startsWith('cut-')) return
       e.stopPropagation()
-      const st = useStore.getState()
-      st.setCuts(st.cuts.filter((_, i) => `cut-${i}` !== r.id))
+      const { st, cuts: c } = now()
+      st.setSectionCuts(c.filter((_, i) => `cut-${i}` !== r.id))
     })
 
     w.loadBlob(source.blob).catch(() => {})
@@ -129,7 +138,7 @@ export function Waveform() {
   useEffect(() => {
     const w = ws.current
     if (!w || !ready || !box.current) return
-    const z = useStore.getState().zone
+    const z = now().zone
     const len = Math.max(0.5, z.end - z.start)
     if (zoomed) {
       w.zoom(box.current.clientWidth / (len * 1.08))
@@ -161,18 +170,18 @@ export function Waveform() {
     const w = ws.current
     if (!w) return
     if (!w.isPlaying()) return void w.play(zone.start, zone.end)
-    const st = useStore.getState()
-    if (!st.source) return
+    const { st, media, cuts: c } = now()
+    if (!media) return
     // People tap a little late: look mostly before the tap for the hit they meant.
-    const now = w.getCurrentTime()
-    const at = st.options.snap ? snapCut(st.source.buffer, now, 0.18, 0.04) : now
-    if (st.cuts.some((x) => Math.abs(x - at) < 0.05)) return
-    st.setCuts([...st.cuts, at])
+    const t = w.getCurrentTime()
+    const at = st.options.snap ? snapCut(media.buffer, t, 0.18, 0.04) : t
+    if (c.some((x) => Math.abs(x - at) < 0.05)) return
+    st.setSectionCuts([...c, at])
   }
 
   function setMode(m: ChopMode) {
     set({ chopMode: m })
-    if (m === 'tap') set({ cuts: [] })
+    if (m === 'tap') useStore.getState().setSectionCuts([])
     else autoCut()
   }
 
@@ -241,7 +250,7 @@ export function Waveform() {
             <button className="btn" onClick={tap}>
               {playing ? 'Tap (space)' : 'Start'}
             </button>
-            <button className="btn ghost" onClick={() => set({ cuts: [] })} disabled={!cuts.length}>
+            <button className="btn ghost" onClick={() => useStore.getState().setSectionCuts([])} disabled={!cuts.length}>
               Clear
             </button>
           </>

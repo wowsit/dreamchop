@@ -1,23 +1,43 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
+import { produce, type Draft } from 'immer'
+import type { Arrangement, Clip, Cut, Id, Media, Project, Song, SoundSettings, Track } from './project/types'
+import { NO_FX, clipSound, padSound, uid } from './project/sound'
 
-export const STEPS = 16
+export * from './project/types'
+export type { Draft } from 'immer'
+
 export const PAD_COUNT = 16
-export const DRUM_ROWS = ['kick', 'snare', 'hat'] as const
 
 /** Keyboard keys for the 4x4 pads, laid out like the grid. */
 export const PAD_KEYS = ['1', '2', '3', '4', 'q', 'w', 'e', 'r', 'a', 's', 'd', 'f', 'z', 'x', 'c', 'v']
-
 /** Numpad mode: 9 pads, keys 1-9 laid out like a numpad (7 8 9 on top). */
 export const NUMPAD_ORDER = [6, 7, 8, 3, 4, 5, 0, 1, 2]
 
+export const PAD_COLORS = [
+  '#f4b6c2', '#f6c9a9', '#f3dd9b', '#cfe6a8',
+  '#a9dccb', '#a9cfe9', '#b9bdf0', '#d3b9ec',
+  '#efb7dd', '#f2b2b2', '#f4d2a8', '#e3ecaa',
+  '#b3e3c2', '#a8dbe4', '#c2b8f0', '#e9b7cf',
+]
+export const SONG_COLORS = ['#7c6cdc', '#d9779a', '#4fa58c', '#d79a4a', '#5b8fd6', '#b56cc8', '#c9604f', '#6aa84f']
+
+// ---------- options (preferences, kept across projects) ----------
+
 export type Layout = 'grid' | 'numpad'
-/** Preferences that stay the same across songs. */
 /** pick = press a pad, choose its part of the song. cuts = cut one section into pieces. */
 export type ChopStyle = 'pick' | 'cuts'
-export type Options = { layout: Layout; snap: boolean; chopStyle: ChopStyle }
-const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick' }
+export type Options = {
+  layout: Layout
+  snap: boolean
+  chopStyle: ChopStyle
+  /** Show the advanced tools (mixer, automation, extra effects, extra playlist tools). */
+  advanced: boolean
+  /** Playlist grid in beats; 0 = whole bars. */
+  grid: number
+}
 const OPTIONS_KEY = 'dreamchop-options'
+const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1 }
 const loadOptions = (): Options => {
   try {
     return { ...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') }
@@ -33,146 +53,44 @@ export function padForKey(layout: Layout, key: string): number {
 }
 export const padKeyLabel = (layout: Layout, i: number) => (layout === 'numpad' ? String(i + 1) : PAD_KEYS[i].toUpperCase())
 
-export const PAD_COLORS = [
-  '#f4b6c2', '#f6c9a9', '#f3dd9b', '#cfe6a8',
-  '#a9dccb', '#a9cfe9', '#b9bdf0', '#d3b9ec',
-  '#efb7dd', '#f2b2b2', '#f4d2a8', '#e3ecaa',
-  '#b3e3c2', '#a8dbe4', '#c2b8f0', '#e9b7cf',
-]
+// ---------- project helpers ----------
 
-export type PadSettings = { pitch: number; reverse: boolean; volume: number }
-/** Effects, each 0..1. All 0 = untouched sound. */
-export type Effects = { room: number; tape: number; muffle: number }
-export type Source = { name: string; blob: Blob; buffer: AudioBuffer }
-export type ChopMode = 'auto' | 'even' | 'tap'
-export type Chop = { start: number; end: number }
-/** Extra tools you add when you want them. Nothing is on at the start. */
-export type Modules = { sequencer: boolean; effects: boolean; drums: boolean }
+export const emptyPads = (): (Cut | null)[] => Array(PAD_COUNT).fill(null)
 
-const emptyRow = () => Array<boolean>(STEPS).fill(false)
-export const emptyPattern = (): Record<string, boolean[]> =>
-  Object.fromEntries(
-    [...Array.from({ length: PAD_COUNT }, (_, i) => `pad${i}`), ...DRUM_ROWS].map((k) => [k, emptyRow()]),
-  )
-const defaultPads = (): PadSettings[] =>
-  Array.from({ length: PAD_COUNT }, () => ({ pitch: 0, reverse: false, volume: 0 }))
-const emptyPicks = (): (Chop | null)[] => Array(PAD_COUNT).fill(null)
-export const NO_EFFECTS: Effects = { room: 0, tape: 0, muffle: 0 }
-
-type State = {
-  source: Source | null
-  detectedBpm: number | null
-  zone: { start: number; end: number }
-  cuts: number[]
-  /** Pick mode: the part of the song each pad plays (null = empty pad). */
-  picks: (Chop | null)[]
-  /** Pad whose part is being picked in the big song view. */
-  picking: number | null
-  chopMode: ChopMode
-  autoAmount: number
-  evenParts: number
-  pads: PadSettings[]
-  selectedPad: number | null
-  modules: Modules
-  pattern: Record<string, boolean[]>
-  bpm: number
-  swing: number
-  effects: Effects
-  playing: boolean
-  playStep: number
-  busy: string | null
-  error: string | null
-  options: Options
-
-  set: (p: Partial<State>) => void
-  setSource: (s: Source, bpm: number | null, zone?: { start: number; end: number }) => void
-  setCuts: (c: number[]) => void
-  setPick: (i: number, c: Chop | null) => void
-  setPad: (i: number, p: Partial<PadSettings>) => void
-  toggleCell: (row: string, step: number) => void
-  setModule: (k: keyof Modules, on: boolean) => void
-  setOption: (p: Partial<Options>) => void
-  fail: (msg: string) => void
+export function newTrack(n: number): Track {
+  return {
+    id: uid(),
+    name: `Track ${n}`,
+    color: SONG_COLORS[(n - 1) % SONG_COLORS.length],
+    volume: 0,
+    pan: 0,
+    mute: false,
+    solo: false,
+    fx: structuredClone(NO_FX),
+    automation: [],
+  }
 }
 
-export const useStore = create<State>((set, get) => ({
-  source: null,
-  detectedBpm: null,
-  zone: { start: 0, end: 0 },
-  cuts: [],
-  picks: emptyPicks(),
-  picking: null,
-  chopMode: 'auto',
-  autoAmount: 0.5,
-  evenParts: 8,
-  pads: defaultPads(),
-  selectedPad: null,
-  modules: { sequencer: false, effects: false, drums: false },
-  pattern: emptyPattern(),
-  bpm: 90,
-  swing: 0,
-  effects: NO_EFFECTS,
-  playing: false,
-  playStep: -1,
-  busy: null,
-  error: null,
+export function newArrangement(name: string): Arrangement {
+  return {
+    id: uid(),
+    name,
+    tracks: [newTrack(1), newTrack(2), newTrack(3)],
+    clips: [],
+    clipSounds: {},
+    markers: [],
+    timeSigs: [{ bar: 0, num: 4, den: 4 }],
+    loop: { start: 0, end: 16, on: false },
+  }
+}
 
-  set: (p) => set(p),
-  setSource: (source, bpm, picked) => {
-    const d = source.buffer.duration
-    // Songs are long: start with a short section so the chops land somewhere useful.
-    const zone = picked ?? { start: 0, end: d > 20 ? Math.min(d, 10) : d }
-    set({
-      source,
-      detectedBpm: bpm,
-      bpm: bpm ? Math.round(bpm) : get().bpm,
-      zone,
-      cuts: [],
-      picks: emptyPicks(),
-      picking: null,
-      pads: defaultPads(),
-      selectedPad: null,
-      pattern: emptyPattern(),
-      error: null,
-    })
-  },
-  setCuts: (cuts) => set({ cuts: [...cuts].sort((a, b) => a - b) }),
-  setPick: (i, c) => set({ picks: get().picks.map((x, j) => (j === i ? c : x)) }),
-  setPad: (i, p) => set({ pads: get().pads.map((x, j) => (j === i ? { ...x, ...p } : x)) }),
-  toggleCell: (row, step) => {
-    const pattern = { ...get().pattern }
-    pattern[row] = pattern[row].map((v, i) => (i === step ? !v : v))
-    set({ pattern })
-  },
-  setModule: (k, on) => {
-    const modules = { ...get().modules, [k]: on }
-    const patch: Partial<State> = { modules }
-    // Removing a tool also removes what it did, so nothing plays that you can't see.
-    if (k === 'effects' && !on) patch.effects = NO_EFFECTS
-    if (k === 'drums' && !on) {
-      const pattern = { ...get().pattern }
-      DRUM_ROWS.forEach((r) => (pattern[r] = emptyRow()))
-      patch.pattern = pattern
-    }
-    if (k === 'drums' && on) modules.sequencer = true
-    if (k === 'sequencer' && !on) {
-      modules.drums = false
-      patch.pattern = emptyPattern()
-    }
-    set(patch)
-  },
-  fail: (error) => set({ error }),
-  options: loadOptions(),
-  setOption: (p) => {
-    const options = { ...get().options, ...p }
-    localStorage.setItem(OPTIONS_KEY, JSON.stringify(options))
-    const sel = get().selectedPad
-    set({ options, selectedPad: sel !== null && sel >= padCount(options.layout) ? null : sel })
-  },
-}))
+export function newProject(): Project {
+  const arr = newArrangement('Arrangement 1')
+  return { version: 3, bpm: 90, songs: [], arrangements: [arr], arrangementId: arr.id, master: { room: 0, tape: 0, muffle: 0 } }
+}
 
 /** Chops are the pieces between cut points (inside the selected section). One per pad. */
-export function getChops(cuts: number[], zone: { start: number; end: number }, max: number): Chop[] {
+export function getChops(cuts: number[], zone: { start: number; end: number }, max: number): { start: number; end: number }[] {
   const inside = cuts.filter((c) => c >= zone.start && c < zone.end)
   return inside
     .map((start, i) => ({ start, end: inside[i + 1] ?? zone.end }))
@@ -180,20 +98,231 @@ export function getChops(cuts: number[], zone: { start: number; end: number }, m
     .slice(0, max)
 }
 
-type ChopInputs = Pick<State, 'cuts' | 'zone' | 'picks' | 'options'>
-/** What each pad plays, by pad number (null = empty), for whichever chop style is on. */
-export function padChops({ cuts, zone, picks, options }: ChopInputs): (Chop | null)[] {
-  const n = padCount(options.layout)
-  if (options.chopStyle === 'pick') return picks.slice(0, n)
-  const dense = getChops(cuts, zone, n)
-  return Array.from({ length: n }, (_, i) => dense[i] ?? null)
+/** "Cut a section": turn the section's cut points into pads, keeping each pad's sound. */
+function writeSectionPads(song: Draft<Song>) {
+  const chops = getChops(song.sectionCuts, song.section, PAD_COUNT)
+  song.pads = Array.from({ length: PAD_COUNT }, (_, i) => {
+    const c = chops[i]
+    if (!c) return null
+    return { start: c.start, end: c.end, sound: song.pads[i]?.sound ?? {}, name: song.pads[i]?.name }
+  })
 }
-export function usePadChops() {
-  const cuts = useStore((s) => s.cuts)
-  const zone = useStore((s) => s.zone)
-  const picks = useStore((s) => s.picks)
-  const options = useStore((s) => s.options)
-  return useMemo(() => padChops({ cuts, zone, picks, options }), [cuts, zone, picks, options])
+
+// ---------- the store ----------
+
+export type ChopMode = 'auto' | 'even' | 'tap'
+export type Editing = { level: 'song' } | { level: 'cut'; pad: number } | { level: 'clip'; clipId: Id } | null
+
+type State = {
+  project: Project
+  media: Record<Id, Media>
+
+  // UI (not saved in the project, not undoable)
+  songId: Id | null
+  selectedPad: number | null
+  picking: number | null
+  /** The "add a song" screen is open. */
+  adding: boolean
+  selectedClips: Id[]
+  /** What the sound editor shows. */
+  editing: Editing
+  playing: boolean
+  /** Playlist position in beats. */
+  playhead: number
+  busy: string | null
+  error: string | null
+  options: Options
+  chopMode: ChopMode
+  autoAmount: number
+  evenParts: number
+
+  past: Project[]
+  future: Project[]
+  lastKey: string | null
+
+  set: (p: Partial<State>) => void
+  /** Change the project. Changes with the same `key` in a row become one undo step (e.g. a drag). */
+  update: (recipe: (p: Draft<Project>) => void, key?: string) => void
+  /** End a run of merged changes, so the next change is its own undo step. */
+  endGesture: () => void
+  undo: () => void
+  redo: () => void
+  setOption: (p: Partial<Options>) => void
+  fail: (msg: string) => void
+
+  addSong: (media: Media, name: string, bpm: number | null, section: { start: number; end: number }) => Id
+  removeSong: (id: Id) => void
+  setPad: (pad: number, cut: Cut | null) => void
+  setSection: (zone: { start: number; end: number }) => void
+  setSectionCuts: (cuts: number[]) => void
+}
+
+const HISTORY = 200
+
+export const useStore = create<State>((set, get) => ({
+  project: newProject(),
+  media: {},
+  songId: null,
+  selectedPad: null,
+  picking: null,
+  adding: false,
+  selectedClips: [],
+  editing: null,
+  playing: false,
+  playhead: 0,
+  busy: null,
+  error: null,
+  options: loadOptions(),
+  chopMode: 'auto',
+  autoAmount: 0.5,
+  evenParts: 8,
+  past: [],
+  future: [],
+  lastKey: null,
+
+  set: (p) => set(p),
+  update: (recipe, key) => {
+    const { project, past, lastKey } = get()
+    const next = produce(project, recipe)
+    if (next === project) return
+    const merge = key !== undefined && key === lastKey
+    set({
+      project: next,
+      past: merge ? past : [...past.slice(-HISTORY + 1), project],
+      future: [],
+      lastKey: key ?? null,
+    })
+  },
+  endGesture: () => set({ lastKey: null }),
+  undo: () => {
+    const { past, project, future } = get()
+    const prev = past[past.length - 1]
+    if (!prev) return
+    set({ project: prev, past: past.slice(0, -1), future: [project, ...future], lastKey: null })
+    fixSelection()
+  },
+  redo: () => {
+    const { past, project, future } = get()
+    const next = future[0]
+    if (!next) return
+    set({ project: next, past: [...past, project], future: future.slice(1), lastKey: null })
+    fixSelection()
+  },
+  setOption: (p) => {
+    const options = { ...get().options, ...p }
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify(options))
+    const sel = get().selectedPad
+    set({ options, selectedPad: sel !== null && sel >= padCount(options.layout) ? null : sel })
+  },
+  fail: (error) => set({ error }),
+
+  addSong: (media, name, bpm, section) => {
+    const id = uid()
+    const first = get().project.songs.length === 0
+    get().update((p) => {
+      p.songs.push({
+        id,
+        name,
+        duration: media.buffer.duration,
+        bpm,
+        key: null,
+        color: SONG_COLORS[p.songs.length % SONG_COLORS.length],
+        sound: {},
+        pads: emptyPads(),
+        section,
+        sectionCuts: [],
+      })
+      // The first song sets the project tempo, unless something is already arranged.
+      const arr = p.arrangements.find((a) => a.id === p.arrangementId)
+      if (first && bpm && !arr?.clips.length) p.bpm = Math.round(bpm)
+    })
+    set({ media: { ...get().media, [id]: media }, songId: id, selectedPad: null, picking: null, editing: null, adding: false })
+    return id
+  },
+  removeSong: (id) => {
+    get().update((p) => {
+      p.songs = p.songs.filter((s) => s.id !== id)
+      for (const a of p.arrangements) a.clips = a.clips.filter((c) => c.songId !== id)
+    })
+    const songs = get().project.songs
+    set({ songId: songs[songs.length - 1]?.id ?? null, selectedPad: null, editing: null })
+  },
+  setPad: (pad, cut) => {
+    const id = get().songId
+    get().update((p) => {
+      const song = p.songs.find((s) => s.id === id)
+      if (song) song.pads[pad] = cut
+    })
+  },
+  setSection: (zone) => {
+    const id = get().songId
+    get().update((p) => {
+      const song = p.songs.find((s) => s.id === id)
+      if (!song) return
+      song.section = zone
+      writeSectionPads(song)
+    }, `section-${id}`)
+  },
+  setSectionCuts: (cuts) => {
+    const id = get().songId
+    get().update((p) => {
+      const song = p.songs.find((s) => s.id === id)
+      if (!song) return
+      song.sectionCuts = [...cuts].sort((a, b) => a - b)
+      writeSectionPads(song)
+    })
+  },
+}))
+
+/** After undo/redo the selected things may be gone. */
+function fixSelection() {
+  const s = useStore.getState()
+  const songIds = s.project.songs.map((x) => x.id)
+  const clipIds = new Set(currentArrangement(s).clips.map((c) => c.id))
+  useStore.setState({
+    songId: s.songId && songIds.includes(s.songId) ? s.songId : (songIds[songIds.length - 1] ?? null),
+    selectedClips: s.selectedClips.filter((id) => clipIds.has(id)),
+    editing: s.editing?.level === 'clip' && !clipIds.has(s.editing.clipId) ? null : s.editing,
+  })
+}
+
+// ---------- selectors ----------
+
+type S = ReturnType<typeof useStore.getState>
+export const currentSong = (s: Pick<S, 'project' | 'songId'>): Song | null =>
+  s.project.songs.find((x) => x.id === s.songId) ?? null
+export const currentArrangement = (s: Pick<S, 'project'>): Arrangement =>
+  s.project.arrangements.find((a) => a.id === s.project.arrangementId) ?? s.project.arrangements[0]
+export const songById = (s: Pick<S, 'project'>, id: Id) => s.project.songs.find((x) => x.id === id) ?? null
+
+export function useSong() {
+  const project = useStore((s) => s.project)
+  const songId = useStore((s) => s.songId)
+  return useMemo(() => currentSong({ project, songId }), [project, songId])
+}
+export function useArrangement() {
+  const project = useStore((s) => s.project)
+  return useMemo(() => currentArrangement({ project }), [project])
+}
+/** The current song's audio. */
+export function useMedia() {
+  const songId = useStore((s) => s.songId)
+  return useStore((s) => (songId ? s.media[songId] : undefined))
+}
+
+/** What each pad of the current song plays (null = empty), for the current pad layout. */
+export function usePadChops(): (Cut | null)[] {
+  const song = useSong()
+  const layout = useStore((s) => s.options.layout)
+  return useMemo(() => (song ? song.pads.slice(0, padCount(layout)) : []), [song, layout])
+}
+
+export function soundOfPad(s: Pick<S, 'project'>, songId: Id, pad: number): SoundSettings | null {
+  const song = songById(s, songId)
+  return song && song.pads[pad] ? padSound(song, pad) : null
+}
+export function soundOfClip(s: Pick<S, 'project'>, clip: Clip): SoundSettings {
+  return clipSound(s.project, currentArrangement(s), clip)
 }
 
 export const fmtTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`

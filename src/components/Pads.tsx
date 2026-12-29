@@ -1,11 +1,30 @@
 import { useEffect, useState } from 'react'
-import { NUMPAD_ORDER, PAD_COLORS, padCount, padChops, padKeyLabel, usePadChops, useStore } from '../store'
-import { hit, onHit } from '../audio/engine'
+import { NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore } from '../store'
+import { buildBuffer, hit, onHit, padKey, release } from '../audio/engine'
+import { padSound } from '../project/sound'
 import { download, wavBlob } from '../audio/render'
-import { sliceBuffer } from '../audio/sounds'
+import { SoundEditor } from './SoundEditor'
+
+/** A pad with a sound plays it. In pick mode an empty pad opens the song view to choose its part. */
+export function pressPad(i: number) {
+  const st = useStore.getState()
+  const song = currentSong(st)
+  if (!song || i >= padCount(st.options.layout)) return
+  if (!song.pads[i]) {
+    if (st.options.chopStyle === 'pick') st.set({ picking: i, selectedPad: i })
+    return
+  }
+  hit(song.id, i)
+  st.set({ selectedPad: i, editing: { level: 'cut', pad: i } })
+}
+export function releasePad(i: number) {
+  const song = currentSong(useStore.getState())
+  if (song) release(song.id, i)
+}
 
 export function Pads() {
   const chops = usePadChops()
+  const song = useSong()
   const selected = useStore((s) => s.selectedPad)
   const layout = useStore((s) => s.options.layout)
   const pick = useStore((s) => s.options.chopStyle === 'pick')
@@ -14,26 +33,37 @@ export function Pads() {
 
   useEffect(
     () =>
-      onHit((row) => {
-        setFlash((f) => ({ ...f, [row]: true }))
-        setTimeout(() => setFlash((f) => ({ ...f, [row]: false })), 110)
+      onHit((key) => {
+        setFlash((f) => ({ ...f, [key]: true }))
+        setTimeout(() => setFlash((f) => ({ ...f, [key]: false })), 110)
       }),
     [],
   )
+  if (!song) return null
 
   return (
     <div className={`pads ${layout}`}>
       {order.map((i) => {
-        const has = !!chops[i]
+        const cut = chops[i]
+        const has = !!cut
         return (
           <button
             key={i}
-            className={`pad ${has ? '' : 'empty'} ${flash[`pad${i}`] ? 'hit' : ''} ${selected === i ? 'sel' : ''}`}
+            className={`pad ${has ? '' : 'empty'} ${flash[padKey(song.id, i)] ? 'hit' : ''} ${selected === i ? 'sel' : ''}`}
             style={{ '--c': PAD_COLORS[i] } as React.CSSProperties}
             disabled={!has && !pick}
+            draggable={has}
+            onDragStart={(e) => {
+              // Drag a pad onto the playlist to place it.
+              e.dataTransfer.setData('application/x-dreamchop-pad', JSON.stringify({ songId: song.id, pad: i }))
+              e.dataTransfer.effectAllowed = 'copy'
+            }}
             onPointerDown={() => pressPad(i)}
+            onPointerUp={() => releasePad(i)}
+            title={cut?.name}
           >
             <span className="pad-n">{i + 1}</span>
+            {cut?.name && <span className="pad-name">{cut.name}</span>}
             {!has && pick && <span className="pad-plus">+</span>}
             <span className="pad-k">{padKeyLabel(layout, i)}</span>
           </button>
@@ -43,30 +73,25 @@ export function Pads() {
   )
 }
 
-/** A pad with a sound plays it. In pick mode an empty pad opens the song view to choose its part. */
-export function pressPad(i: number) {
-  const st = useStore.getState()
-  if (i >= padCount(st.options.layout)) return
-  const has = !!usePadChopsNow()[i]
-  if (!has) {
-    if (st.options.chopStyle === 'pick') st.set({ picking: i, selectedPad: i })
-    return
-  }
-  hit(`pad${i}`)
-  st.set({ selectedPad: i })
-}
-const usePadChopsNow = () => padChops(useStore.getState())
-
+/** Right of the pads: the selected pad's sound (or the song's sound). */
 export function PadInspector() {
   const i = useStore((s) => s.selectedPad)
-  const pads = useStore((s) => s.pads)
-  const source = useStore((s) => s.source)
-  const setPad = useStore((s) => s.setPad)
+  const editing = useStore((s) => s.editing)
+  const song = useSong()
+  const media = useMedia()
   const pick = useStore((s) => s.options.chopStyle === 'pick')
-  const chops = usePadChops()
-  const chop = i === null ? undefined : chops[i]
+  const { update, set, setPad } = useStore.getState()
+  const cut = i === null || !song ? null : song.pads[i]
 
-  if (i === null || !chop || !source) {
+  if (!song) return null
+  if (editing?.level === 'song') {
+    return (
+      <div className="inspector">
+        <SoundEditor level="song" />
+      </div>
+    )
+  }
+  if (i === null || !cut) {
     return (
       <div className="inspector empty-state">
         <p className="muted">
@@ -74,85 +99,59 @@ export function PadInspector() {
             ? 'Press an empty pad (+) to choose a part of the song for it. Press a full pad to play it and change its sound here.'
             : 'Play a pad by clicking it or pressing its key. Then change its sound here.'}
         </p>
+        <button className="btn ghost" onClick={() => set({ editing: { level: 'song' } })}>
+          Change the whole song's sound
+        </button>
       </div>
     )
   }
-  const pad = pads[i]
 
   return (
     <div className="inspector">
       <div className="insp-head">
         <span className="swatch" style={{ background: PAD_COLORS[i] }} />
-        <b>Pad {i + 1}</b>
-        <span className="muted mono">{(chop.end - chop.start).toFixed(2)}s</span>
+        <input
+          className="name-input"
+          value={cut.name ?? ''}
+          placeholder={`Pad ${i + 1}`}
+          onChange={(e) =>
+            update((p) => {
+              const c = p.songs.find((s) => s.id === song.id)?.pads[i]
+              if (c) c.name = e.target.value || undefined
+            }, `name-${song.id}-${i}`)
+          }
+        />
+        <span className="muted mono">{(cut.end - cut.start).toFixed(2)}s</span>
       </div>
 
-      <label className="field-row">
-        <span>Pitch</span>
-        <input
-          type="range"
-          min={-12}
-          max={12}
-          step={1}
-          value={pad.pitch}
-          onChange={(e) => setPad(i, { pitch: Number(e.target.value) })}
-          onPointerUp={() => hit(`pad${i}`)}
-          onDoubleClick={() => setPad(i, { pitch: 0 })}
-        />
-        <span className="mono val">{pad.pitch > 0 ? `+${pad.pitch}` : pad.pitch}</span>
-      </label>
-
-      <label className="field-row">
-        <span>Volume</span>
-        <input
-          type="range"
-          min={-24}
-          max={6}
-          step={1}
-          value={pad.volume}
-          onChange={(e) => setPad(i, { volume: Number(e.target.value) })}
-          onDoubleClick={() => setPad(i, { volume: 0 })}
-        />
-        <span className="mono val">{pad.volume > 0 ? `+${pad.volume}` : pad.volume} dB</span>
-      </label>
+      <SoundEditor level="cut" pad={i} />
 
       <div className="insp-actions">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={pad.reverse}
-            onChange={() => {
-              setPad(i, { reverse: !pad.reverse })
-              setTimeout(() => hit(`pad${i}`), 30)
-            }}
-          />
-          Reverse
-        </label>
+        {pick && (
+          <button className="btn" onClick={() => set({ picking: i })}>
+            Change part
+          </button>
+        )}
         <button
           className="btn ghost"
           onClick={() =>
-            download(wavBlob(sliceBuffer(source.buffer, chop.start, chop.end, pad.reverse)), `${source.name} - chop ${i + 1}.wav`)
+            media && download(wavBlob(buildBuffer(media.buffer, cut.start, cut.end, padSound(song, i))), `${song.name} - ${cut.name ?? `pad ${i + 1}`}.wav`)
           }
         >
           Save chop
         </button>
-      </div>
-      {pick && (
-        <div className="insp-actions">
-          <button className="btn" onClick={() => useStore.getState().set({ picking: i })}>
-            Change part
-          </button>
+        {pick && (
           <button
             className="btn ghost"
             onClick={() => {
-              useStore.getState().setPick(i, null)
-              useStore.getState().set({ selectedPad: null })
+              setPad(i, null)
+              set({ selectedPad: null, editing: null })
             }}
           >
             Clear pad
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }

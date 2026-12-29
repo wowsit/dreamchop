@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
 import RegionsPlugin, { type Region } from 'wavesurfer.js/plugins/regions'
-import { PAD_COLORS, fmtTime, useStore, type Chop } from '../store'
+import { PAD_COLORS, currentSong, fmtTime, useMedia, useSong, useStore } from '../store'
+
+type Chop = { start: number; end: number }
 import { snapCut } from '../audio/onsets'
 import { hit } from '../audio/engine'
 import { wheelZoom } from '../audio/wheelZoom'
@@ -13,12 +15,16 @@ import { PauseIcon, PlayIcon } from './Waveform'
  */
 export function Picker() {
   const pad = useStore((s) => s.picking)!
-  const source = useStore((s) => s.source)!
+  const song = useSong()!
+  const source = useMedia()!
   const box = useRef<HTMLDivElement>(null)
   const ws = useRef<WaveSurfer | null>(null)
   const sel = useRef<Region | null>(null)
   const zoomer = useRef<ReturnType<typeof wheelZoom> | null>(null)
-  const [range, setRange] = useState<Chop | null>(() => useStore.getState().picks[pad])
+  const [range, setRange] = useState<Chop | null>(() => {
+    const c = currentSong(useStore.getState())?.pads[pad]
+    return c ? { start: c.start, end: c.end } : null
+  })
   const [playing, setPlaying] = useState(false)
   const [zoom, setZoom] = useState(1) // 1 = whole song fits
   const rangeRef = useRef(range)
@@ -61,7 +67,7 @@ export function Picker() {
     }
 
     w.on('ready', () => {
-      const { picks } = useStore.getState()
+      const picks = currentSong(useStore.getState())?.pads ?? []
       // Other pads' parts, faintly, so you can see what you already took.
       picks.forEach((p, j) => {
         if (!p || j === pad) return
@@ -110,9 +116,10 @@ export function Picker() {
     const r = rangeRef.current
     if (!r) return
     const st = useStore.getState()
-    st.setPick(pad, r)
-    st.set({ picking: null, selectedPad: pad })
-    setTimeout(() => hit(`pad${pad}`), 30)
+    const old = currentSong(st)?.pads[pad]
+    st.setPad(pad, { start: r.start, end: r.end, sound: old?.sound ?? {}, name: old?.name })
+    st.set({ picking: null, selectedPad: pad, editing: { level: 'cut', pad } })
+    setTimeout(() => hit(song.id, pad), 30)
   }
   function listen() {
     const w = ws.current
@@ -143,7 +150,7 @@ export function Picker() {
         <div className="picker-head">
           <span className="swatch" style={{ background: PAD_COLORS[pad] }} />
           <b>Pad {pad + 1}</b>
-          <span className="muted song">{source.name}</span>
+          <span className="muted song">{song.name}</span>
           <div className="spacer" />
           <div className="segmented small" aria-label="Zoom">
             {[1, 4, 16].map((z) => (

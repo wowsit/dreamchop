@@ -1,0 +1,123 @@
+import type { Arrangement, Clip, Project, Song, SoundPatch, SoundSettings, TimeSig, TrackFx } from './types'
+
+export const DEFAULT_SOUND: SoundSettings = {
+  gain: 0,
+  pan: 0,
+  pitch: 0,
+  stretch: 1,
+  repitch: true,
+  formant: 0,
+  reverse: false,
+  fadeIn: 0,
+  fadeOut: 0,
+  lowCut: 0,
+  highCut: 0,
+  mode: 'oneshot',
+  matchTempo: false,
+}
+
+/** Combine levels (song → cut → clip) into the sound that actually plays. */
+export function combine(...levels: (SoundPatch | undefined)[]): SoundSettings {
+  const out = { ...DEFAULT_SOUND }
+  for (const l of levels) {
+    if (!l) continue
+    if (l.gain !== undefined) out.gain += l.gain
+    if (l.pan !== undefined) out.pan = Math.max(-1, Math.min(1, out.pan + l.pan))
+    if (l.pitch !== undefined) out.pitch += l.pitch
+    if (l.formant !== undefined) out.formant += l.formant
+    if (l.stretch !== undefined) out.stretch *= l.stretch
+    if (l.reverse) out.reverse = !out.reverse
+    if (l.repitch !== undefined) out.repitch = l.repitch
+    if (l.fadeIn !== undefined) out.fadeIn = l.fadeIn
+    if (l.fadeOut !== undefined) out.fadeOut = l.fadeOut
+    if (l.lowCut) out.lowCut = Math.max(out.lowCut, l.lowCut)
+    if (l.highCut) out.highCut = out.highCut ? Math.min(out.highCut, l.highCut) : l.highCut
+    if (l.mode !== undefined) out.mode = l.mode
+    if (l.matchTempo !== undefined) out.matchTempo = l.matchTempo
+  }
+  return out
+}
+
+export function padSound(song: Song, pad: number): SoundSettings {
+  return combine(song.sound, song.pads[pad]?.sound)
+}
+
+export function clipSound(project: Project, arr: Arrangement, clip: Clip): SoundSettings {
+  const song = project.songs.find((s) => s.id === clip.songId)
+  return combine(song?.sound, song?.pads[clip.pad]?.sound, arr.clipSounds[clip.soundRef])
+}
+
+/** Total length factor of a sound, including tempo matching. */
+export function lengthFactor(s: SoundSettings, songBpm: number | null, projectBpm: number): number {
+  const tempo = s.matchTempo && songBpm ? songBpm / projectBpm : 1
+  // Repitch (tape style): higher pitch plays faster, so it gets shorter.
+  const tape = s.repitch ? Math.pow(2, -s.pitch / 12) : 1
+  return s.stretch * tempo * tape
+}
+
+/** Seconds a sound lasts once played. */
+export function soundSeconds(cutLength: number, s: SoundSettings, songBpm: number | null, projectBpm: number) {
+  return cutLength * lengthFactor(s, songBpm, projectBpm)
+}
+
+export const NO_FX: TrackFx = {
+  eq: { low: 0, mid: 0, high: 0 },
+  comp: 0,
+  saturation: 0,
+  bitcrush: 0,
+  vinyl: 0,
+  sidechain: { from: null, amount: 0 },
+}
+
+// ---------- time: beats, bars and time signatures ----------
+
+export const beatsPerBar = (ts: TimeSig) => (ts.num * 4) / ts.den
+
+function sigs(arr: Pick<Arrangement, 'timeSigs'>): TimeSig[] {
+  const list = [...arr.timeSigs].sort((a, b) => a.bar - b.bar)
+  if (!list.length || list[0].bar !== 0) list.unshift({ bar: 0, num: 4, den: 4 })
+  return list
+}
+
+/** Beat position where a bar starts. */
+export function barToBeat(arr: Pick<Arrangement, 'timeSigs'>, bar: number): number {
+  const list = sigs(arr)
+  let beat = 0
+  for (let i = 0; i < list.length; i++) {
+    const next = list[i + 1]?.bar ?? Infinity
+    const bpb = beatsPerBar(list[i])
+    if (bar <= next) return beat + (bar - list[i].bar) * bpb
+    beat += (next - list[i].bar) * bpb
+  }
+  return beat
+}
+
+/** Which bar a beat falls in (fractional), and the time signature there. */
+export function beatToBar(arr: Pick<Arrangement, 'timeSigs'>, beat: number): { bar: number; sig: TimeSig } {
+  const list = sigs(arr)
+  let at = 0
+  for (let i = 0; i < list.length; i++) {
+    const nextBar = list[i + 1]?.bar ?? Infinity
+    const bpb = beatsPerBar(list[i])
+    const span = (nextBar - list[i].bar) * bpb
+    if (beat < at + span) return { bar: list[i].bar + (beat - at) / bpb, sig: list[i] }
+    at += span
+  }
+  const last = list[list.length - 1]
+  return { bar: last.bar, sig: last }
+}
+
+/** Snap a beat to the grid. grid = beats per step, or 0 for whole bars. */
+export function snapBeat(arr: Pick<Arrangement, 'timeSigs'>, beat: number, grid: number): number {
+  if (grid === 0) {
+    const { bar } = beatToBar(arr, beat)
+    return barToBeat(arr, Math.round(bar))
+  }
+  return Math.round(beat / grid) * grid
+}
+
+export const beatsToSeconds = (beats: number, bpm: number) => (beats * 60) / bpm
+export const secondsToBeats = (sec: number, bpm: number) => (sec * bpm) / 60
+
+/** Short unique ids. */
+export const uid = () => Math.random().toString(36).slice(2, 10)

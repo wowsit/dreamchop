@@ -1,5 +1,7 @@
 import * as Tone from 'tone'
-import type { Effects } from '../store'
+import type { MasterFx } from '../store'
+
+type Effects = MasterFx
 
 /** Muffle 0..1 → low-pass cutoff from fully open (20 kHz) down to 400 Hz. */
 const cutoff = (e: Effects) => 20000 * Math.pow(400 / 20000, e.muffle)
@@ -35,37 +37,6 @@ export function makeMaster(fx: Effects) {
   }
 }
 
-/** Simple drums, only used when you add Drums to the sequencer. */
-export function makeDrums(out: Tone.InputNode) {
-  const kick = new Tone.MembraneSynth({
-    pitchDecay: 0.04,
-    octaves: 6,
-    envelope: { attack: 0.001, decay: 0.35, sustain: 0, release: 0.1 },
-    volume: -4,
-  }).connect(out)
-  const snareFilter = new Tone.Filter(1800, 'highpass').connect(out)
-  const snare = new Tone.NoiseSynth({
-    noise: { type: 'pink' },
-    envelope: { attack: 0.001, decay: 0.16, sustain: 0 },
-    volume: -10,
-  }).connect(snareFilter)
-  const hat = new Tone.MetalSynth({
-    envelope: { attack: 0.001, decay: 0.05, release: 0.01 },
-    harmonicity: 5.1,
-    modulationIndex: 32,
-    resonance: 4000,
-    octaves: 1.5,
-    volume: -26,
-  }).connect(out)
-
-  return {
-    kick: (t: number) => kick.triggerAttackRelease('C1', '8n', t),
-    snare: (t: number) => snare.triggerAttackRelease('16n', t),
-    hat: (t: number) => hat.triggerAttackRelease(260, '32n', t),
-    dispose: () => [kick, snare, snareFilter, hat].forEach((n) => n.dispose()),
-  }
-}
-
 /** Copy one piece of the song into its own little buffer (optionally backwards). */
 export function sliceBuffer(buf: AudioBuffer, start: number, end: number, reverse = false): AudioBuffer {
   const sr = buf.sampleRate
@@ -85,10 +56,4 @@ export function sliceBuffer(buf: AudioBuffer, start: number, end: number, revers
     if (reverse) dst.reverse()
   }
   return out
-}
-
-/** Step time with swing: every second 16th note is pushed a little later. */
-export function stepTime(step: number, bpm: number, swing: number) {
-  const s = 60 / bpm / 4
-  return step * s + (step % 2 === 1 ? (swing * s) / 3 : 0)
 }

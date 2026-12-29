@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
-import { fetchFromLink } from '../audio/cobalt'
-import { loadBlob } from '../audio/load'
+import { fetchFromLink } from '../platform/downloader'
+import { importSong } from '../audio/load'
 
 /** The only thing on screen at the start: bring in a song. */
 export function Import() {
   const busy = useStore((s) => s.busy)
   const error = useStore((s) => s.error)
   const { set, fail } = useStore.getState()
+  const hasSongs = useStore((s) => s.project.songs.length > 0)
   const [link, setLink] = useState('')
   const [over, setOver] = useState(false)
   const file = useRef<HTMLInputElement>(null)
@@ -18,7 +19,7 @@ export function Import() {
     set({ busy: 'Downloading…', error: null })
     try {
       const { blob, name } = await fetchFromLink(link)
-      await loadBlob(blob, name)
+      await importSong(blob, name)
     } catch (err) {
       fail((err as Error).message)
       set({ busy: null })
@@ -27,7 +28,7 @@ export function Import() {
 
   function open(files: FileList | null) {
     const f = files?.[0]
-    if (f) loadBlob(f, f.name.replace(/\.[^.]+$/, ''))
+    if (f) importSong(f, f.name.replace(/\.[^.]+$/, ''))
   }
 
   return (
@@ -45,7 +46,7 @@ export function Import() {
       }}
     >
       <div className="import-box">
-        <h1>Sample a song</h1>
+        <h1>{hasSongs ? 'Add another song' : 'Sample a song'}</h1>
         <form onSubmit={submit} className="import-form">
           <input
             autoFocus
@@ -66,6 +67,11 @@ export function Import() {
           </button>
         </p>
         {error && <p className="error">{error}</p>}
+        {hasSongs && (
+          <button className="btn ghost" onClick={() => set({ adding: false, error: null })}>
+            Back
+          </button>
+        )}
         <input ref={file} type="file" accept="audio/*,video/*" hidden onChange={(e) => open(e.target.files)} />
       </div>
     </div>
