@@ -205,3 +205,7 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .se-head { display: grid; gap: 2px; }
 .se-head .muted { font-size: 12px; }
 .insp-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+@media (max-width: 480px) {
+  .topbar { flex-wrap: wrap; row-gap: 6px; }
+}

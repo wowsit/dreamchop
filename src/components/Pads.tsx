@@ -95,13 +95,8 @@ export function PadInspector() {
   if (i === null || !cut) {
     return (
       <div className="inspector empty-state">
-        <p className="muted">
-          {pick
-            ? 'Press an empty pad (+) to choose a part of the song for it. Press a full pad to play it and change its sound here.'
-            : 'Play a pad by clicking it or pressing its key. Then change its sound here.'}
-        </p>
-        <button className="btn ghost" onClick={() => set({ editing: { level: 'song' } })}>
-          Change the whole song's sound
+        <button className="btn ghost" onClick={() => set({ editing: { level: 'song' } })} title="Change how every pad from this song sounds">
+          Song sound
         </button>
       </div>
     )

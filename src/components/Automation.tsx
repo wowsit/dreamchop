@@ -32,6 +32,13 @@ const valOf = (p: AutomationParam, y: number) => {
 const arrOf = (p: Draft<Project>) => p.arrangements.find((a) => a.id === p.arrangementId) ?? p.arrangements[0]
 const laneOf = (p: Draft<Project>, trackId: Id, param: AutomationParam) => arrOf(p).tracks.find((t) => t.id === trackId)?.automation.find((l) => l.param === param)
 
+const AU_HINTS: Record<string, string> = {
+  volume: 'Make the track louder or quieter over time',
+  pan: 'Move the track left or right over time',
+  highCut: 'Make the track duller (lower) or brighter (higher) over time',
+  saturation: 'Add warm distortion over time',
+}
+
 export function Automation() {
   const advanced = useStore((s) => s.options.advanced)
   return advanced ? <Panel /> : null
@@ -202,7 +209,7 @@ function Panel() {
         </select>
         <div className="au-params">
           {KEYS.map((k) => (
-            <button key={k} className={k === param ? 'on' : ''} onClick={() => setParam(k)}>
+            <button key={k} className={k === param ? 'on' : ''} onClick={() => setParam(k)} title={AU_HINTS[k]}>
               {PARAMS[k].label}
               {track.automation.find((l) => l.param === k)?.points.length ? <span className="au-dot" /> : null}
             </button>

@@ -1,4 +1,4 @@
-import { del, get, set } from 'idb-keyval'
+import { clear, del, get, set } from 'idb-keyval'
 import type { Id, Project } from '../project/types'
 
 /**
@@ -15,6 +15,8 @@ export interface ProjectStorage {
   /** The old single-song format, for moving it over once. */
   loadLegacy(): Promise<unknown>
   clearLegacy(): Promise<void>
+  /** Delete the project and every song's audio. */
+  clearAll(): Promise<void>
 }
 
 const PROJECT = 'dreamchop-project-v3'
@@ -29,6 +31,7 @@ export const storage: ProjectStorage = {
   deleteAudio: (id) => del(AUDIO(id)),
   loadLegacy: () => get(LEGACY).catch(() => undefined),
   clearLegacy: () => del(LEGACY),
+  clearAll: () => clear(),
 }
 
 // Ask the browser not to clear our storage when space runs low.

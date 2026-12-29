@@ -44,7 +44,7 @@ function crackleBuffer(): Tone.ToneAudioBuffer {
 export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers = globalPeers): TrackChain {
   const input = new Tone.Gain(1)
   const eq = new Tone.EQ3({ low: t.fx.eq.low, mid: t.fx.eq.mid, high: t.fx.eq.high })
-  const comp = new Tone.Compressor({ threshold: 0, ratio: 1, attack: 0.01, release: 0.2 })
+  const comp = new Tone.Compressor({ threshold: -0.01, ratio: 1, attack: 0.01, release: 0.2 })
   const makeup = new Tone.Gain(1)
   const lowpass = new Tone.Filter(20000, 'lowpass')
   const dist = new Tone.Distortion(0.4)
@@ -100,26 +100,26 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
 
   const R = 0.05
   const update = (x: Track) => {
-    channel.volume.rampTo(x.volume, R)
-    channel.pan.rampTo(x.pan, R)
+    channel.volume.linearRampTo(x.volume, R)
+    channel.pan.linearRampTo(x.pan, R)
     channel.mute = x.mute
     channel.solo = x.solo
     const f = x.fx
-    eq.low.rampTo(f.eq.low, R)
-    eq.mid.rampTo(f.eq.mid, R)
-    eq.high.rampTo(f.eq.high, R)
+    eq.low.linearRampTo(f.eq.low, R)
+    eq.mid.linearRampTo(f.eq.mid, R)
+    eq.high.linearRampTo(f.eq.high, R)
     // Compressor: 0 = off (ratio 1 does nothing).
-    comp.threshold.rampTo(-f.comp * 36, R)
-    comp.ratio.rampTo(1 + f.comp * 7, R)
-    makeup.gain.rampTo(1 + f.comp * 0.6, R)
-    dist.wet.rampTo(f.saturation, R)
+    comp.threshold.value = Math.min(-0.01, -f.comp * 36)
+    comp.ratio.linearRampTo(1 + f.comp * 7, R)
+    makeup.gain.linearRampTo(1 + f.comp * 0.6, R)
+    dist.wet.linearRampTo(f.saturation, R)
     // Bitcrusher: 16 bits down to 4, fully dry at 0.
-    crush.bits.rampTo(16 - f.bitcrush * 12, R)
-    crush.wet.rampTo(f.bitcrush > 0 ? 1 : 0, R)
-    vinylGain.gain.rampTo(f.vinyl * 0.35, R)
-    vinylTone.frequency.rampTo(9000 - f.vinyl * 5000, R)
+    crush.bits.linearRampTo(16 - f.bitcrush * 12, R)
+    crush.wet.linearRampTo(f.bitcrush > 0 ? 1 : 0, R)
+    vinylGain.gain.linearRampTo(f.vinyl * 0.35, R)
+    vinylTone.frequency.linearRampTo(9000 - f.vinyl * 5000, R)
     setSource(f.sidechain.amount > 0 ? f.sidechain.from : null)
-    depth.gain.rampTo(-f.sidechain.amount, R)
+    depth.gain.linearRampTo(-f.sidechain.amount, R)
   }
   update(t)
 

@@ -35,9 +35,13 @@ export type Options = {
   advanced: boolean
   /** Playlist grid in beats; 0 = whole bars, -1 = no snapping. */
   grid: number
+  /** Scroll the playlist along with the playhead while playing. */
+  follow: boolean
+  /** MP3 export quality in kbps. */
+  mp3Kbps: number
 }
 const OPTIONS_KEY = 'dreamchop-options'
-const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1 }
+export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320 }
 const loadOptions = (): Options => {
   try {
     return { ...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') }

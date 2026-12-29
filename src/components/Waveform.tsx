@@ -261,9 +261,6 @@ export function Waveform() {
           {inZone > max ? ` (${inZone - max} unused)` : ''}
         </span>
       </div>
-      <p className="hint">{zoomed
-          ? `Click to add a cut, drag to move it, double-click to remove it.${useStore.getState().options.snap ? ' Cuts snap to the start of a sound.' : ''}`
-          : 'Drag the shaded area to pick a section, then zoom in to chop it. Mouse wheel zooms too.'}</p>
     </section>
   )
 }

@@ -36,7 +36,7 @@ export async function splitIntoStems(songId: Id) {
         for (const stem of s.stems) {
           const blob = await (await fetch(`/stems/jobs/${id}/${stem}.mp3`)).blob()
           const buffer = await decode(blob)
-          const newId = useStore.getState().addSong({ blob, buffer }, `${song.name} (${NAMES[stem] ?? stem})`, song.bpm, song.section)
+          const newId = useStore.getState().addSong({ blob, buffer }, `${song.name.split(' - ')[0]} (${NAMES[stem] ?? stem})`, song.bpm, song.section)
           useStore.getState().update((p) => {
             const x = p.songs.find((y) => y.id === newId)
             if (x) x.key = song.key

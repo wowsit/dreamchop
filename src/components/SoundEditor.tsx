@@ -118,12 +118,11 @@ export function SoundEditor(props: SoundLevel & { songId?: Id }) {
     <div className="sound-editor">
       <div className="se-head">
         <div className="se-title">
-          <b>{TITLES[at.level]}</b>
+          <b title={HINTS[at.level]}>{TITLES[at.level]}</b>
           <button className="btn ghost se-reset" disabled={!hasPatch} onClick={reset} title="Clear every sound change made here and go back to how it was.">
             Reset
           </button>
         </div>
-        <span className="muted">{HINTS[at.level]}</span>
         {at.level !== 'song' && inherited.length > 0 && (
           <span className="se-inherit">
             From {inheritFrom}: {inherited.join(', ')}

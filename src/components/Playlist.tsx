@@ -176,7 +176,7 @@ export function Playlist() {
       const x = livePosition() * ppb
       if (head.current) head.current.style.transform = `translateX(${x}px)`
       const sc = scroller.current
-      if (sc && useStore.getState().playing) {
+      if (sc && useStore.getState().playing && useStore.getState().options.follow) {
         const view = sc.clientWidth - HEAD_W
         if (x > sc.scrollLeft + view - 40 || x < sc.scrollLeft) sc.scrollLeft = Math.max(0, x - 60)
       }
@@ -442,7 +442,6 @@ export function Playlist() {
           </select>
         </label>
         <div className="spacer" />
-        <span className="muted hint-inline">Drag pads in · wheel zooms · Alt+T marker · Ctrl+B duplicate</span>
       </div>
 
       <div className="pl-scroll" ref={scroller}>
@@ -549,6 +548,7 @@ export function Playlist() {
               {arr.markers.map((m) => (
                 <div key={m.id} className="pl-marker-line" style={{ left: m.beat * ppb }} />
               ))}
+              {!arr.clips.length && <div className="pl-drop-here">Drop pads here</div>}
               {band && <div className="pl-band" style={{ left: band.x0, top: band.y0, width: band.x1 - band.x0, height: band.y1 - band.y0 }} />}
             </div>
           </div>
@@ -556,7 +556,6 @@ export function Playlist() {
         </div>
       </div>
       {menu && <ContextMenu menu={menu} onClose={closeMenu} onRename={setRenamingClip} />}
-      {!arr.clips.length && <p className="hint">Drag a pad onto a track to start your song. Click the ruler to move the playhead, Space plays.</p>}
     </section>
   )
 }
@@ -839,8 +838,9 @@ export function ClipInspector() {
       </div>
       {linked > 1 && (
         <p className="linked-note">
-          This clip shares its sound with {linked - 1} cop{linked > 2 ? 'ies' : 'y'} (made with Ctrl+B).{' '}
-          <button className="link" onClick={() => pl.makeUnique([clip.id])}>
+          <span title="Sound changes here also change the linked copies">Linked to {linked - 1} cop{linked > 2 ? 'ies' : 'y'}</span>
+          {' · '}
+          <button className="link" onClick={() => pl.makeUnique([clip.id])} title="Give this clip its own sound, so editing it leaves the copies alone">
             Make unique
           </button>
         </p>

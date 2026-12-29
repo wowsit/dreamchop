@@ -213,7 +213,6 @@ export function Picker() {
             Use for pad {pad + 1}
           </button>
         </div>
-        <p className="hint">Click to listen from that spot. Drag across the part you want, then drag its edges to fine-tune. Mouse wheel zooms in, middle-click drag moves along the track.</p>
       </div>
     </div>
   )

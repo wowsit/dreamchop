@@ -48,7 +48,7 @@ export function TopBar() {
     setOpen(false)
     void withBusy(async () => {
       const buf = await renderMix({ loopOnly: kind === 'loop' })
-      if (kind === 'mp3') download(encodeMp3(buf, 320), `${baseName()}.mp3`)
+      if (kind === 'mp3') download(encodeMp3(buf, useStore.getState().options.mp3Kbps), `${baseName()}.mp3`)
       else download(wavBlob(buf), `${baseName()}${kind === 'loop' ? ' - loop' : ''}.wav`)
     })
   }

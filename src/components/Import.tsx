@@ -61,7 +61,7 @@ export function Import() {
           </button>
         </form>
         <p className="muted">
-          or drop an audio or video file here ·{' '}
+          or drop a file ·{' '}
           <button className="link" onClick={() => file.current?.click()}>
             browse
           </button>

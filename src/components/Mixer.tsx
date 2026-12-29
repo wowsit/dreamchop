@@ -147,11 +147,8 @@ export function Mixer() {
         ))}
         <div className="mx-strip mx-master">
           <div className="mx-name">
-            <span className="mx-title">Master</span>
+            <span className="mx-title" title="Effects on everything you hear and export">Master</span>
           </div>
-          <p className="mx-note" title="These effects sit on everything you hear and export">
-            On everything you hear
-          </p>
           <MasterPanel />
         </div>
       </div>
