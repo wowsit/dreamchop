@@ -76,89 +76,45 @@
   cursor: pointer;
   outline: none;
 }
-.chop-lanes {
-  display: flex;
-  flex-direction: column;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-}
-.chop-src {
-  position: relative;
-  background: #eceae5;
-  border-bottom: 1px solid var(--line);
-  cursor: crosshair;
-  user-select: none;
-  touch-action: none;
-  overflow: hidden;
-}
-.chop-src canvas,
-.chop-track canvas {
-  display: block;
-}
-.chop-srcsel {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: rgba(38, 35, 47, 0.14);
-  border-left: 1.5px solid var(--ink);
-  border-right: 1.5px solid var(--ink);
-  cursor: grab;
-}
 .chop-scroll {
   overflow-x: auto;
   overflow-y: hidden;
   background: #f7f6f3;
+  border-radius: 10px;
+  border: 1px solid var(--line);
 }
 .chop-track {
   position: relative;
-  cursor: text;
   user-select: none;
   touch-action: none;
 }
-.chop-sel {
+.chop-track canvas {
+  display: block;
+}
+.chop-band {
   position: absolute;
-  top: 18px;
+  top: 20px;
   bottom: 0;
-  background: rgba(124, 108, 220, 0.2);
-  border-left: 1.5px solid var(--accent);
-  border-right: 1.5px solid var(--accent);
-  cursor: grab;
+  background: rgba(124, 108, 220, 0.12);
+  border: 1px dashed var(--accent);
+  pointer-events: none;
 }
-.chop-edge {
+.chop-cutline {
   position: absolute;
-  top: 18px;
+  top: 20px;
   bottom: 0;
-  width: 9px;
-  margin-left: -4px;
-  cursor: ew-resize;
-  z-index: 2;
+  width: 0;
+  border-left: 1.5px dashed #d4544a;
+  pointer-events: none;
+  z-index: 3;
 }
-.chop-edge.first {
-  margin-left: 0;
-}
-.chop-edge.last {
-  margin-left: -9px;
-}
-.chop-edge::after {
+.chop-cutline::before {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 4px;
-  width: 1px;
-  background: transparent;
-}
-.chop-edge.first::after {
-  left: 0;
-}
-.chop-edge.last::after {
-  left: 8px;
-}
-.chop-edge:hover::after {
-  width: 2px;
-  margin-left: -0.5px;
-  background: var(--ink);
+  top: -4px;
+  left: -5.5px;
+  border: 5px solid transparent;
+  border-top-color: #d4544a;
 }
 .chop-cursor,
 .chop-drop,

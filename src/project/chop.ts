@@ -3,9 +3,10 @@ import { beatsToSeconds, combine, lengthFactor, resolvePad, secondsToBeats, uid 
 import type { PlayEvent } from './events'
 
 /**
- * Chopping a playlist clip: the clip plays pieces of its sound in any order. Only the clip changes,
- * never the pad. Slice from/to are seconds into the pad's sound as it is heard (source time);
- * "at" and "dur" below are played seconds from the clip's start.
+ * Chopping a playlist clip: the clip plays pieces of its sound, each placed freely on a grid.
+ * Only the clip changes, never the pad. Slice from/to are seconds into the pad's sound as it is
+ * heard (source time); "beat" is where a piece starts; "at" and "dur" below are played seconds
+ * from the clip's start.
  */
 
 const st = () => useStore.getState()
@@ -23,20 +24,21 @@ function base(project: Project, arr: Arrangement, clip: Clip) {
   return { r, patches, rev: combine(...patches).reverse }
 }
 
-/** The slices laid out one after another, in played seconds. */
+/** The slices with their played start and length (seconds). */
 export function layout(project: Project, arr: Arrangement, clip: Clip, slices = clip.chop?.slices ?? []): Laid[] {
   const b = base(project, arr, clip)
   if (!b) return []
-  let at = 0
+  let end = 0
   return slices.map((s) => {
     const lf = lengthFactor(combine(...b.patches, slicePatch(s)), b.r.song.bpm, project.bpm)
     const dur = (s.to - s.from) * lf
-    const o = { ...s, at, dur, lf }
-    at += dur
-    return o
+    const at = s.beat !== undefined ? beatsToSeconds(s.beat, project.bpm) : end
+    end = at + dur
+    return { ...s, at, dur, lf }
   })
 }
-export const totalOf = (lay: Laid[]) => (lay.length ? lay[lay.length - 1].at + lay[lay.length - 1].dur : 0)
+/** Where the last piece ends. */
+export const totalOf = (lay: Laid[]) => lay.reduce((m, x) => Math.max(m, x.at + x.dur), 0)
 const strip = ({ at, dur, lf, ...s }: Laid): ChopSlice => (void at, void dur, void lf, s)
 
 /** The source part of the song a slice plays. */
@@ -47,23 +49,34 @@ export function sliceCut(project: Project, arr: Arrangement, clip: Clip, s: Chop
   return { ...cut, start: b.rev ? cut.end - s.to : cut.start + s.from, end: b.rev ? cut.end - s.from : cut.start + s.to }
 }
 
+/** The clip's whole sound before chopping (source time 0…len, as heard). */
+export function sourceOf(project: Project, arr: Arrangement, clip: Clip) {
+  const b = base(project, arr, clip)
+  if (!b) return null
+  const len = b.r.cut.end - b.r.cut.start
+  const songAt = (s: number) => (b.rev ? b.r.cut.end - s : b.r.cut.start + s)
+  return { len, rev: b.rev, song: b.r.song, cut: b.r.cut, songAt }
+}
+
 /** Play events of a chopped clip: one per slice that isn't muted. */
 export function chopEvents(project: Project, arr: Arrangement, clip: Clip): PlayEvent[] {
   const b = base(project, arr, clip)
   if (!b || !clip.chop) return []
   const lay = layout(project, arr, clip)
   const end = beatsToSeconds(clip.length, project.bpm)
+  const first = Math.min(...lay.map((x) => x.at))
+  const last = totalOf(lay)
   const out: PlayEvent[] = []
-  lay.forEach((s, i) => {
-    if (s.mute) return
+  for (const s of lay) {
+    if (s.mute) continue
     const a = s.at - clip.offset
-    if (a + s.dur <= 1e-4 || a >= end) return
+    if (a + s.dur <= 1e-4 || a >= end) continue
     const off = Math.max(0, -a)
     const start = Math.max(0, a)
     const len = Math.min(s.dur - off, end - start)
-    if (len <= 1e-4) return
+    if (len <= 1e-4) continue
     // The clip's fade in/out belong to its first and last piece only.
-    const fades: SoundPatch = { ...(i > 0 ? { fadeIn: 0 } : {}), ...(i < lay.length - 1 ? { fadeOut: 0 } : {}) }
+    const fades: SoundPatch = { ...(s.at > first + 1e-4 ? { fadeIn: 0 } : {}), ...(s.at + s.dur < last - 1e-4 ? { fadeOut: 0 } : {}) }
     out.push({
       trackId: clip.trackId,
       startBeat: clip.start + secondsToBeats(start, project.bpm),
@@ -73,19 +86,33 @@ export function chopEvents(project: Project, arr: Arrangement, clip: Clip): Play
       cut: sliceCut(project, arr, clip, s)!,
       sound: combine(...b.patches, slicePatch(s), fades),
     })
-  })
+  }
   return out
 }
 
 // ---------- editing ----------
-const findClip = (id: Id) => currentArrangement(st()).clips.find((c) => c.id === id)
+const MIN = 0.01 // shortest piece, source seconds
 
-/** Give a clip a chop (one slice: what it plays now). */
+function current(clipId: Id) {
+  const s = st()
+  const arr = currentArrangement(s)
+  const clip = arr.clips.find((c) => c.id === clipId)
+  if (!clip?.chop) return null
+  const src = sourceOf(s.project, arr, clip)
+  if (!src) return null
+  return { s, arr, clip, src, bpm: s.project.bpm, lay: (slices = clip.chop!.slices) => layout(s.project, arr, clip, slices) }
+}
+
+/** Give a clip a chop (one slice: what it plays now). Old chops get their beats filled in. */
 export function startChop(clipId: Id) {
   const s = st()
   const arr = currentArrangement(s)
   const clip = arr.clips.find((c) => c.id === clipId)
-  if (!clip || clip.chop || clip.patternId) return
+  if (!clip || clip.patternId) return
+  if (clip.chop) {
+    if (clip.chop.slices.some((x) => x.beat === undefined)) write(clipId, layout(s.project, arr, clip).map(strip), `chop-start-${clipId}`)
+    return
+  }
   const b = base(s.project, arr, clip)
   if (!b) return
   const lf = lengthFactor(combine(...b.patches), b.r.song.bpm, s.project.bpm)
@@ -95,21 +122,23 @@ export function startChop(clipId: Id) {
   if (to - from < 0.01) return
   s.update((p) => {
     const c = arrOf(p).clips.find((x) => x.id === clipId)
-    if (c) c.chop = { slices: [{ id: uid(), from, to }], orig: { length: clip.length, offset: clip.offset } }
+    if (c) c.chop = { slices: [{ id: uid(), from, to, beat: 0 }], orig: { length: clip.length, offset: clip.offset } }
   }, `chop-start-${clipId}`)
 }
 
-/** Store new slices; the clip becomes as long as all of them. */
+/** Store new slices (every one gets its beat); the clip becomes as long as all of them. */
 function write(clipId: Id, slices: ChopSlice[], key?: string) {
   const s = st()
   const arr = currentArrangement(s)
   const clip = arr.clips.find((c) => c.id === clipId)
   if (!clip?.chop) return
-  const total = totalOf(layout(s.project, arr, clip, slices))
+  const lay = layout(s.project, arr, clip, slices)
+  const fixed = lay.map((l) => ({ ...strip(l), beat: Math.max(0, secondsToBeats(l.at, s.project.bpm)) }))
+  const total = totalOf(lay)
   s.update((p) => {
     const c = arrOf(p).clips.find((x) => x.id === clipId)
     if (!c?.chop) return
-    c.chop.slices = slices
+    c.chop.slices = fixed
     c.length = Math.max(0.01, secondsToBeats(total, p.bpm))
     c.offset = 0
   }, key)
@@ -126,168 +155,150 @@ export function resetChop(clipId: Id) {
   })
 }
 
-/** Cut slices at these played times. */
-function splitAll(project: Project, arr: Arrangement, clip: Clip, slices: ChopSlice[], times: number[]): ChopSlice[] {
-  let out = slices
-  for (const t of times) {
-    const next: ChopSlice[] = []
-    for (const l of layout(project, arr, clip, out)) {
-      const s = strip(l)
-      if (t > l.at + 0.002 && t < l.at + l.dur - 0.002) {
-        const src = (t - l.at) / l.lf
-        if (!s.reverse) next.push({ ...s, to: s.from + src }, { ...s, id: uid(), from: s.from + src })
-        else next.push({ ...s, from: s.to - src }, { ...s, id: uid(), to: s.to - src })
-      } else next.push(s)
+/** Cut pieces at these played times (only the pieces in ids, or all). Returns the new pieces' ids. */
+export function cutPieces(clipId: Id, times: number[], ids?: Id[], key?: string): Id[] {
+  const c = current(clipId)
+  if (!c || !times.length) return []
+  const made: Id[] = []
+  let out = c.lay()
+  for (const t of [...times].sort((x, y) => x - y)) {
+    const next: Laid[] = []
+    for (const l of out) {
+      if ((ids && !ids.includes(l.id) && !made.includes(l.id)) || t <= l.at + 0.002 || t >= l.at + l.dur - 0.002) {
+        next.push(l)
+        continue
+      }
+      const src = (t - l.at) / l.lf
+      const id = uid()
+      made.push(id)
+      if (!l.reverse) next.push({ ...l, to: l.from + src, dur: t - l.at }, { ...l, id, from: l.from + src, at: t, dur: l.at + l.dur - t })
+      else next.push({ ...l, from: l.to - src, dur: t - l.at }, { ...l, id, to: l.to - src, at: t, dur: l.at + l.dur - t })
     }
     out = next
   }
-  return out
-}
-
-export type Parts = { before: ChopSlice[]; inside: ChopSlice[]; after: ChopSlice[] }
-
-/**
- * Change the range a…b (played seconds): it is cut out as its own slices, then fn gets the slices
- * before, inside and after it and returns the new list. Returns the ids fn marked as selected.
- */
-export function editRange(clipId: Id, a: number, b: number, fn: (x: Parts) => { slices: ChopSlice[]; select?: Id[] }, key?: string): Id[] {
-  const s = st()
-  const arr = currentArrangement(s)
-  const clip = findClip(clipId)
-  if (!clip?.chop) return []
-  const cut = splitAll(s.project, arr, clip, clip.chop.slices, [a, b])
-  const re = layout(s.project, arr, clip, cut)
-  const mid = (x: Laid) => x.at + x.dur / 2
-  const parts: Parts = {
-    before: re.filter((x) => mid(x) < a).map(strip),
-    inside: re.filter((x) => mid(x) >= a && mid(x) <= b).map(strip),
-    after: re.filter((x) => mid(x) > b).map(strip),
-  }
-  const r = fn(parts)
-  write(clipId, r.slices, key)
-  return r.select ?? parts.inside.map((x) => x.id)
-}
-
-/** Cut at a point (no range change). */
-export function splitAtTime(clipId: Id, t: number) {
-  const s = st()
-  const clip = findClip(clipId)
-  if (!clip?.chop) return
-  write(clipId, splitAll(s.project, currentArrangement(s), clip, clip.chop.slices, [t]))
-}
-
-/** Change a slice's own settings (color, pitch, gain …). */
-export function setSlices(clipId: Id, ids: Id[], patch: Partial<ChopSlice>, key?: string) {
-  const clip = findClip(clipId)
-  if (!clip?.chop) return
   write(
     clipId,
-    clip.chop.slices.map((x) => (ids.includes(x.id) ? { ...x, ...patch } : x)),
+    out.map((l) => ({ ...strip(l), beat: secondsToBeats(l.at, c.bpm) })),
+    key,
+  )
+  return made
+}
+
+/**
+ * Move pieces by d beats from where they were when the drag began (from). With copy, copies move
+ * and the originals stay. Returns the ids of the pieces that moved.
+ */
+export function movePieces(clipId: Id, from: ChopSlice[], ids: Id[], d: number, key?: string, copy?: Id[]): Id[] {
+  const moving = from.filter((x) => ids.includes(x.id))
+  if (!moving.length) return []
+  const lo = Math.min(...moving.map((x) => x.beat ?? 0))
+  const dd = Math.max(-lo, d)
+  const moved = moving.map((x, i) => ({ ...x, id: copy ? copy[i] : x.id, beat: (x.beat ?? 0) + dd }))
+  const rest = copy ? from : from.filter((x) => !ids.includes(x.id))
+  write(clipId, [...rest, ...moved], key)
+  return moved.map((x) => x.id)
+}
+
+/** Drag a piece's start or end by d played seconds (from the slices as they were). */
+export function trimPiece(clipId: Id, from: ChopSlice[], id: Id, side: 'start' | 'end', d: number, key?: string) {
+  const c = current(clipId)
+  if (!c) return
+  const lay = c.lay(from)
+  const l = lay.find((x) => x.id === id)
+  if (!l) return
+  const len = c.src.len
+  let u = d / l.lf // source seconds
+  let p: ChopSlice
+  if (side === 'start') {
+    // positive u: shorter from the start
+    const maxBack = Math.min(l.reverse ? len - l.to : l.from, l.at / l.lf)
+    u = Math.max(-maxBack, Math.min(l.to - l.from - MIN, u))
+    p = l.reverse ? { ...strip(l), to: l.to - u } : { ...strip(l), from: l.from + u }
+    p.beat = secondsToBeats(l.at + u * l.lf, c.bpm)
+  } else {
+    // positive u: longer at the end
+    const maxOut = l.reverse ? l.from : len - l.to
+    u = Math.max(-(l.to - l.from - MIN), Math.min(maxOut, u))
+    p = l.reverse ? { ...strip(l), from: l.from - u } : { ...strip(l), to: l.to + u }
+  }
+  write(
+    clipId,
+    from.map((x) => (x.id === id ? p : x)),
     key,
   )
 }
 
-/** Move slices so they start at slot index (counted among the other slices). */
-export function moveSlices(clipId: Id, ids: Id[], index: number) {
-  const clip = findClip(clipId)
-  if (!clip?.chop) return
-  const moving = clip.chop.slices.filter((x) => ids.includes(x.id))
-  const rest = clip.chop.slices.filter((x) => !ids.includes(x.id))
-  rest.splice(Math.max(0, Math.min(rest.length, index)), 0, ...moving)
-  write(clipId, rest)
+export function deletePieces(clipId: Id, ids: Id[]) {
+  const c = current(clipId)
+  if (!c) return
+  write(
+    clipId,
+    c.clip.chop!.slices.filter((x) => !ids.includes(x.id)),
+  )
 }
 
-/** Put copies of slices in at a played time. */
-export function insertSlices(clipId: Id, t: number, list: ChopSlice[]): Id[] {
-  const fresh = list.map((x) => ({ ...x, id: uid() }))
-  editRange(clipId, t, t, ({ before, inside, after }) => ({ slices: [...before, ...inside, ...fresh, ...after] }))
+/** Copies of pieces placed right after them. Returns the copies' ids. */
+export function duplicatePieces(clipId: Id, ids: Id[]): Id[] {
+  const c = current(clipId)
+  if (!c) return []
+  const lay = c.lay().filter((x) => ids.includes(x.id))
+  if (!lay.length) return []
+  const b = totalOf(lay)
+  return pastePieces(clipId, copyOf(lay), b)
+}
+
+/** Pieces as a clipboard: positions relative to the first one (seconds). */
+export type Copied = { slice: ChopSlice; rel: number }[]
+export function copyOf(lay: Laid[]): Copied {
+  const a = Math.min(...lay.map((x) => x.at))
+  return lay.map((l) => ({ slice: strip(l), rel: l.at - a }))
+}
+export function pastePieces(clipId: Id, list: Copied, at: number): Id[] {
+  const c = current(clipId)
+  if (!c || !list.length) return []
+  const fresh = list.map((x) => ({ ...x.slice, id: uid(), beat: secondsToBeats(at + x.rel, c.bpm) }))
+  write(clipId, [...c.clip.chop!.slices, ...fresh])
   return fresh.map((x) => x.id)
 }
 
-// ---------- pro tools: source, slicing, edges ----------
-
-/** The clip's whole sound before chopping (source time 0…len, as heard). */
-export function sourceOf(project: Project, arr: Arrangement, clip: Clip) {
-  const b = base(project, arr, clip)
-  if (!b) return null
-  const len = b.r.cut.end - b.r.cut.start
-  // song seconds of a source time
-  const songAt = (s: number) => (b.rev ? b.r.cut.end - s : b.r.cut.start + s)
-  return { len, rev: b.rev, song: b.r.song, cut: b.r.cut, songAt }
+/** Change pieces' own settings (color, pitch, gain …). */
+export function setSlices(clipId: Id, ids: Id[], fn: (x: ChopSlice) => Partial<ChopSlice>, key?: string) {
+  const c = current(clipId)
+  if (!c) return
+  write(
+    clipId,
+    c.clip.chop!.slices.map((x) => (ids.includes(x.id) ? { ...x, ...fn(x) } : x)),
+    key,
+  )
 }
 
-/** Cut the pieces at these played times. */
-export function splitTimes(clipId: Id, times: number[], key?: string) {
-  const s = st()
-  const clip = findClip(clipId)
-  if (!clip?.chop || !times.length) return
-  write(clipId, splitAll(s.project, currentArrangement(s), clip, clip.chop.slices, times), key)
-}
-
-/** Glue neighbouring pieces back together where they continue each other in the source. */
+/** Glue pieces that sit back to back and continue each other in the source. */
 export function joinSlices(clipId: Id, ids: Id[]): Id[] {
-  const clip = findClip(clipId)
-  if (!clip?.chop) return ids
-  const out: ChopSlice[] = []
-  const same = (a: ChopSlice, b: ChopSlice) =>
-    !!a.reverse === !!b.reverse && (a.pitch ?? 0) === (b.pitch ?? 0) && (a.gain ?? 0) === (b.gain ?? 0) && !!a.mute === !!b.mute
-  for (const x of clip.chop.slices) {
+  const c = current(clipId)
+  if (!c) return ids
+  const lay = c.lay()
+  const pick = lay.filter((x) => ids.includes(x.id)).sort((x, y) => x.at - y.at)
+  const others = lay.filter((x) => !ids.includes(x.id))
+  const same = (a: Laid, b: Laid) =>
+    !!a.reverse === !!b.reverse && (a.pitch ?? 0) === (b.pitch ?? 0) && (a.gain ?? 0) === (b.gain ?? 0) && !!a.mute === !!b.mute && Math.abs(a.at + a.dur - b.at) < 2e-3
+  const out: Laid[] = []
+  for (const x of pick) {
     const p = out[out.length - 1]
-    if (p && ids.includes(p.id) && ids.includes(x.id) && same(p, x)) {
-      if (!x.reverse && Math.abs(p.to - x.from) < 1e-4) {
-        out[out.length - 1] = { ...p, to: x.to }
+    if (p && same(p, x)) {
+      if (!x.reverse && Math.abs(p.to - x.from) < 1e-3) {
+        out[out.length - 1] = { ...p, to: x.to, dur: p.dur + x.dur }
         continue
       }
-      if (x.reverse && Math.abs(p.from - x.to) < 1e-4) {
-        out[out.length - 1] = { ...p, from: x.from }
+      if (x.reverse && Math.abs(p.from - x.to) < 1e-3) {
+        out[out.length - 1] = { ...p, from: x.from, dur: p.dur + x.dur }
         continue
       }
     }
     out.push(x)
   }
-  write(clipId, out)
-  return out.filter((x) => ids.includes(x.id)).map((x) => x.id)
-}
-
-/**
- * Drag the edge before piece i (i = count: the end of the last one) by d played seconds, starting
- * from the slices as they were when the drag began. Where two pieces continue each other in the
- * source, the cut moves between them; otherwise only one piece gets longer or shorter.
- */
-export function moveEdge(clipId: Id, from: ChopSlice[], i: number, d: number, key?: string) {
-  const s = st()
-  const arr = currentArrangement(s)
-  const clip = findClip(clipId)
-  if (!clip?.chop) return
-  const src = sourceOf(s.project, arr, clip)
-  if (!src) return
-  const lay = layout(s.project, arr, clip, from)
-  const prev = lay[i - 1]
-  const next = lay[i]
-  const MIN = 0.01
-  const endOf = (x: Laid) => (x.reverse ? x.from : x.to)
-  const startOf = (x: Laid) => (x.reverse ? x.to : x.from)
-  const joined = !!prev && !!next && !!prev.reverse === !!next.reverse && Math.abs(prev.lf - next.lf) < 1e-6 && Math.abs(endOf(prev) - startOf(next)) < 1e-4
-  // How far each side may go, in played seconds.
-  let lo = -Infinity
-  let hi = Infinity
-  if (prev) {
-    lo = Math.max(lo, -(prev.dur - MIN * prev.lf))
-    hi = Math.min(hi, (prev.reverse ? prev.from : src.len - prev.to) * prev.lf)
-  }
-  if (next && (joined || !prev)) {
-    hi = Math.min(hi, next.dur - MIN * next.lf)
-    lo = Math.max(lo, -(next.reverse ? src.len - next.to : next.from) * next.lf)
-  }
-  const dd = Math.max(lo, Math.min(hi, d))
-  const out = lay.map(strip)
-  if (prev) {
-    const u = dd / prev.lf
-    out[i - 1] = prev.reverse ? { ...out[i - 1], from: prev.from - u } : { ...out[i - 1], to: prev.to + u }
-  }
-  if (next && (joined || !prev)) {
-    const u = dd / next.lf
-    out[i] = next.reverse ? { ...out[i], to: next.to - u } : { ...out[i], from: next.from + u }
-  }
-  write(clipId, out, key)
+  write(
+    clipId,
+    [...others, ...out].map(strip),
+  )
+  return out.map((x) => x.id)
 }
