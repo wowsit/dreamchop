@@ -39,7 +39,10 @@ export async function splitIntoStems(songId: Id) {
           const newId = useStore.getState().addSong({ blob, buffer }, `${song.name.split(' - ')[0]} (${NAMES[stem] ?? stem})`, song.bpm, song.section)
           useStore.getState().update((p) => {
             const x = p.songs.find((y) => y.id === newId)
-            if (x) x.key = song.key
+            if (!x) return
+            x.key = song.key
+            x.stemOf = song.id
+            x.stem = stem as NonNullable<typeof x.stem>
           })
         }
         useStore.getState().set({ songId })

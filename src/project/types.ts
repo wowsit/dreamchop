@@ -59,6 +59,9 @@ export type Song = {
   /** "Cut a section" chopping: the section and its cut points (writes into pads). */
   section: { start: number; end: number }
   sectionCuts: number[]
+  /** Set on stems: the song this stem was split from, and which part it is. */
+  stemOf?: Id
+  stem?: 'drums' | 'bass' | 'vocals' | 'other'
 }
 
 export type TrackFx = {
@@ -123,7 +126,20 @@ export type Arrangement = {
   loop: { start: number; end: number; on: boolean }
 }
 
-export type MasterFx = { room: number; tape: number; muffle: number }
+export type MasterFx = {
+  /** Output level in dB (-24..+6). */
+  volume: number
+  /** 0..1 reverb amount. */
+  room: number
+  /** 0..1 warm, wobbly tape sound. */
+  tape: number
+  /** -1 (dark, muffled) .. 0 (as is) .. +1 (bright). */
+  tone: number
+  /** 0..1 gentle compression that holds the mix together. */
+  glue: number
+  /** 0 (mono) .. 1 (as is) .. 2 (extra wide). */
+  width: number
+}
 
 export type Project = {
   version: 3

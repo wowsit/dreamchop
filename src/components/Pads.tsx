@@ -48,18 +48,29 @@ export function Pads() {
         const cut = chops[i]
         const has = !!cut
         return (
-          <button
+          // A div, not a <button>: Firefox never starts a drag on a button.
+          <div
             key={i}
-            className={`pad ${has ? '' : 'empty'} ${flash[padKey(song.id, i)] ? 'hit' : ''} ${selected === i ? 'sel' : ''}`}
+            role="button"
+            tabIndex={!has && !pick ? -1 : 0}
+            aria-disabled={!has && !pick}
+            className={`pad ${has ? '' : 'empty'} ${!has && !pick ? 'off' : ''} ${flash[padKey(song.id, i)] ? 'hit' : ''} ${selected === i ? 'sel' : ''}`}
             style={{ '--c': PAD_COLORS[i] } as React.CSSProperties}
-            disabled={!has && !pick}
             draggable={has}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && (has || pick)) {
+                e.preventDefault()
+                e.stopPropagation()
+                pressPad(i)
+              }
+            }}
+            onKeyUp={(e) => (e.key === 'Enter' || e.key === ' ') && releasePad(i)}
             onDragStart={(e) => {
               // Drag a pad onto the playlist to place it.
               e.dataTransfer.setData('application/x-dreamchop-pad', JSON.stringify({ songId: song.id, pad: i }))
               e.dataTransfer.effectAllowed = 'copy'
             }}
-            onPointerDown={() => pressPad(i)}
+            onPointerDown={(e) => e.button === 0 && (has || pick) && pressPad(i)}
             onPointerUp={() => releasePad(i)}
             title={cut?.name}
           >
@@ -67,7 +78,7 @@ export function Pads() {
             {cut?.name && <span className="pad-name">{cut.name}</span>}
             {!has && pick && <span className="pad-plus">+</span>}
             <span className="pad-k">{padKeyLabel(layout, i)}</span>
-          </button>
+          </div>
         )
       })}
     </div>

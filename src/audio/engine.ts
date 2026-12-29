@@ -10,6 +10,8 @@ import { renderSound, type Rendered } from './renderSound'
  * is its song + cut settings combined (see project/sound.ts).
  */
 let master: ReturnType<typeof makeMaster> | null = null
+/** The master if it exists already (does not create it). */
+export const peekMaster = () => master
 const listeners = new Set<(key: string) => void>()
 
 export const padKey = (songId: Id, pad: number) => `${songId}:${pad}`

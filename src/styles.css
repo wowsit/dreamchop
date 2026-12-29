@@ -110,11 +110,11 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 @media (max-width: 760px) { .pad-panel { grid-template-columns: 1fr; } }
 .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 560px; }
 .pad {
-  position: relative; aspect-ratio: 1.25; border: none; border-radius: 8px; background: var(--c);
+  position: relative; display: block; cursor: pointer; outline: none; aspect-ratio: 1.25; border: none; border-radius: 8px; background: var(--c);
   transition: transform 60ms, filter 60ms; user-select: none; touch-action: manipulation;
 }
-.pad:not(:disabled):hover { filter: brightness(0.97); }
-.pad.hit, .pad:not(:disabled):active { transform: scale(0.96); filter: brightness(0.9); }
+.pad:not(.off):hover { filter: brightness(0.97); }
+.pad.hit, .pad:not(.off):active { transform: scale(0.96); filter: brightness(0.9); }
 .pad.sel { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
 .pad.empty { background: var(--bg); opacity: 1; }
 .pad.empty .pad-n, .pad.empty .pad-k { color: var(--ink-3); }
@@ -184,7 +184,7 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .pick-label { display: inline-block; margin: 4px; padding: 0 5px; border-radius: 4px; background: var(--surface); font-size: 11px; font-weight: 600; }
 
 /* song library: one tab per song */
-.library { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.library { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
 .song-tab {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; max-width: 320px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2);
@@ -217,3 +217,15 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .field-row input[type='range'] { width: 100%; margin: 0; }
 .insp-actions { justify-content: flex-start; }
 .inspector { align-self: stretch; justify-content: center; }
+
+.pad.off { cursor: default; }
+.pad:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+
+/* Song view: big, easy-to-grab edges on the selected part. */
+.picker-wave ::part(region-handle) {
+  width: 18px; border: none; background: rgba(38, 35, 47, 0.1); cursor: ew-resize; z-index: 3;
+  display: flex; align-items: center; justify-content: center;
+}
+.picker-wave ::part(region-handle-left) { left: -9px; border-left: none; border-radius: 6px 0 0 6px; box-shadow: inset 3px 0 0 var(--ink); }
+.picker-wave ::part(region-handle-right) { right: -9px; border-right: none; border-radius: 0 6px 6px 0; box-shadow: inset -3px 0 0 var(--ink); }
+.picker-wave ::part(region-handle):hover { background: rgba(38, 35, 47, 0.22); }

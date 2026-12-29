@@ -1,6 +1,21 @@
-import { emptyPads, newProject, useStore, type Cut, type Project } from '../store'
+import { DEFAULT_MASTER, emptyPads, newProject, useStore, type MasterFx, type Cut, type Project, type Song } from '../store'
 import { storage } from '../platform/storage'
 import { decode } from '../audio/load'
+
+/** Stems split before stems were grouped: find their song by name and group them. */
+function linkOldStems(project: Project) {
+  const PARTS: Record<string, NonNullable<Song['stem']>> = { drums: 'drums', bass: 'bass', vocals: 'vocals', 'melody & rest': 'other' }
+  for (const s of project.songs) {
+    if (s.stemOf) continue
+    const m = /^(.*) \((drums|bass|vocals|melody & rest)\)$/.exec(s.name)
+    if (!m) continue
+    const parent = project.songs.find((p) => p !== s && !p.stemOf && !/\((drums|bass|vocals|melody & rest)\)$/.test(p.name) && (p.name === m[1] || p.name.startsWith(m[1])))
+    if (!parent) continue
+    s.stemOf = parent.id
+    s.stem = PARTS[m[2]]
+    s.name = `${parent.name.split(' - ')[0]} (${m[2]})`
+  }
+}
 
 /** Bring the saved project back (or move the old single-song project over), then keep saving. */
 export async function restore() {
@@ -9,6 +24,11 @@ export async function restore() {
   if (!project) project = await migrateLegacy()
   if (!project) return
   st.set({ busy: 'Opening your project…' })
+  linkOldStems(project)
+  // Older projects: Muffle became the Tone knob, and new master controls start neutral.
+  const old = project.master as Partial<MasterFx> & { muffle?: number }
+  project.master = { ...DEFAULT_MASTER, ...old, tone: old.tone ?? -(old.muffle ?? 0) }
+  delete (project.master as { muffle?: number }).muffle
   const media: Record<string, { blob: Blob; buffer: AudioBuffer }> = {}
   for (const song of project.songs) {
     const blob = await storage.loadAudio(song.id)

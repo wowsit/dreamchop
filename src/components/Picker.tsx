@@ -29,6 +29,8 @@ export function Picker() {
   const [zoom, setZoom] = useState(1) // 1 = whole song fits
   const rangeRef = useRef(range)
   rangeRef.current = range
+  /** While true, the selected part plays over and over. */
+  const looping = useRef(false)
 
   useEffect(() => {
     if (!box.current) return
@@ -51,11 +53,14 @@ export function Picker() {
     const zm = wheelZoom(w, box.current, setZoom)
     zoomer.current = zm
 
-    const take = (r: Region) => {
+    // A new selection snaps to the nearest sound start; dragging an edge only nudges it
+    // when a sound starts right there, so small moves stay small.
+    const take = (r: Region, fine = false) => {
       let { start, end } = r
       if (useStore.getState().options.snap) {
-        const s = snapCut(source.buffer, start)
-        const e = snapCut(source.buffer, end)
+        const win = fine ? 0.02 : 0.08
+        const s = snapCut(source.buffer, start, win, win)
+        const e = snapCut(source.buffer, end, win, win)
         if (e - s > 0.05) {
           start = s
           end = e
@@ -63,7 +68,11 @@ export function Picker() {
       }
       r.setOptions({ start, end })
       setRange({ start, end })
-      w.play(start, end) // hear it right away
+      // Hear it right away, on a loop. Changing the edges while it plays keeps it looping.
+      if (!looping.current || !w.isPlaying()) {
+        looping.current = true
+        w.play(start, end)
+      }
     }
 
     w.on('ready', () => {
@@ -87,10 +96,22 @@ export function Picker() {
       sel.current = r
       take(r)
     })
-    reg.on('region-updated', (r) => r === sel.current && take(r))
-    w.on('click', () => w.play()) // click = listen from here
+    reg.on('region-updated', (r) => r === sel.current && take(r, true))
+    w.on('click', () => {
+      looping.current = false // click = listen from here, once
+      w.play()
+    })
     w.on('play', () => setPlaying(true))
-    w.on('pause', () => setPlaying(false))
+    w.on('pause', () => {
+      const r = rangeRef.current
+      // Reached the end of the part: start it again.
+      if (looping.current && r && w.getCurrentTime() >= r.end - 0.03) {
+        w.play(r.start, r.end)
+        return
+      }
+      looping.current = false
+      setPlaying(false)
+    })
 
     w.loadBlob(source.blob).catch(() => {})
     return () => {
@@ -109,6 +130,7 @@ export function Picker() {
   }
 
   function close() {
+    looping.current = false
     ws.current?.pause()
     useStore.getState().set({ picking: null })
   }
@@ -149,8 +171,12 @@ export function Picker() {
   function listen() {
     const w = ws.current
     if (!w) return
-    if (w.isPlaying()) return w.pause()
+    if (w.isPlaying()) {
+      looping.current = false
+      return w.pause()
+    }
     const r = rangeRef.current
+    looping.current = !!r
     if (r) w.play(r.start, r.end)
     else w.play()
   }

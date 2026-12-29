@@ -94,10 +94,30 @@ export function Library() {
       }}
       onDrop={onDrop}
     >
-      {songs.map((s) => {
+      {songs
+        .filter((s) => !s.stemOf || !songs.some((p) => p.id === s.stemOf))
+        .map((s) => {
+          const stems = songs.filter((x) => x.stemOf === s.id).sort((a, b) => STEM_ORDER.indexOf(a.stem!) - STEM_ORDER.indexOf(b.stem!))
+          if (!stems.length) return item(s)
+          return (
+            <div key={s.id} className={`lib-group ${s.id === songId || stems.some((x) => x.id === songId) ? 'on' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
+              {item(s)}
+              <div className="lib-stems" role="group" aria-label={`Stems of ${s.name}`}>
+                {stems.map((x) => item(x, STEM_LABEL[x.stem!] ?? x.name))}
+              </div>
+            </div>
+          )
+        })}
+      <button className="add" onClick={() => set({ adding: true, error: null })}>
+        <span className="plus">+</span> Add song
+      </button>
+    </nav>
+  )
+
+  function item(s: Song, stemLabel?: string) {
         const on = s.id === songId
         return (
-          <div key={s.id} className={`lib-item ${on ? 'on' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
+          <div key={s.id} className={`lib-item ${on ? 'on' : ''} ${stemLabel ? 'stem' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
             {renaming === s.id ? (
               <input
                 className="lib-rename"
@@ -126,11 +146,13 @@ export function Library() {
                 title={s.name}
               >
                 <span className="dot" />
-                <span className="song-tab-name">{s.name}</span>
-                <span className="muted mono">
-                  {s.bpm ? `${Math.round(s.bpm)} BPM` : ''}
-                  {s.key ? ` · ${s.key}` : ''}
-                </span>
+                <span className="song-tab-name">{stemLabel ?? s.name}</span>
+                {!stemLabel && (
+                  <span className="muted mono">
+                    {s.bpm ? `${Math.round(s.bpm)} BPM` : ''}
+                    {s.key ? ` · ${s.key}` : ''}
+                  </span>
+                )}
               </button>
             )}
             {on && renaming !== s.id && (
@@ -159,13 +181,11 @@ export function Library() {
             )}
           </div>
         )
-      })}
-      <button className="add" onClick={() => set({ adding: true, error: null })}>
-        <span className="plus">+</span> Add song
-      </button>
-    </nav>
-  )
+  }
 }
+
+const STEM_ORDER = ['drums', 'bass', 'vocals', 'other']
+const STEM_LABEL: Record<string, string> = { drums: 'Drums', bass: 'Bass', vocals: 'Vocals', other: 'Melody & rest' }
 
 function SongMenu({
   song,
@@ -319,7 +339,7 @@ function SongMenu({
         >
           Song sound
         </button>
-        <button
+        {!song.stemOf && <button
           disabled={!!useStore.getState().busy}
           title="Split this song into drums, bass, vocals and the rest. Each part becomes its own song you can sample."
           onClick={() => {
@@ -328,7 +348,7 @@ function SongMenu({
           }}
         >
           Split into stems
-        </button>
+        </button>}
         <button className="danger" onClick={() => setConfirming(true)}>
           Remove song
         </button>

@@ -38,3 +38,13 @@
 .lib-confirm-btns { display: flex; gap: 8px; }
 .lib-confirm-btns button { height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); }
 .lib-confirm-btns button.danger { background: #b3402f; border-color: #b3402f; color: #fff; }
+
+/* Stems sit in a group under the song they came from. */
+.lib-group { display: inline-flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 11px; vertical-align: top; }
+.lib-group.on { border-color: var(--line-strong); }
+.lib-stems { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 14px; position: relative; }
+.lib-stems::before { content: ''; position: absolute; left: 6px; top: 0; bottom: 12px; border-left: 1px solid var(--line-strong); }
+.lib-item.stem .song-tab { height: 26px; padding: 0 10px; font-size: 12px; }
+.lib-item.stem.on .song-tab { padding-right: 30px; }
+.lib-item.stem .lib-more { top: 0; width: 24px; height: 26px; }
+.lib-item.stem .dot { width: 6px; height: 6px; }

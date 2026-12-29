@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { produce, type Draft } from 'immer'
-import type { Arrangement, Clip, Cut, Id, Media, Project, Song, SoundSettings, Track } from './project/types'
+import type { Arrangement, Clip, Cut, Id, MasterFx, Media, Project, Song, SoundSettings, Track } from './project/types'
 import { NO_FX, clipSound, padSound, uid } from './project/sound'
 
 export * from './project/types'
@@ -41,6 +41,8 @@ export type Options = {
   mp3Kbps: number
 }
 const OPTIONS_KEY = 'dreamchop-options'
+export const DEFAULT_MASTER: MasterFx = { volume: 0, room: 0, tape: 0, tone: 0, glue: 0, width: 1 }
+
 export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320 }
 const loadOptions = (): Options => {
   try {
@@ -90,7 +92,7 @@ export function newArrangement(name: string): Arrangement {
 
 export function newProject(): Project {
   const arr = newArrangement('Arrangement 1')
-  return { version: 3, bpm: 90, songs: [], arrangements: [arr], arrangementId: arr.id, master: { room: 0, tape: 0, muffle: 0 } }
+  return { version: 3, bpm: 90, songs: [], arrangements: [arr], arrangementId: arr.id, master: { ...DEFAULT_MASTER } }
 }
 
 /** Chops are the pieces between cut points (inside the selected section). One per pad. */
