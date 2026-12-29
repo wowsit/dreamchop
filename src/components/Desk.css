@@ -265,3 +265,8 @@ body.desk-drop-bar .win.float[data-drag] { scale: 0.94; opacity: 0.6; }
 .win.float[data-win='output'] .master-out { flex-wrap: wrap; min-width: 0; gap: 8px; }
 .win.float[data-win='output'] .master-vol { min-width: 0; flex: 1 1 60px; }
 .win.float[data-win='output'] .master-vol input[type='range'] { width: 100%; min-width: 0; }
+
+.dock-sort { display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2, #555); opacity: 0.75; }
+.dock-sort:hover { opacity: 1; color: #7c6cdc; }
+.dock-lock.dock-sort { background: transparent; }
+.dock-lock.dock-sort:hover { background: rgba(60, 52, 80, 0.07); }

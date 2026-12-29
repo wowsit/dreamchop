@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { HORIZONTAL, WINDOWS, currentView, horizontalWins, isBuiltIn, keepOnScreen, rescale, availWins, joinsOf, pinAll, snapMove, snapResize, useDesk, type Rect } from '../ui/desk'
+import { HORIZONTAL, WINDOWS, currentView, horizontalWins, isBuiltIn, keepOnScreen, rescale, sortedWins, availWins, joinsOf, pinAll, snapMove, snapResize, useDesk, type Rect } from '../ui/desk'
 import './Desk.css'
 
 const MIN_W = 220
@@ -393,7 +393,10 @@ export function Desk({ children }: { children: ReactNode }) {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const h = Math.max(0, ...Object.values(wins).filter((w) => !w.hidden && w.x !== undefined).map((w) => w.y! + w.h!)) + 40
+  const avail = useSyncExternalStore(availWins.subscribe, availWins.snapshot)
+  const on = new Set(avail.split(','))
+  // Only boxes that show something count: an empty one doesn't stretch the page.
+  const h = Math.max(0, ...Object.entries(wins).filter(([k, w]) => (on.has(k) || k === 'bar') && !w.hidden && w.x !== undefined).map(([, w]) => w.y! + w.h!)) + 12
   return (
     <main className="desk workspace" style={{ minHeight: h }}>
       {children}
@@ -437,6 +440,23 @@ export function Dock() {
         title={locked ? 'Locked: nothing moves. Click to unlock and move boxes' : 'Unlocked: drag boxes by their top edge. Click to lock'}
       >
         {locked ? '🔒' : '🔓'}
+      </button>
+      <button
+        className="dock-lock dock-sort"
+        onClick={() => {
+          pinAll()
+          const now = useDesk.getState().wins
+          const next = sortedWins(now, shown)
+          for (const [k, r] of Object.entries(next)) if (r !== now[k] && r.x !== undefined) glide(k, r)
+        }}
+        title="Auto sort: line up the boxes neatly so they fill the screen"
+        aria-label="Auto sort"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+          <rect x="1" y="1" width="5" height="5" rx="1.2" fill="currentColor" />
+          <rect x="8" y="1" width="5" height="5" rx="1.2" fill="currentColor" />
+          <rect x="1" y="8" width="12" height="5" rx="1.2" fill="currentColor" />
+        </svg>
       </button>
       {open && (
         <div className="dock-menu" role="menu">

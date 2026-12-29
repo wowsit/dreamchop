@@ -9,7 +9,7 @@ function now() {
   const song = currentSong(st)
   return { st, song, media: song ? st.media[song.id] : undefined, zone: song?.section ?? { start: 0, end: 0 }, cuts: song?.sectionCuts ?? [] }
 }
-import { wheelZoom } from '../audio/wheelZoom'
+import { maxPps, wheelZoom } from '../audio/wheelZoom'
 import { detectHits, equalCuts, snapCut, chopsFor } from '../audio/onsets'
 
 /** Recalculate cut points from the current mode and section. */
@@ -203,7 +203,7 @@ export function Waveform() {
     const z = now().zone
     const len = Math.max(0.5, z.end - z.start)
     if (zoomed) {
-      w.zoom(box.current.clientWidth / (len * 1.08))
+      w.zoom(Math.min(maxPps(w.getDuration()), box.current.clientWidth / (len * 1.08)))
       w.setScrollTime(Math.max(0, z.start - len * 0.04))
     } else w.zoom(0)
   }, [zoomed, ready, source])

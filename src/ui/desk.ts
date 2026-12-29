@@ -68,6 +68,48 @@ export function horizontalWins(v: View = currentView()): Wins {
   }
 }
 
+/**
+ * Auto sort: the boxes on screen in tidy rows that fill the screen, with no gaps or overlaps.
+ * Each box keeps its share of the width and each row its share of the height.
+ */
+const ROWS = [['library', 'song', 'pads', 'output'], ['playlist'], ['beat', 'mixer'], ['clip', 'automation']]
+export function sortedWins(wins: Wins, visible: (id: string) => boolean, v: View = currentView()): Wins {
+  const W = Math.max(600, v.w - 24)
+  const x0 = 12 - v.left
+  const H = Math.max(400, v.h - TOP - 12)
+  const on = (id: string) => !wins[id]?.hidden && visible(id)
+  // anything on screen that isn't in a row gets a row of its own
+  const known = new Set(ROWS.flat())
+  const extra = Object.keys(wins).filter((id) => id !== 'bar' && !known.has(id) && on(id))
+  const rows = [...ROWS, ...extra.map((id) => [id])].map((r) => r.filter(on)).filter((r) => r.length)
+  if (!rows.length) return wins
+  const size = (id: string, k: 'w' | 'h', d: number) => wins[id]?.[k] ?? d
+  const want = rows.map((r) => Math.max(...r.map((id) => size(id, 'h', 300))))
+  const free = H - G * (rows.length - 1)
+  const sum = want.reduce((a, b) => a + b, 0)
+  const hs = want.map((h) => Math.max(220, Math.round(sum > 0 ? (h / sum) * free : free / rows.length)))
+  const out: Wins = { ...wins }
+  if (wins.bar?.x !== undefined) out.bar = { ...wins.bar, x: x0, y: 6, w: W, h: 48 }
+  let y = TOP
+  rows.forEach((r, i) => {
+    const room = W - G * (r.length - 1)
+    // the small output box keeps its width; the others share the rest
+    const fixed = r.filter((id) => id === 'output')
+    const flex = r.filter((id) => id !== 'output')
+    const fixedW = fixed.reduce((a, id) => a + Math.min(220, size(id, 'w', 150)), 0)
+    const total = flex.reduce((a, id) => a + size(id, 'w', 400), 0) || 1
+    let x = x0
+    r.forEach((id, j) => {
+      const last = j === r.length - 1
+      const w = id === 'output' ? Math.min(220, size(id, 'w', 150)) : last ? x0 + W - x : Math.round((size(id, 'w', 400) / total) * (room - fixedW))
+      out[id] = { ...out[id], x, y, w, h: hs[i] }
+      x += w + G
+    })
+    y += hs[i] + G
+  })
+  return out
+}
+
 /** Every box fully on screen sideways (and not above the top), so none can get lost. */
 export function keepOnScreen(wins: Wins, v: View = currentView()): Wins {
   const L = 12 - v.left
