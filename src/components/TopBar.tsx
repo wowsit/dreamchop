@@ -7,7 +7,7 @@ import { padSound } from '../project/sound'
 import { Options } from './Options'
 import { exportProject, openProject } from '../project/projectFile'
 
-export function TopBar() {
+export function TopBar({ children }: { children?: React.ReactNode }) {
   const song = useSong()
   const hasSongs = useStore((s) => s.project.songs.length > 0)
   const canUndo = useStore((s) => s.past.length > 0)
@@ -79,6 +79,7 @@ export function TopBar() {
           </button>
         </>
       )}
+      {children}
       <div className="spacer" />
       <button className="btn ghost" onClick={() => projectInput.current?.click()} title="Open a project file (.dreamchop) someone sent you">
         Open

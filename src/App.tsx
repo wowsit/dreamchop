@@ -20,6 +20,7 @@ import * as pl from './project/playlist'
 import { livePosition, togglePlaylist } from './audio/transport'
 import { toggleRecording } from './audio/recorder'
 import { ChopWindow } from './components/ChopWindow'
+import { Desk, Dock, Win } from './components/Desk'
 
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLInputElement | null
@@ -111,7 +112,7 @@ export default function App() {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null
       if (e.button !== 0 || !t?.closest) return
-      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .pl-menu')) return
+      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .win-bar, .win-rs, .dock, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .pl-menu')) return
       stopAllPads()
       backgroundPause()
     }
@@ -127,36 +128,59 @@ export default function App() {
 
   return (
     <div className="app">
-      <TopBar />
       {!hasSongs || adding ? (
-        <Import />
+        <>
+          <TopBar />
+          <Import />
+        </>
       ) : (
-        <main className="workspace">
-          <Library />
-          {hasSong && !pick && !kitOpen && !isKit && <Waveform />}
-          {(hasSong || kitOpen) && (
-            <section className="panel pad-panel">
-              <Pads />
-              {kitOpen ? <KitInspector /> : <PadInspector />}
-              <KitSounds />
-              <PatternStrip />
-            </section>
-          )}
-          {(hasSong || kitOpen) && <TakeEditor />}
-          <Playlist />
+        <>
+          <Desk>
+            <Win id="bar" closable={false}>
+              <TopBar>
+                <Dock />
+              </TopBar>
+            </Win>
+            <Win id="library">
+              <Library />
+            </Win>
+            <Win id="song">{hasSong && !pick && !kitOpen && !isKit && <Waveform />}</Win>
+            <Win id="pads">
+              {(hasSong || kitOpen) && (
+                <section className="panel pad-panel">
+                  <Pads />
+                  {kitOpen ? <KitInspector /> : <PadInspector />}
+                  <KitSounds />
+                  <PatternStrip />
+                </section>
+              )}
+            </Win>
+            <Win id="beat">{(hasSong || kitOpen) && <TakeEditor />}</Win>
+            <Win id="playlist">
+              <Playlist />
+            </Win>
+            <Win id="clip">
+              <ClipInspector />
+            </Win>
+            <Win id="automation">
+              <Automation />
+            </Win>
+            <Win id="mixer">
+              <Mixer />
+            </Win>
+            <Win id="output">
+              {!advanced && (
+                <section className="panel">
+                  <div className="panel-head">
+                    <h2>Output</h2>
+                  </div>
+                  <MasterPanel />
+                </section>
+              )}
+            </Win>
+          </Desk>
           <ChopWindow />
-          <ClipInspector />
-          <Automation />
-          <Mixer />
-          {!advanced && (
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Output</h2>
-              </div>
-              <MasterPanel />
-            </section>
-          )}
-        </main>
+        </>
       )}
       {hasSong && picking && <Picker />}
       <KitChooser />

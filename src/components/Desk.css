@@ -1,0 +1,182 @@
+/* ---------- desk: dots in a grid ---------- */
+html body {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, rgba(60, 52, 80, 0.2) 1.1px, transparent 1.4px);
+  background-size: 22px 22px;
+  background-attachment: fixed;
+}
+.desk {
+  position: relative;
+}
+body.desk-dragging,
+body.desk-dragging * {
+  user-select: none !important;
+  cursor: grabbing !important;
+}
+
+/* ---------- boxes ---------- */
+.win {
+  position: relative;
+}
+/* In the page (never moved): looks exactly like before. */
+.win.flow > .win-body > * {
+  min-width: 0;
+}
+/* Floating: the window is the card, with a Mac-like shadow. */
+.win.float {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid rgba(60, 52, 80, 0.16);
+  border-radius: var(--r, 12px);
+  box-shadow: 0 6px 22px rgba(30, 24, 45, 0.1), 0 1px 3px rgba(30, 24, 45, 0.08);
+}
+.win.float.top {
+  box-shadow: 0 16px 44px rgba(30, 24, 45, 0.2), 0 2px 6px rgba(30, 24, 45, 0.1);
+}
+.win.float > .win-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-radius: inherit;
+}
+.win.float > .win-body > .panel,
+.win.float > .win-body > section,
+.win.float > .win-body > nav {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+.win.float > .win-body > .library {
+  padding: 12px;
+}
+.win.max {
+  position: fixed;
+  left: 12px !important;
+  top: 60px !important;
+  width: auto !important;
+  height: auto !important;
+  right: 12px;
+  bottom: 12px;
+}
+
+/* No title bar: a thin grab strip on the top edge, and tiny lights in the corner on hover. */
+.win-grab {
+  position: absolute;
+  left: 16px;
+  right: 44px;
+  top: -4px;
+  height: 12px;
+  z-index: 4;
+  cursor: grab;
+}
+.win-lights {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 5;
+  display: flex;
+  gap: 5px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.win:hover > .win-lights {
+  opacity: 1;
+}
+.win-light {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 0.5px solid rgba(0, 0, 0, 0.18);
+  padding: 0;
+  cursor: pointer;
+}
+.win-light.red { background: #ff5f57; }
+.win-light.green { background: #28c840; }
+.panel-head {
+  cursor: grab;
+}
+.panel-head :is(button, input, select, label, a) {
+  cursor: pointer;
+}
+
+/* resize edges */
+.win-rs { position: absolute; z-index: 3; }
+.win-rs-l, .win-rs-r { top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; }
+.win-rs-l { left: -3px; }
+.win-rs-r { right: -3px; }
+.win-rs-b { left: 12px; right: 12px; bottom: -3px; height: 7px; cursor: ns-resize; }
+.win-rs-bl, .win-rs-br { width: 14px; height: 14px; bottom: -3px; }
+.win-rs-bl { left: -3px; cursor: nesw-resize; }
+.win-rs-br { right: -3px; cursor: nwse-resize; }
+.win.flow > .win-rs { display: none; }
+
+/* In the page the library list fills the width in columns. */
+.win.flow .library.list .lib-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  column-gap: 8px;
+}
+.win.flow .library.list .lib-section-head {
+  grid-column: 1 / -1;
+}
+.win.flow .library.list .kit-tab {
+  width: auto;
+  align-self: flex-start;
+}
+.win.flow .library.list .lib-add {
+  align-self: flex-start;
+  width: 200px;
+}
+
+/* ---------- window list, inside the top bar (looks like the rest of it) ---------- */
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dock-item {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--ink-2, #555);
+  cursor: pointer;
+}
+/* On screen: grayed out. Put away: shown normally, to bring it back. */
+.dock-item { color: var(--ink-3, #aaa); }
+.dock-item:hover { background: rgba(60, 52, 80, 0.07); color: var(--ink-2, #555); }
+.dock-item.off { color: var(--ink, #222); font-weight: 600; }
+.dock-layouts { font-size: 12px; height: 26px; margin-left: 6px; }
+.win[data-win='bar'].float > .win-body > .topbar { padding: 0 14px; }
+.win[data-win='bar'].float { height: auto !important; }
+.win[data-win='bar'] > .win-body { overflow: visible !important; }
+.topbar { cursor: grab; }
+.topbar :is(button, input, select, a, label) { cursor: pointer; }
+
+/* ---------- joined windows read as one ---------- */
+.win.float.joined { box-shadow: 0 6px 20px rgba(30, 24, 45, 0.08); }
+.win.float.join-l { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: rgba(60, 52, 80, 0.07); }
+.win.float.join-r { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-color: rgba(60, 52, 80, 0.07); }
+.win.float.join-t { border-top-left-radius: 0; border-top-right-radius: 0; border-top-color: rgba(60, 52, 80, 0.07); }
+.win.float.join-b { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: rgba(60, 52, 80, 0.07); }
+
+/* Each box keeps its own layers (a sticky playlist ruler can't show through a floating box). */
+.win { isolation: isolate; }
+.win.flow { z-index: 1; }
+/* Dragging a box onto the top bar: the bar shows it will take it. */
+body.desk-drop-bar [data-win='bar'] > .win-body > .topbar {
+  outline: 2px dashed #7c6cdc;
+  outline-offset: -2px;
+  border-radius: 10px;
+  background: rgba(124, 108, 220, 0.08);
+}
+body.desk-drop-bar .win.float.top { opacity: 0.55; }

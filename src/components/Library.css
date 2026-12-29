@@ -54,3 +54,30 @@
 
 .add-kit { display: inline-flex; gap: 4px; }
 .add-kit .add-folder { padding-inline: 8px; }
+
+/* ---------- tight list in sections ---------- */
+.library.list { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 1px; align-items: stretch; }
+.library.list .lib-item { display: flex; width: 100%; }
+.library.list .song-tab { width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 12.5px; gap: 7px; justify-content: flex-start; box-shadow: none; }
+.library.list .song-tab:hover { background: rgba(60, 52, 80, 0.06); }
+.library.list .song-tab.on { background: color-mix(in srgb, var(--c, #7c6cdc) 16%, transparent); }
+.library.list .song-tab .muted { margin-left: auto; font-size: 10.5px; }
+.library.list .lib-item.on .song-tab { padding-right: 30px; }
+.library.list .lib-more { height: 26px; top: 0; }
+.library.list .kit-tab { margin-bottom: 4px; }
+.library.list .kit-tab.on { background: rgba(60, 52, 80, 0.1); }
+.library.list .lib-group { display: flex; border: 0; padding: 0; gap: 1px; border-radius: 0; }
+.library.list .lib-stems { flex-direction: column; flex-wrap: nowrap; gap: 0; padding-left: 16px; }
+.library.list .lib-stems::before { left: 11px; bottom: 10px; }
+.library.list .lib-item.stem .song-tab { height: 22px; font-size: 11.5px; padding: 0 8px; }
+.library.list .lib-item.stem .lib-more { height: 22px; }
+.lib-section { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; }
+.lib-section-head { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px; border: 0; background: none; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3, #999); cursor: pointer; text-align: left; }
+.lib-section-head:hover { color: var(--ink-2, #555); }
+.lib-caret { width: 10px; font-size: 9px; }
+.lib-count { margin-left: auto; font-weight: 500; }
+.lib-add { position: relative; margin-top: 8px; }
+.lib-add .add { width: 100%; height: 28px; justify-content: center; }
+.lib-add-menu { position: absolute; left: 0; right: 0; top: 32px; z-index: 5; display: flex; flex-direction: column; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px rgba(30, 24, 45, 0.15); }
+.lib-add-menu button { text-align: left; height: 28px; padding: 0 10px; border: 0; background: none; border-radius: 6px; font-size: 12.5px; cursor: pointer; }
+.lib-add-menu button:hover { background: rgba(60, 52, 80, 0.07); }

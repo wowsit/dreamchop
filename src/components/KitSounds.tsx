@@ -68,7 +68,7 @@ export function KitSounds() {
         <span className="muted mono">{kit.sounds.length}</span>
         <div className="seg">
           {ROLE_FILTERS.map((f) => (
-            <button key={f.k} className={`btn ghost small ${filter === f.k ? 'on' : ''}`} onClick={() => setFilter(f.k)}>
+            <button key={f.k} className={`ks-chip ${filter === f.k ? 'on' : ''}`} onClick={() => setFilter(f.k)}>
               {f.l}
             </button>
           ))}
@@ -93,7 +93,9 @@ export function KitSounds() {
             }}
           >
             <i data-role={s.role ?? 'other'} />
-            {s.name}
+            <span className="kit-sound-name">{s.name}</span>
+            {s.group && <span className="kit-sound-group">{s.group}</span>}
+            <span className="kit-sound-len">{(s.end - s.start).toFixed(1)}s</span>
           </div>
         ))}
       </div>

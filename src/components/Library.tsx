@@ -33,6 +33,12 @@ export function Library() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [dropping, setDropping] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
+  const [folded, setFoldedState] = useState<string[]>(() => JSON.parse(localStorage.getItem('dreamchop.libFolded') ?? '[]'))
+  const setFolded = (v: string[]) => {
+    setFoldedState(v)
+    localStorage.setItem('dreamchop.libFolded', JSON.stringify(v))
+  }
 
   const pick = (id: string) => set({ songId: id, kitOpen: false, selectedPad: null, editing: null, picking: null })
   const kitOpen = useStore((s) => s.kitOpen)
@@ -103,7 +109,7 @@ export function Library() {
 
   return (
     <nav
-      className={`library ${dropping ? 'drop' : ''}`}
+      className={`library list ${dropping ? 'drop' : ''}`}
       aria-label="Songs"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
@@ -126,34 +132,29 @@ export function Library() {
         </span>
         <span className="song-tab-name">Kit</span>
       </button>
-      {songs
-        .filter((s) => !s.stemOf || !songs.some((p) => p.id === s.stemOf))
-        .map((s) => {
-          const stems = songs.filter((x) => x.stemOf === s.id).sort((a, b) => STEM_ORDER.indexOf(a.stem!) - STEM_ORDER.indexOf(b.stem!))
-          if (!stems.length) return item(s)
-          return (
-            <div key={s.id} className={`lib-group ${!kitOpen && (s.id === songId || stems.some((x) => x.id === songId)) ? 'on' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
-              {item(s)}
-              <div className="lib-stems" role="group" aria-label={`Stems of ${s.name}`}>
-                {stems.map((x) => item(x, STEM_LABEL[x.stem!] ?? x.name))}
-              </div>
-            </div>
-          )
-        })}
-      <button className="add" onClick={() => set({ adding: true, error: null })}>
-        <span className="plus">+</span> Add song
-      </button>
-      <button className="add" onClick={() => newBeat(newDrumKit('kanyesoul'), 'kanyesoul')} title="A drum kit made in DreamChop, with a beat to start from">
-        <span className="plus">+</span> Drums
-      </button>
-      <span className="add-kit">
-        <button className="add" onClick={() => kitFolder.current?.click()} title="Upload a drum kit: choose its folder (sounds in it, or in folders like Kick, Snare, Hi Hat)">
-          <span className="plus">+</span> Drum kit
+      {section('songs', 'Songs', songs.filter((s) => !isKitSong(s) && (!s.stemOf || !songs.some((p) => p.id === s.stemOf))))}
+      {section('kits', 'Drum kits', songs.filter((s) => isKitSong(s)))}
+      <div className="lib-add">
+        <button className="add" onClick={() => setAddOpen(!addOpen)} aria-expanded={addOpen} title="Add a song or a drum kit">
+          <span className="plus">+</span> Add
         </button>
-        <button className="add add-folder" onClick={() => kitFiles.current?.click()} title="Upload a drum kit from sound files or a .zip" aria-label="Upload a drum kit from files or a zip">
-          🗜
-        </button>
-      </span>
+        {addOpen && (
+          <div className="lib-add-menu" role="menu" onClick={() => setAddOpen(false)}>
+            <button role="menuitem" onClick={() => set({ adding: true, error: null })}>
+              Song
+            </button>
+            <button role="menuitem" onClick={() => newBeat(newDrumKit('kanyesoul'), 'kanyesoul')} title="A drum kit made in DreamChop, with a beat to start from">
+              New drums
+            </button>
+            <button role="menuitem" onClick={() => kitFolder.current?.click()} title="Choose a kit folder (sounds in it, or in folders like Kick, Snare, Hi Hat)">
+              Drum kit folder
+            </button>
+            <button role="menuitem" onClick={() => kitFiles.current?.click()} title="Sound files or a .zip">
+              Drum kit files / zip
+            </button>
+          </div>
+        )}
+      </div>
       <input
         ref={kitFiles}
         type="file"
@@ -177,6 +178,33 @@ export function Library() {
       />
     </nav>
   )
+
+  function section(id: string, title: string, list: Song[]) {
+    if (!list.length) return null
+    const open = !folded.includes(id)
+    return (
+      <div className="lib-section">
+        <button className="lib-section-head" onClick={() => setFolded(open ? [...folded, id] : folded.filter((x) => x !== id))} aria-expanded={open}>
+          <span className="lib-caret">{open ? '▾' : '▸'}</span>
+          {title}
+          <span className="lib-count">{list.length}</span>
+        </button>
+        {open &&
+          list.map((s) => {
+            const stems = songs.filter((x) => x.stemOf === s.id).sort((a, b) => STEM_ORDER.indexOf(a.stem!) - STEM_ORDER.indexOf(b.stem!))
+            if (!stems.length) return item(s)
+            return (
+              <div key={s.id} className={`lib-group ${!kitOpen && (s.id === songId || stems.some((x) => x.id === songId)) ? 'on' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
+                {item(s)}
+                <div className="lib-stems" role="group" aria-label={`Stems of ${s.name}`}>
+                  {stems.map((x) => item(x, STEM_LABEL[x.stem!] ?? x.name))}
+                </div>
+              </div>
+            )
+          })}
+      </div>
+    )
+  }
 
   function item(s: Song, stemLabel?: string) {
         const on = s.id === songId && !kitOpen
@@ -248,6 +276,7 @@ export function Library() {
   }
 }
 
+const isKitSong = (s: Song) => !!(s.drums || s.sounds)
 const STEM_ORDER = ['drums', 'bass', 'vocals', 'other']
 const STEM_LABEL: Record<string, string> = { drums: 'Drums', bass: 'Bass', vocals: 'Vocals', other: 'Melody & rest' }
 
