@@ -86,6 +86,7 @@ export function Picker() {
     return c ? { start: c.start, end: c.end } : null
   })
   const [playing, setPlaying] = useState(false)
+  const [lenPlaying, setLenPlaying] = useState(false)
   const [zoom, setZoom] = useState(1) // 1 = whole song fits
   /** Pixels per second and scroll of the waveform, so the flags can follow it. */
   const [view, setView] = useState({ pps: 0, scroll: 0 })
@@ -322,19 +323,47 @@ export function Picker() {
     if (next !== undefined) setLengthTo(next)
   }
   /** Hear the part at the new length (the waveform above always plays it as it is). */
+  /** The "hear it at this length" sound: only ever one at a time. */
+  const lenPlayer = useRef<Tone.Player | null>(null)
+  const lenRun = useRef(0)
+  function stopLength() {
+    lenRun.current++
+    const pl = lenPlayer.current
+    lenPlayer.current = null
+    if (pl) {
+      pl.onstop = () => {}
+      try {
+        pl.stop()
+      } catch {
+        /* not started */
+      }
+      pl.dispose()
+    }
+    setLenPlaying(false)
+  }
+  useEffect(() => stopLength, [])
   async function hearLength() {
     const r = rangeRef.current
     if (!r) return
+    // Pressed while it plays: stop.
+    if (lenPlayer.current) return stopLength()
+    stopLength()
+    const run = lenRun.current
     ws.current?.pause()
     looping.current = false
     const old = currentSong(useStore.getState())?.pads[pad]?.sound ?? {}
     const sound = combine(song.sound, { ...old, stretch: stretchFor(r, old) })
     await wake()
     const out = await renderSound(source.buffer, r, sound, song.bpm, project.bpm)
+    if (run !== lenRun.current) return // pressed again (or something else played) meanwhile
     const pl = new Tone.Player(out.buffer).connect(getMaster().input)
     pl.playbackRate = out.rate
     pl.volume.value = sound.gain
-    pl.onstop = () => pl.dispose()
+    pl.onstop = () => {
+      if (lenPlayer.current === pl) stopLength()
+    }
+    lenPlayer.current = pl
+    setLenPlaying(true)
     pl.start()
   }
 
@@ -363,6 +392,7 @@ export function Picker() {
   function listen() {
     const w = ws.current
     if (!w) return
+    stopLength()
     const m = markRef.current
     if (w.isPlaying()) {
       looping.current = false
@@ -388,15 +418,28 @@ export function Picker() {
   // Space listens, Enter keeps it, Esc closes.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Space') listen()
+      if (e.code === 'Space') {
+        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
+        listen()
+      }
       else if (e.key === 'Enter') confirm()
       else if (e.key === 'Escape') close()
       else return
       e.preventDefault()
       e.stopImmediatePropagation()
     }
+    // Space also "clicks" the button last pressed when the key comes up (Firefox): stop that.
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    window.addEventListener('keyup', onUp, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('keyup', onUp, true)
+    }
   })
 
   /** Top strip moves the start (green), bottom strip the end (orange); drag along to keep moving it. */
@@ -506,8 +549,8 @@ export function Picker() {
               </button>
               {(
                 <>
-                  <button className="icon-btn small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={hearLength} aria-label="Hear it at this length" title="Hear it at this length">
-                    <PlayIcon />
+                  <button className="icon-btn small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={hearLength} aria-label={lenPlaying ? 'Stop' : 'Hear it at this length'} title="Hear it at this length">
+                    {lenPlaying ? <PauseIcon /> : <PlayIcon />}
                   </button>
                   <button className="btn ghost small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={() => setLengthTo(null)} title="Back to its own length">
                     As is
