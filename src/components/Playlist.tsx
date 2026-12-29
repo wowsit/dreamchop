@@ -7,6 +7,7 @@ import { getMaster, getSound, wake } from '../audio/engine'
 import { livePosition, seek, togglePlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from './Waveform'
 import { SoundEditor } from './SoundEditor'
+import { RecordControls } from './Record'
 import './Playlist.css'
 
 export const TRACK_H = 56
@@ -205,18 +206,24 @@ export function Playlist() {
       setPpb(next)
       requestAnimationFrame(() => (sc.scrollLeft = Math.max(0, beat * next - (x - sc.scrollLeft))))
     }
-    let pan: { x: number; y: number; l: number; t: number } | null = null
+    // Middle button: drag = move around; click on a clip (without moving) = delete it.
+    let pan: { x: number; y: number; l: number; t: number; clip: string | null; moved: boolean } | null = null
     const down = (e: MouseEvent) => {
       if (e.button !== 1) return
       e.preventDefault()
-      pan = { x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }
+      const clip = (e.target as HTMLElement).closest<HTMLElement>('[data-clip-id]')?.dataset.clipId ?? null
+      pan = { x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop, clip, moved: false }
     }
     const move = (e: MouseEvent) => {
       if (!pan) return
+      if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 4) pan.moved = true
       sc.scrollLeft = pan.l - (e.clientX - pan.x)
       sc.scrollTop = pan.t - (e.clientY - pan.y)
     }
-    const up = () => (pan = null)
+    const up = (e: MouseEvent) => {
+      if (pan && e.button === 1 && !pan.moved && pan.clip) pl.deleteClips([pan.clip])
+      pan = null
+    }
     sc.addEventListener('wheel', onWheel, { passive: false })
     sc.addEventListener('mousedown', down)
     window.addEventListener('mousemove', move)
@@ -412,6 +419,7 @@ export function Playlist() {
         <button className="icon-btn" onClick={() => togglePlaylist()} aria-label={playing ? 'Stop' : 'Play'} title="Play / stop (Space)">
           {playing ? <StopIcon /> : <PlayIcon />}
         </button>
+        <RecordControls />
         <span className="mono muted pos">{fmtPos(arr, playhead)}</span>
         <label className="num" title="Tempo of the whole playlist">
           <input
@@ -752,6 +760,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
   return (
     <div
       ref={el}
+      data-clip-id={clip.id}
       className={`pl-clip ${selected ? 'sel' : ''} ${!cut ? 'missing' : ''} ${label ? 'dragging' : ''}`}
       style={{ left: clip.start * ppb, top: top + 2, width: w, height: H, '--c': color, '--s': song?.color ?? '#999' } as React.CSSProperties}
       onPointerDown={(e) => (e.altKey && e.button === 0 ? onGainDown(e) : onPointerDown(e))}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { recordPress, recordRelease } from '../audio/recorder'
 import { NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore } from '../store'
 import { hit, onHit, padKey, release } from '../audio/engine'
 import { padSound } from '../project/sound'
@@ -16,11 +17,14 @@ export function pressPad(i: number) {
     return
   }
   hit(song.id, i)
+  recordPress(song.id, i)
   st.set({ selectedPad: i, editing: { level: 'cut', pad: i } })
 }
 export function releasePad(i: number) {
   const song = currentSong(useStore.getState())
-  if (song) release(song.id, i)
+  if (!song) return
+  release(song.id, i)
+  recordRelease(song.id, i)
 }
 
 export function Pads() {

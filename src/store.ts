@@ -39,11 +39,19 @@ export type Options = {
   follow: boolean
   /** MP3 export quality in kbps. */
   mp3Kbps: number
+  /** Recording: count-in length in bars (0 = none). */
+  recCountIn: number
+  /** Recording: metronome click while recording. */
+  recClick: boolean
+  /** Recording: 0 = snap exactly to the grid, 1 = keep your own timing. */
+  recFeel: number
+  /** Recording: how long you hold a pad sets the clip's length. */
+  recHold: boolean
 }
 const OPTIONS_KEY = 'dreamchop-options'
 export const DEFAULT_MASTER: MasterFx = { volume: 0, room: 0, tape: 0, tone: 0, glue: 0, width: 1 }
 
-export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320 }
+export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: false }
 const loadOptions = (): Options => {
   try {
     return { ...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') }
@@ -133,6 +141,12 @@ type State = {
   /** What the sound editor shows. */
   editing: Editing
   playing: boolean
+  /** Recording pad presses into the playlist. */
+  recording: boolean
+  /** Beats left in the count-in (0 = none). */
+  countIn: number
+  /** The track recordings go onto (null = the first track). */
+  recTrack: Id | null
   /** Playlist position in beats. */
   playhead: number
   busy: string | null
@@ -175,6 +189,9 @@ export const useStore = create<State>((set, get) => ({
   selectedClips: [],
   editing: null,
   playing: false,
+  recording: false,
+  countIn: 0,
+  recTrack: null,
   playhead: 0,
   busy: null,
   error: null,

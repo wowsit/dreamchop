@@ -97,6 +97,7 @@ function Shortcuts({ layout }: { layout: Opts['layout'] }) {
       title: 'Everywhere',
       items: [
         [['Space'], 'Play / stop the playlist'],
+        [['Shift R'], 'Record / stop recording'],
         [['Ctrl Z'], 'Undo'],
         [['Ctrl Shift Z', 'Ctrl Y'], 'Redo'],
         [['Alt ←', 'Alt →'], 'Previous / next song'],
@@ -120,6 +121,7 @@ function Shortcuts({ layout }: { layout: Opts['layout'] }) {
         [['Alt T'], 'Add a marker at the playhead'],
         [['Double-click clip'], "Edit the clip's sound"],
         [['Right-click'], 'Clip menu'],
+        [['Middle-click clip'], 'Delete it'],
         [['Alt + drag clip'], 'Clip volume'],
         [['Ctrl + click'], 'Add to the selection'],
       ],

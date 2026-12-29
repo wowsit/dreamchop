@@ -14,6 +14,8 @@ let token = 0
 let startedAt = 0
 
 export const trackChain = (id: Id) => chains.get(id)
+/** The beat the last playback started from. */
+export const startBeat = () => startedAt
 export const allTrackChains = () => chains
 
 /**
@@ -102,23 +104,48 @@ function applyLoop() {
   t.loopEnd = beatsToSeconds(arr.loop.end, s.project.bpm)
 }
 
-export async function playPlaylist(fromBeat?: number) {
+/** Called with the audio time of each count-in beat (for the metronome click). */
+let countInClick: ((time: number, beat: number) => void) | null = null
+export const setCountInClick = (f: typeof countInClick) => (countInClick = f)
+let countTimer: ReturnType<typeof setInterval> | undefined
+
+/**
+ * Start the playlist. With countIn (beats), clicks that many beats first and then starts,
+ * so you can come in on time.
+ */
+export async function playPlaylist(fromBeat?: number, opts: { countIn?: number } = {}) {
   await wake()
   const s = useStore.getState()
   const t = Tone.getTransport()
   t.stop()
+  clearInterval(countTimer)
   t.bpm.value = s.project.bpm
   const from = fromBeat ?? s.playhead
   startedAt = from
   if (!(await schedule())) return
   applyLoop()
-  t.start('+0.05', beatsToSeconds(from, s.project.bpm))
-  useStore.setState({ playing: true })
+  const beat = 60 / s.project.bpm
+  const n = Math.max(0, Math.round(opts.countIn ?? 0))
+  const at = Tone.now() + 0.05
+  for (let i = 0; i < n; i++) countInClick?.(at + i * beat, i)
+  t.start(at + n * beat, beatsToSeconds(from, s.project.bpm))
+  useStore.setState({ playing: true, countIn: n })
+  if (n) {
+    // Show the beats counting down.
+    countTimer = setInterval(() => {
+      const left = Math.ceil((at + n * beat - Tone.now()) / beat)
+      if (left <= 0 || !useStore.getState().playing) {
+        clearInterval(countTimer)
+        useStore.setState({ countIn: 0 })
+      } else if (left !== useStore.getState().countIn) useStore.setState({ countIn: left })
+    }, 30)
+  }
 }
 
 export function stopPlaylist() {
   Tone.getTransport().stop()
-  useStore.setState({ playing: false, playhead: startedAt })
+  clearInterval(countTimer)
+  useStore.setState({ playing: false, recording: false, countIn: 0, playhead: startedAt })
 }
 
 export function togglePlaylist() {
@@ -139,6 +166,26 @@ export function livePosition(): number {
   return secondsToBeats(Tone.getTransport().seconds, s.project.bpm)
 }
 
+/**
+ * The beat you were hearing at this moment: the transport runs a little ahead of the
+ * speakers (look-ahead and output latency), so this looks back by that much.
+ */
+export function heardPosition(): number {
+  const s = useStore.getState()
+  if (!s.playing) return s.playhead
+  const t = Tone.getTransport()
+  const ctx = Tone.getContext().rawContext as AudioContext
+  const latency = (ctx.outputLatency || ctx.baseLatency || 0) as number
+  const sec = t.getSecondsAtTime(Tone.immediate()) - latency
+  let beat = secondsToBeats(sec, s.project.bpm)
+  if (t.loop) {
+    const ls = secondsToBeats(Number(t.loopStart), s.project.bpm)
+    const le = secondsToBeats(Number(t.loopEnd), s.project.bpm)
+    if (beat < ls && le > ls) beat += le - ls
+  }
+  return beat
+}
+
 // Keep playback in sync with edits.
 let pending: ReturnType<typeof setTimeout> | undefined
 useStore.subscribe((s, prev) => {
@@ -151,7 +198,8 @@ useStore.subscribe((s, prev) => {
   const changed =
     a.clips !== b.clips || a.clipSounds !== b.clipSounds || s.project.songs !== prev.project.songs || s.project.bpm !== prev.project.bpm || a.tracks.length !== b.tracks.length
   if (a.loop !== b.loop) applyLoop()
-  if (!changed) return
+  // While recording, new clips are put on the timeline by the recorder: no restart.
+  if (!changed || s.recording) return
   clearTimeout(pending)
   pending = setTimeout(() => {
     if (useStore.getState().playing) playPlaylist(livePosition())

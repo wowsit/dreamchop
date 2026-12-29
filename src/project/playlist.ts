@@ -10,14 +10,14 @@ export const grid = () => st().options.grid
 export const snap = (beat: number) => (grid() >= 0 ? snapBeat(currentArrangement(st()), beat, grid()) : beat)
 
 /** Place a pad on a track. Its length is the pad's sound length (in beats at the project tempo). */
-export function addClip(songId: Id, pad: number, trackId: Id, beat: number, seconds: number) {
+export function addClip(songId: Id, pad: number, trackId: Id, beat: number, seconds: number, key?: string) {
   const id = uid()
   st().update((p) => {
     const arr = arrOf(p)
     const soundRef = uid()
     arr.clipSounds[soundRef] = {}
     arr.clips.push({ id, trackId, songId, pad, start: Math.max(0, beat), length: Math.max(0.0625, secondsToBeats(seconds, p.bpm)), offset: 0, soundRef })
-  })
+  }, key)
   st().set({ selectedClips: [id] })
   return id
 }

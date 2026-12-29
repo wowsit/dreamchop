@@ -12,6 +12,7 @@ import { Mixer } from './components/Mixer'
 import { Automation } from './components/Automation'
 import * as pl from './project/playlist'
 import { livePosition, togglePlaylist } from './audio/transport'
+import { toggleRecording } from './audio/recorder'
 
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLInputElement | null
@@ -45,6 +46,10 @@ export default function App() {
       const ctrl = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
       // Playlist shortcuts.
+      if (e.shiftKey && !ctrl && k === 'r' && !e.repeat) {
+        e.preventDefault()
+        return void toggleRecording()
+      }
       if (e.code === 'Space' && !e.repeat) {
         e.preventDefault()
         return void togglePlaylist()
