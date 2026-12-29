@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSong, useStore } from '../store'
 import { download, wavBlob } from '../audio/render'
-import { buildBuffer } from '../audio/engine'
+import { renderForExport } from '../audio/renderSound'
 import { padSound } from '../project/sound'
 import { Options } from './Options'
 
@@ -28,7 +28,13 @@ export function TopBar() {
     if (!media) return
     song.pads.forEach((c, i) => {
       if (!c) return
-      setTimeout(() => download(wavBlob(buildBuffer(media.buffer, c.start, c.end, padSound(song, i))), `${song.name} - ${c.name ?? `pad ${i + 1}`}.wav`), i * 250)
+      setTimeout(
+        () =>
+          renderForExport(media.buffer, c, padSound(song, i), song.bpm, st.project.bpm).then((b) =>
+            download(wavBlob(b), `${song.name} - ${c.name ?? `pad ${i + 1}`}.wav`),
+          ),
+        i * 250,
+      )
     })
   }
 

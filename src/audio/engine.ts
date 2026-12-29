@@ -1,6 +1,9 @@
 import * as Tone from 'tone'
 import { soundOfPad, useStore, type Id, type SoundSettings } from '../store'
+import { combine } from '../project/sound'
+import type { SoundPatch } from '../project/types'
 import { makeMaster, sliceBuffer } from './sounds'
+import { renderSound, type Rendered } from './renderSound'
 
 /**
  * The live audio engine (Tone.js). Pads of any song can be played; each pad's sound
@@ -32,10 +35,11 @@ export async function wake() {
 
 // ---------- pad voices ----------
 
-type Voice = { player: Tone.Player; panner: Tone.Panner; sig: string }
+/** A pad's player. The rendered buffer arrives asynchronously (renderSound caches it). */
+type Voice = { sig: string; panner: Tone.Panner; player: Tone.Player | null; ready: Promise<void>; token: number; dead: boolean }
 const voices = new Map<string, Voice>()
 
-/** Turn a cut + its settings into the buffer that plays. Replaced by renderSound in phase 2. */
+/** Quick slice + fades, no stretching (sync). Kept for callers that need an instant buffer. */
 export function buildBuffer(buf: AudioBuffer, start: number, end: number, s: SoundSettings): AudioBuffer {
   const out = sliceBuffer(buf, start, end, s.reverse)
   const sr = out.sampleRate
@@ -49,35 +53,72 @@ export function buildBuffer(buf: AudioBuffer, start: number, end: number, s: Sou
   return out
 }
 
-function voiceFor(songId: Id, pad: number): Voice | null {
+/** The rendered sound of a pad (song + cut, plus an optional clip-level patch). */
+export function getSound(songId: Id, pad: number, extra?: SoundPatch): Promise<Rendered> {
   const st = useStore.getState()
   const song = st.project.songs.find((s) => s.id === songId)
   const cut = song?.pads[pad]
   const media = st.media[songId]
+  if (!song || !cut || !media) return Promise.reject(new Error('No sound on this pad'))
+  const sound = combine(song.sound, cut.sound, extra)
+  return renderSound(media.buffer, cut, sound, song.bpm, st.project.bpm)
+}
+
+function disposeVoice(v: Voice) {
+  v.dead = true
+  v.player?.stop()
+  v.player?.dispose()
+  v.panner.dispose()
+}
+
+function voiceFor(songId: Id, pad: number): Voice | null {
+  const st = useStore.getState()
+  const song = st.project.songs.find((s) => s.id === songId)
+  const cut = song?.pads[pad]
   const sound = soundOfPad(st, songId, pad)
-  if (!song || !cut || !media || !sound) return null
+  if (!song || !cut || !st.media[songId] || !sound) return null
   const key = padKey(songId, pad)
-  const sig = JSON.stringify([cut.start, cut.end, sound])
+  // Gain and pan are live; everything else needs a new render.
+  const { gain, pan, mode, ...rest } = sound
+  void mode
+  const sig = JSON.stringify([cut.start, cut.end, rest, song.bpm, st.project.bpm, st.media[songId].buffer.length])
   const old = voices.get(key)
-  if (old && old.sig === sig) return old
-  old?.player.dispose()
-  old?.panner.dispose()
-  const panner = new Tone.Panner(sound.pan).connect(getMaster().input)
-  const player = new Tone.Player(buildBuffer(media.buffer, cut.start, cut.end, sound)).connect(panner)
-  player.playbackRate = Math.pow(2, sound.pitch / 12)
-  player.volume.value = sound.gain
-  const v = { player, panner, sig }
+  if (old && old.sig === sig) {
+    old.panner.pan.value = pan
+    if (old.player) old.player.volume.value = gain
+    return old
+  }
+  if (old) disposeVoice(old)
+  const panner = new Tone.Panner(pan).connect(getMaster().input)
+  const v: Voice = { sig, panner, player: null, ready: Promise.resolve(), token: 0, dead: false }
+  v.ready = getSound(songId, pad).then(({ buffer, rate }) => {
+    if (v.dead) return
+    const player = new Tone.Player(buffer).connect(panner)
+    player.playbackRate = rate
+    player.volume.value = gain
+    v.player = player
+  })
+  v.ready.catch(() => {
+    if (voices.get(key) === v) voices.delete(key)
+  })
   voices.set(key, v)
   return v
 }
 
-/** Play a pad now (or at a scheduled time). */
+/** Play a pad now (or at a scheduled time). Plays as soon as its sound is rendered. */
 export function trigger(songId: Id, pad: number, time?: number) {
   const v = voiceFor(songId, pad)
   if (!v) return
   const t = time ?? Tone.now()
-  if (v.player.state === 'started') v.player.stop(t)
-  v.player.start(t)
+  const token = ++v.token
+  const play = (at: number) => {
+    const player = v.player
+    if (!player || v.dead || token !== v.token) return
+    if (player.state === 'started') player.stop(at)
+    player.start(at)
+  }
+  if (v.player) play(t)
+  else v.ready.then(() => play(Math.max(t, Tone.now())), () => {})
 }
 
 export function hit(songId: Id, pad: number) {
@@ -89,10 +130,37 @@ export function hit(songId: Id, pad: number) {
 export function release(songId: Id, pad: number) {
   const sound = soundOfPad(useStore.getState(), songId, pad)
   if (sound?.mode !== 'gate') return
-  voices.get(padKey(songId, pad))?.player.stop()
+  const v = voices.get(padKey(songId, pad))
+  if (!v) return
+  v.token++ // cancels a start that is still waiting for its render
+  v.player?.stop()
+}
+
+// Pre-render pads when a song's sound, pads or the project tempo change, so the first hit is fast.
+let prewarmTimer: ReturnType<typeof setTimeout> | undefined
+const dirty = new Set<Id>()
+function prewarm() {
+  const st = useStore.getState()
+  for (const id of dirty) {
+    const song = st.project.songs.find((s) => s.id === id)
+    if (!song || !st.media[id]) continue
+    song.pads.forEach((c, i) => {
+      if (c) getSound(id, i).catch(() => {})
+    })
+  }
+  dirty.clear()
 }
 
 // Keep the master effects in sync.
 useStore.subscribe((s, prev) => {
   if (s.project.master !== prev.project.master) master?.apply(s.project.master)
+  const tempoChanged = s.project.bpm !== prev.project.bpm
+  if (s.project.songs !== prev.project.songs || s.media !== prev.media || tempoChanged) {
+    for (const song of s.project.songs) {
+      const before = prev.project.songs.find((p) => p.id === song.id)
+      if (tempoChanged || before !== song || s.media[song.id] !== prev.media[song.id]) dirty.add(song.id)
+    }
+    clearTimeout(prewarmTimer)
+    prewarmTimer = setTimeout(prewarm, 300)
+  }
 })
