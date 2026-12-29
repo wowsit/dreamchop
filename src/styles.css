@@ -232,3 +232,9 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .picker-wave ::part(region-handle):hover { background: rgba(38, 35, 47, 0.22); }
 .pad-from { position: absolute; left: 10px; right: 30px; bottom: 9px; font-size: 10px; color: rgba(38, 35, 47, 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .pad-from::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sc); margin-right: 4px; vertical-align: 1px; }
+.load-btn { position: relative; overflow: hidden; }
+.load-btn.loading { min-width: 190px; background: #b4b0bd; border-color: #b4b0bd; color: #fff; opacity: 1; cursor: progress; }
+.load-btn.loading .load-text { text-shadow: 0 1px 2px rgba(20, 18, 28, 0.45); }
+.load-fill { position: absolute; inset: 0; background: var(--ink); transform-origin: left; transition: transform 0.25s linear; }
+.load-text { position: relative; display: inline-flex; gap: 6px; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .load-fill { transition: none; } }

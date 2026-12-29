@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { fetchFromLink } from '../platform/downloader'
 import { importSong } from '../audio/load'
@@ -12,6 +12,7 @@ export function Import() {
   const [link, setLink] = useState('')
   const [over, setOver] = useState(false)
   const file = useRef<HTMLInputElement>(null)
+  const progress = useFakeProgress(!!busy)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -56,8 +57,17 @@ export function Import() {
             onChange={(e) => setLink(e.target.value)}
             disabled={!!busy}
           />
-          <button className="btn solid" disabled={!!busy || !link.trim()}>
-            {busy ?? 'Load'}
+          <button className={`btn solid load-btn ${busy ? 'loading' : ''}`} disabled={!!busy || !link.trim()} aria-busy={!!busy}>
+            {busy ? (
+              <>
+                <span className="load-fill" style={{ transform: `scaleX(${progress / 100})` }} />
+                <span className="load-text">
+                  {busy.replace(/…$/, '')} <span className="mono">{Math.floor(progress)}%</span>
+                </span>
+              </>
+            ) : (
+              'Load'
+            )}
           </button>
         </form>
         <p className="muted">
@@ -76,4 +86,22 @@ export function Import() {
       </div>
     </div>
   )
+}
+
+/**
+ * A loading bar that feels alive: quick at first, then slower and slower towards 95%,
+ * so it never looks stuck and never claims to be done before it is.
+ */
+function useFakeProgress(active: boolean) {
+  const [p, setP] = useState(0)
+  useEffect(() => {
+    if (!active) return setP(0)
+    const t0 = performance.now()
+    const id = setInterval(() => {
+      const t = (performance.now() - t0) / 1000
+      setP(95 * (1 - Math.exp(-t / 7)))
+    }, 100)
+    return () => clearInterval(id)
+  }, [active])
+  return p
 }
