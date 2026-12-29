@@ -23,6 +23,7 @@ export const DRUM_KINDS: Record<DrumKind, KindSpec> = {
       { k: 'click', label: 'Click', def: 0.3, tip: 'The short tick at the very start' },
       { k: 'drive', label: 'Drive', def: 0.2, tip: 'Distortion' },
       { k: 'drop', label: 'Pitch drop', def: 0.5, tip: 'How fast the pitch falls' },
+      { k: 'sub', label: 'Sub', def: 0, tip: 'A deep layer under the kick that rings longer' },
     ],
   },
   '808': {
@@ -48,6 +49,7 @@ export const DRUM_KINDS: Record<DrumKind, KindSpec> = {
     more: [
       { k: 'tone', label: 'Tone', def: 0.4, tip: 'Pitch of the body' },
       { k: 'color', label: 'Noise color', def: 0.5, tip: 'Dark … bright noise' },
+      { k: 'clap', label: 'Clap layer', def: 0, tip: 'A clap stacked on the snare, for a bigger, harder crack' },
     ],
   },
   clap: {
@@ -231,6 +233,15 @@ export function renderDrum(v: DrumVoice): Float32Array {
       const x = sweep(n, (t) => f0 * (1 + (drop - 1) * Math.exp(-t / fall)), (t) => Math.exp((-t * 4.5) / dur) * Math.min(1, t / 0.001))
       const c = biquad(env(noise(n, 11), (t) => Math.exp(-t / 0.004)), 'hp', 2500)
       mixInto(x, c, g('click') * 0.8)
+      const sub = g('sub', 0)
+      if (sub > 0) {
+        const long = Math.min(MAX_LEN, dur * (1 + sub))
+        const m = Math.round(long * SR)
+        const y = new Float32Array(m)
+        y.set(x)
+        sweep(m, (t) => f0 * 0.98 * (1 + 0.4 * Math.exp(-t / 0.02)), (t) => Math.exp((-t * 3) / long) * Math.min(1, t / 0.004), y, sub * 0.9)
+        return tail(normalize(drive(y, g('drive') * 0.8 + g('punch') * 0.15)))
+      }
       return tail(normalize(drive(x, g('drive') * 0.8 + g('punch') * 0.15)))
     }
     case '808': {
@@ -258,6 +269,8 @@ export function renderDrum(v: DrumVoice): Float32Array {
       biquad(nz, 'lp', 7000 + g('color') * 9000)
       env(nz, (t) => Math.exp((-t * 4) / dur))
       const x = mixInto(mixInto(new Float32Array(n), body, g('body') * 1.2), nz, g('snap') * 1.3)
+      const cl = g('clap', 0)
+      if (cl > 0) mixInto(x, normalize(renderDrum({ kind: 'clap', p: { spread: 0.35, length: g('length'), tone: 0.5, room: 0.2 } })), cl * 1.1)
       return tail(normalize(drive(x, 0.15)))
     }
     case 'clap': {

@@ -95,7 +95,8 @@ export function fxTail(fx: FxSlot[] | undefined, bpm: number): number {
   let t = 0
   for (const f of fx ?? []) {
     if (!f.on) continue
-    if (f.type === 'reverb') t += 0.6 + f.p.size * 6
+    if (f.type === 'reverb') t += 0.6 + Math.min(2, f.p.size) * 6
+    if (f.type === 'room') t += 0.1 + Math.min(2, f.p.size) * 0.4
     if (f.type === 'delay') {
       const fb = Math.min(0.92, f.p.feedback)
       const echoes = fb > 0.01 ? Math.log(0.003) / Math.log(fb) : 1

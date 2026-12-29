@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { overdriven } from './overdrive'
 import { useStore, type Id } from '../store'
 import { DRUM_KINDS, DRUM_KIND_LIST, NOTE_NAMES, drumVoice, type DrumKind, type DrumVoice, type Knob } from '../audio/drumSynth'
 import { setDrum } from '../project/drums'
@@ -28,6 +29,7 @@ export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; 
   const spec = DRUM_KINDS[voice.kind]
   const songs = useStore((s) => s.project.songs)
   const keyed = songs.filter((s) => !s.drums && s.key)
+  const od = useStore((s) => s.options.overdrive)
 
   const change = (p: Record<string, number>, key: string) => {
     setDrum(songId, pad, { ...voice, p: { ...voice.p, ...p } }, `drum-${songId}-${pad}-${key}`)
@@ -41,8 +43,8 @@ export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; 
         <span>{k.label}</span>
         <input
           type="range"
-          min={k.min ?? 0}
-          max={k.max ?? 1}
+          min={overdriven(od, k.min ?? 0, k.max ?? 1)[0]}
+          max={overdriven(od, k.min ?? 0, k.max ?? 1)[1]}
           step={k.step ?? 0.01}
           value={v}
           onChange={(e) => change({ [k.k]: Number(e.target.value) }, k.k)}

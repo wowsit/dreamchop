@@ -316,6 +316,13 @@ export function Options() {
             control: () => <Toggle label="Advanced tools" on={options.advanced} onChange={(v) => change({ advanced: v })} />,
           },
           {
+            id: 'overdrive',
+            label: 'Overdrive mode',
+            desc: 'Every slider goes far past its normal range, for extreme sounds. The output limiter keeps it from getting dangerously loud.',
+            keywords: 'extreme beyond limit max slider range overdrive',
+            control: () => <Toggle label="Overdrive mode" on={options.overdrive} onChange={(v) => change({ overdrive: v })} />,
+          },
+          {
             id: 'mp3',
             label: 'MP3 quality',
             desc: 'Higher sounds better, lower makes smaller files.',

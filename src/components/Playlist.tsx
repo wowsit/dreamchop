@@ -645,6 +645,7 @@ function GridLines({ bars, ppb, height }: { bars: { beat: number; n: number; bpb
 function TrackHead({ id }: { id: Id }) {
   const t = useArrangement().tracks.find((x) => x.id === id)
   const [edit, setEdit] = useState(false)
+  const od = useStore((s) => s.options.overdrive)
   if (!t) return null
   return (
     <div className="pl-head" style={{ height: TRACK_H, '--c': t.color } as React.CSSProperties}>
@@ -677,8 +678,8 @@ function TrackHead({ id }: { id: Id }) {
         </button>
         <input
           type="range"
-          min={-30}
-          max={6}
+          min={od ? -66 : -30}
+          max={od ? 42 : 6}
           step={1}
           value={t.volume}
           title={`Volume ${t.volume} dB`}

@@ -105,6 +105,7 @@ export function Picker() {
   const looping = useRef(false)
   /** Listening speed (1 = normal). Only for listening here; the pad isn't changed. */
   const [speed, setSpeed] = useState(1)
+  const od = useStore((s) => s.options.overdrive)
   /** Repeat point (set with a right click): Space always goes back to it. */
   const [mark, setMark] = useState<number | null>(null)
   const markRef = useRef(mark)
@@ -594,7 +595,7 @@ export function Picker() {
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
           <label className="speed-ctl" title="Listen slower (only here, the pad stays the same). Double click: normal speed">
-            <input type="range" min={0.25} max={1} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} onDoubleClick={() => setSpeed(1)} aria-label="Listening speed" />
+            <input type="range" min={od ? 0.1 : 0.25} max={od ? 2.5 : 1} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} onDoubleClick={() => setSpeed(1)} aria-label="Listening speed" />
             <span className="mono">{Math.round(speed * 100)}%</span>
           </label>
           <span className="mono muted range-read">

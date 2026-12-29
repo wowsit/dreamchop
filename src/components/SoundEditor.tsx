@@ -1,4 +1,5 @@
 import { KIT_ID, currentArrangement, useStore, type Draft, type Id, type Project, type SoundPatch } from '../store'
+import { useRange } from './overdrive'
 import { combine, DEFAULT_SOUND } from '../project/sound'
 import { hit } from '../audio/engine'
 import { FxRack } from './FxRack'
@@ -255,14 +256,15 @@ export function Slider(p: {
   format?: (v: number) => string
   disabled?: boolean
 }) {
+  const [lo, hi] = useRange(p.min, p.max)
   const shown = p.format ? p.format(p.value) : p.step < 1 ? p.value.toFixed(2) : p.value > 0 && p.min < 0 ? `+${p.value}` : String(p.value)
   return (
     <label className={`field-row${p.disabled ? ' disabled' : ''}`} title={p.title}>
       <span>{p.label}</span>
       <input
         type="range"
-        min={p.min}
-        max={p.max}
+        min={lo}
+        max={hi}
         step={p.step}
         value={p.value}
         disabled={p.disabled}

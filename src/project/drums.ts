@@ -2,7 +2,9 @@ import { PAD_COLORS, SONG_COLORS, emptyPads, useStore, type Cut, type Hit, type 
 import { DRUM_KINDS, MAX_LEN, SR, drumVoice, renderDrum, type DrumKind, type DrumVoice } from '../audio/drumSynth'
 import { wavBlob } from '../audio/render'
 import { uid } from './sound'
-import { DRUM_PRESETS, ROLES, type Role } from './drumPresets'
+import { DRUM_PRESETS, ROLES, type DrumPreset, type Role } from './drumPresets'
+import { newFx } from './fxList'
+import type { SoundPatch } from './types'
 
 /**
  * Drum kits made in the app and beats made in the step sequencer.
@@ -24,6 +26,8 @@ function renderCached(v: DrumVoice) {
   let x = rendered.get(key)
   if (!x) {
     x = renderDrum(v)
+    // Never longer than a pad's space (overdrive can ask for very long sounds).
+    if (x.length > MAX_LEN * SR) x = x.slice(0, Math.round(MAX_LEN * SR))
     rendered.set(key, x)
     if (rendered.size > 200) rendered.delete(rendered.keys().next().value as string)
   }
@@ -92,12 +96,23 @@ export function startDrumSync() {
   })
 }
 
-const cutFor = (slot: number, v: DrumVoice, name?: string, gain?: number): Cut => ({
+const cutFor = (slot: number, v: DrumVoice, name?: string, sound: SoundPatch = {}): Cut => ({
   start: slot * SLOT,
   end: slot * SLOT + voiceSeconds(v),
   name: name ?? DRUM_KINDS[v.kind].label,
-  sound: gain ? { gain } : {},
+  sound,
 })
+
+/** A part's pad sound in a style: its level and effects. */
+function styleSound(preset: DrumPreset, role: Role, gain: number): SoundPatch {
+  const fx = [...(preset.fx?.all ?? []), ...(preset.fx?.[role] ?? [])].map(([type, p]) => {
+    const f = newFx(type)
+    Object.assign(f.p, p ?? {})
+    return f
+  })
+  const g = preset.gains?.[role] ?? gain
+  return { ...(g ? { gain: g } : {}), ...(fx.length ? { fx } : {}) }
+}
 
 // ---------- kits ----------
 
@@ -112,7 +127,7 @@ export function newDrumKit(style = 'boombap', name?: string): Id {
   ROLES.forEach((r, i) => {
     const v = drumVoice(r.kind, { ...r.p, ...preset.kit[r.role] })
     voices[i] = v
-    pads[i] = cutFor(i, v, r.label, preset.gains?.[r.role] ?? r.gain)
+    pads[i] = cutFor(i, v, r.label, styleSound(preset, r.role, r.gain))
   })
   st().update((p) => {
     const n = p.songs.filter((x) => x.drums).length + 1
@@ -301,7 +316,11 @@ export function applyStyle(id: Id, style: string, sounds = true) {
       setDrum(bank, i, v, `style-${id}`)
       st().update((p) => {
         const c = p.songs.find((x) => x.id === bank)?.pads[i]
-        if (c) c.sound.gain = preset.gains?.[r.role] ?? r.gain
+        if (!c) return
+        const snd = styleSound(preset, r.role, r.gain)
+        delete c.sound.gain
+        delete c.sound.fx
+        Object.assign(c.sound, snd)
       }, `style-${id}`)
     })
   }

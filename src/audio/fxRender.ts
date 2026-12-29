@@ -15,10 +15,13 @@ export async function applyFx(input: AudioBuffer, fx: FxSlot[], bpm: number): Pr
   for (let c = 0; c < 2; c++) buf.getChannelData(c).set(input.getChannelData(Math.min(c, input.numberOfChannels - 1)))
   const beat = 60 / bpm
   for (const f of list) {
-    const p = f.p
+    const p = safe(f)
     switch (f.type) {
       case 'saturation': perSample(buf, (x) => sat(x, p.drive), p.mix); break
       case 'distortion': distortion(buf, p.drive, p.style, p.tone, p.mix); break
+      case 'vintage': vintage(buf, p.age, p.filter, p.mix); break
+      case 'punch': punch(buf, p.attack, p.sustain, p.mix); break
+      case 'room': room(buf, p.size, p.air, p.mix); break
       case 'bitcrush': bitcrush(buf, p.bits, p.down, p.mix); break
       case 'tape': tape(buf, p.wobble, p.warmth); break
       case 'lofi': buf = await lofi(buf, p.amount); break
@@ -35,10 +38,33 @@ export async function applyFx(input: AudioBuffer, fx: FxSlot[], bpm: number): Pr
       case 'phaser': phaser(buf, p.rate, p.depth, p.mix); break
     }
   }
+  // Extreme (overdrive) settings can pile up huge levels: above +6 dB, squash softly to +6 dB.
+  for (const d of chans(buf)) {
+    let pk = 0
+    for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i]))
+    if (pk > 2) for (let i = 0; i < d.length; i++) d[i] = 2 * Math.tanh(d[i] / 2)
+  }
   return buf
 }
 
 const chans = (b: AudioBuffer) => [b.getChannelData(0), b.getChannelData(1)]
+
+/**
+ * Knobs can go far past their normal range (overdrive mode). Most effects just get extreme;
+ * these few would break (runaway echoes, silence, huge files), so they stop at a safe edge.
+ */
+function safe(f: FxSlot): Record<string, number> {
+  const p = { ...f.p }
+  const cap = (k: string, lo: number, hi: number) => {
+    if (p[k] !== undefined) p[k] = Math.max(lo, Math.min(hi, p[k]))
+  }
+  cap('feedback', 0, 0.95)
+  cap('gap', 0, 0.95)
+  cap('size', 0, 2)
+  if (f.type === 'pump') cap('depth', 0, 1)
+  cap('mix', 0, 3)
+  return p
+}
 
 function perSample(b: AudioBuffer, f: (x: number) => number, mix = 1) {
   for (const d of chans(b)) for (let i = 0; i < d.length; i++) d[i] = d[i] * (1 - mix) + f(d[i]) * mix
@@ -84,6 +110,105 @@ function distortion(b: AudioBuffer, drive: number, style: number, tone: number, 
       d[i] = v
     }
   }
+}
+
+const lp1 = (d: Float32Array, cut: number, sr: number) => {
+  const a = Math.exp((-2 * Math.PI * Math.min(cut, sr * 0.45)) / sr)
+  let y = 0
+  for (let i = 0; i < d.length; i++) d[i] = y = (1 - a) * d[i] + a * y
+  return d
+}
+const rmsOf = (d: Float32Array) => {
+  let s = 0
+  for (let i = 0; i < d.length; i++) s += d[i] * d[i]
+  return Math.sqrt(s / Math.max(1, d.length))
+}
+
+/**
+ * Old 12-bit sampler (SP-1200 style): low sample rate (26 kHz, lower with more grit, like
+ * sampling a record sped up and playing it back slow), 12 bits or fewer, a dark output filter
+ * and a bit of warmth from the old circuits.
+ */
+function vintage(b: AudioBuffer, age: number, filter: number, mix: number) {
+  const sr = b.sampleRate
+  const rate = Math.max(2000, 26040 * (1 - Math.min(0.9, age) * 0.55))
+  const hold = sr / rate
+  const steps = Math.pow(2, Math.max(3, 12 - age * 4) - 1)
+  const cut = 2500 + filter * filter * 15000
+  for (const d of chans(b)) {
+    const wet = new Float32Array(d.length)
+    let held = 0
+    let acc = hold
+    for (let i = 0; i < d.length; i++) {
+      if (acc >= hold) {
+        acc -= hold
+        held = Math.round(d[i] * steps) / steps
+      }
+      acc += 1
+      wet[i] = held
+    }
+    lp1(lp1(wet, cut, sr), cut * 1.3, sr)
+    const k = 1 + age * 1.5
+    for (let i = 0; i < d.length; i++) d[i] = d[i] * (1 - mix) + (Math.tanh(wet[i] * k) / Math.tanh(k)) * mix
+  }
+}
+
+/**
+ * Transient shaper: a fast and a slow loudness follower. Where the fast one jumps above the
+ * slow one, a hit starts: that part is made louder (Hit). The rest (Body) is made shorter or longer.
+ * The level is brought back to where it was, so it hits harder rather than just louder.
+ */
+function punch(b: AudioBuffer, attack: number, sustain: number, mix: number) {
+  const sr = b.sampleRate
+  const fa = Math.exp(-1 / (0.0005 * sr)), fr = Math.exp(-1 / (0.02 * sr))
+  const sa = Math.exp(-1 / (0.015 * sr)), sr2 = Math.exp(-1 / (0.15 * sr))
+  const body = Math.pow(2, (sustain - 0.5) * 4)
+  const ds = chans(b)
+  // One shared gain for both sides, from their sum.
+  const n = ds[0].length
+  const gain = new Float32Array(n)
+  let fast = 0, slow = 0
+  for (let i = 0; i < n; i++) {
+    let x = 0
+    for (const d of ds) x = Math.max(x, Math.abs(d[i]))
+    fast = x > fast ? fa * fast + (1 - fa) * x : fr * fast + (1 - fr) * x
+    slow = x > slow ? sa * slow + (1 - sa) * x : sr2 * slow + (1 - sr2) * x
+    const trans = Math.max(0, Math.min(4, fast / (slow + 1e-5) - 1))
+    gain[i] = (1 + attack * 2.5 * trans) * Math.pow(body, 1 / (1 + trans * 3))
+  }
+  for (const d of ds) {
+    const before = rmsOf(d)
+    const wet = new Float32Array(n)
+    for (let i = 0; i < n; i++) wet[i] = d[i] * gain[i]
+    const g = before > 0 ? before / (rmsOf(wet) || 1) : 1
+    for (let i = 0; i < n; i++) d[i] = d[i] * (1 - mix) + Math.tanh(wet[i] * g * 1.05) * mix
+  }
+}
+
+/**
+ * Room & air: early reflections of a small-to-big room (spread left and right, a bit darker each
+ * time) and "air": the very top of the sound, gently driven and added back for shine.
+ */
+function room(b: AudioBuffer, size: number, air: number, mix: number) {
+  const sr = b.sampleRate
+  const ds = chans(b)
+  const n = ds[0].length
+  const scale = 0.5 + Math.min(2, size) * 1.2
+  const taps = [7, 11, 17, 23, 31, 41, 53, 67, 83, 101].map((ms, k) => ({ at: Math.round(((ms * scale) / 1000) * sr), g: Math.pow(0.72, k) * 0.55, side: k % 2 }))
+  const dry = ds.map((d) => Float32Array.from(d))
+  ds.forEach((d, c) => {
+    const wet = new Float32Array(n)
+    for (const t of taps) {
+      const g = t.side === c ? t.g : t.g * 0.55
+      for (let i = t.at; i < n; i++) wet[i] += dry[c][i - t.at] * g
+    }
+    lp1(wet, 7000 - Math.min(1, size) * 3000, sr)
+    // Air: only the highs, softly driven, added back.
+    const hi = Float32Array.from(dry[c])
+    const low = lp1(Float32Array.from(dry[c]), 6000, sr)
+    for (let i = 0; i < n; i++) hi[i] = Math.tanh((hi[i] - low[i]) * 3) / 3
+    for (let i = 0; i < n; i++) d[i] = dry[c][i] + wet[i] * mix + hi[i] * air * 1.4
+  })
 }
 
 function bitcrush(b: AudioBuffer, bits: number, down: number, mix: number) {

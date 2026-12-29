@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { PAD_COLORS, useStore, type Id, type Pattern, type SeqCell } from '../store'
 import { bankPads } from '../project/sound'
 import { applyStyle, bankRoles, bankRows, newBeat, newDrumKit, setSeq, vary } from '../project/drums'
-import { PRESET_LIST } from '../project/drumPresets'
+import { DRUM_PRESETS, PRESET_LIST } from '../project/drumPresets'
 import { hit } from '../audio/engine'
 import { isPreviewing, patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
@@ -22,6 +22,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
   const recording = useStore((s) => s.recording)
   const along = useStore((s) => s.options.teAlong)
   const [more, setMore] = useState(false)
+  const od = useStore((s) => s.options.overdrive)
   const headRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const pads = bankPads(project, bank)
@@ -153,22 +154,31 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
         <b className="beat-name">{p.name}</b>
         <select className="beat-style" value={seq.style ?? ''} onChange={(e) => chooseStyle(e.target.value)} aria-label="Style" title="Start from a style: its pattern (and on a DreamChop drum kit, its sounds)">
           <option value="">Style…</option>
-          {PRESET_LIST.map((x) => (
-            <option key={x.key} value={x.key}>
-              {x.name} · {x.bpm}
-            </option>
+          {[...new Set(PRESET_LIST.map((x) => x.group))].map((g) => (
+            <optgroup key={g} label={g}>
+              {PRESET_LIST.filter((x) => x.group === g).map((x) => (
+                <option key={x.key} value={x.key}>
+                  {x.name} · {x.bpm}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
+        {seq.style && DRUM_PRESETS[seq.style] && DRUM_PRESETS[seq.style].bpm !== project.bpm && (
+          <button className="btn ghost small" onClick={() => useStore.getState().update((x) => void (x.bpm = DRUM_PRESETS[seq.style!].bpm))} title="Set the project to the tempo this style is made for">
+            {DRUM_PRESETS[seq.style].bpm} BPM
+          </button>
+        )}
         <button className="btn ghost small" onClick={() => vary(p.id)} title="Make a variation">
           🎲
         </button>
         <label className="beat-slider" title="Swing: every second step a little later">
           <span>Swing</span>
-          <input type="range" min={0} max={1} step={0.01} value={seq.swing} onChange={(e) => setSeq(p.id, (s) => void (s.swing = Number(e.target.value)), `swing-${p.id}`)} onDoubleClick={() => setSeq(p.id, (s) => void (s.swing = 0))} />
+          <input type="range" min={0} max={od ? 3 : 1} step={0.01} value={seq.swing} onChange={(e) => setSeq(p.id, (s) => void (s.swing = Number(e.target.value)), `swing-${p.id}`)} onDoubleClick={() => setSeq(p.id, (s) => void (s.swing = 0))} />
         </label>
         <label className="beat-slider" title="Humanize: small random timing and volume changes, like a person playing">
           <span>Humanize</span>
-          <input type="range" min={0} max={1} step={0.01} value={seq.human} onChange={(e) => setSeq(p.id, (s) => void (s.human = Number(e.target.value)), `human-${p.id}`)} onDoubleClick={() => setSeq(p.id, (s) => void (s.human = 0))} />
+          <input type="range" min={0} max={od ? 3 : 1} step={0.01} value={seq.human} onChange={(e) => setSeq(p.id, (s) => void (s.human = Number(e.target.value)), `human-${p.id}`)} onDoubleClick={() => setSeq(p.id, (s) => void (s.human = 0))} />
         </label>
         <div className="segmented small" aria-label="Bars" title="How many bars the beat is">
           {[1, 2, 4].map((b) => (

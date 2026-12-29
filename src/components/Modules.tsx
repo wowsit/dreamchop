@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useRange } from './overdrive'
 import { useStore, type MasterFx } from '../store'
 import { peekMaster } from '../audio/engine'
 import './Master.css'
@@ -48,6 +49,7 @@ function Meter() {
 /** Output: level meter and the overall volume. Effects live on pads and clips now. */
 export function MasterPanel() {
   const master = useStore((s) => s.project.master)
+  const [vlo, vhi] = useRange(-24, 6)
   return (
     <div className="master compact">
       <div className="master-out">
@@ -55,8 +57,8 @@ export function MasterPanel() {
         <label className="master-vol" title="How loud everything is. Keep the light out of the red.">
           <input
             type="range"
-            min={-24}
-            max={6}
+            min={vlo}
+            max={vhi}
             step={0.5}
             value={master.volume}
             aria-label="Master volume"

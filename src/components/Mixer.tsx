@@ -1,4 +1,5 @@
 import { currentArrangement, useStore, type Track, type TrackFx } from '../store'
+import { useRange } from './overdrive'
 import { setTrack } from '../project/playlist'
 import { MasterPanel } from './Modules'
 import './Mixer.css'
@@ -26,13 +27,14 @@ function Knob({
   reset: number
   onChange: (v: number) => void
 }) {
+  const [lo, hi] = useRange(min, max)
   return (
     <label className="mx-row" title={title}>
       <span className="mx-label">{label}</span>
       <input
         type="range"
-        min={min}
-        max={max}
+        min={lo}
+        max={hi}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}

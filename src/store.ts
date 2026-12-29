@@ -33,6 +33,8 @@ export type Options = {
   chopStyle: ChopStyle
   /** Show the advanced tools (mixer, automation, extra effects, extra playlist tools). */
   advanced: boolean
+  /** Overdrive mode: every slider goes far past its normal range. */
+  overdrive: boolean
   /** Playlist grid in beats; 0 = whole bars, -1 = no snapping. */
   grid: number
   /** Scroll the playlist along with the playhead while playing. */
@@ -61,7 +63,7 @@ export type Options = {
 const OPTIONS_KEY = 'dreamchop-options'
 export const DEFAULT_MASTER: MasterFx = { volume: 0, room: 0, tape: 0, tone: 0, glue: 0, width: 1 }
 
-export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: false, recAlong: 'playlist', recBars: 0, recGrid: 0.25, teAlong: false, teAdvanced: false }
+export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, overdrive: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: false, recAlong: 'playlist', recBars: 0, recGrid: 0.25, teAlong: false, teAdvanced: false }
 const loadOptions = (): Options => {
   try {
     const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}')
