@@ -14,10 +14,20 @@ export function clipEvents(project: Project, arr: Arrangement, clip: Clip): Play
     const offBeats = secondsToBeats(clip.offset, project.bpm)
     const out: PlayEvent[] = []
     const reps = Math.ceil((clip.length + offBeats) / pat.length) + 1
+    // A hit that started before the block's start (it was split or trimmed) and still rings: only the
+    // latest one per pad, the earlier ones would be cut by it anyway.
+    const ringing = new Map<number, { h: (typeof pat.hits)[number]; t: number }>()
     for (let k = 0; k < reps; k++) {
       for (const h of pat.hits) {
         const t = k * pat.length + h.beat - offBeats
-        if (t < -1e-6 || t >= clip.length - 1e-6) continue
+        if (t < -1e-6) {
+          if (h.length === undefined || t + h.length > 1e-6) {
+            const cur = ringing.get(h.pad)
+            if (!cur || t > cur.t) ringing.set(h.pad, { h, t })
+          }
+          continue
+        }
+        if (t >= clip.length - 1e-6) continue
         const r = resolvePad(project, pat.bank, h.pad)
         if (!r) continue
         out.push({
@@ -33,6 +43,24 @@ export function clipEvents(project: Project, arr: Arrangement, clip: Clip): Play
           fadeOut: h.fadeOut,
         })
       }
+    }
+    for (const { h, t } of ringing.values()) {
+      // The same pad hits right at the start: that cuts the ringing one anyway.
+      if (out.some((e) => e.pad === h.pad && e.startBeat <= clip.start + 1e-6)) continue
+      const r = resolvePad(project, pat.bank, h.pad)
+      if (!r) continue
+      out.push({
+        pad: h.pad,
+        trackId: clip.trackId,
+        startBeat: clip.start,
+        lengthBeats: Math.min(clip.length, (h.length ?? Infinity) + t),
+        offset: (h.trim ?? 0) + (-t * 60) / project.bpm,
+        song: r.song,
+        cut: extendCut(r.cut, h.ext, r.song),
+        sound: combine(...r.patches, patch, hitPatch(h)),
+        fadeIn: 0,
+        fadeOut: h.fadeOut,
+      })
     }
     // Like a beat machine: a new hit of a pad cuts that pad's previous hit.
     const byPad = new Map<number, PlayEvent[]>()

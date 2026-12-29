@@ -251,3 +251,25 @@ export function pasteClipFx(ids: Id[]) {
     }
   })
 }
+
+/**
+ * Cut clips in two at a beat. The right part carries on where the left stopped (same sound, linked),
+ * so playback sounds the same until you change one part. Returns the new right parts.
+ */
+export function splitClips(ids: Id[], beat: number): Id[] {
+  const bpm = st().project.bpm
+  const made: Id[] = []
+  st().update((p) => {
+    const a = arrOf(p)
+    for (const c of [...a.clips]) {
+      if (!ids.includes(c.id)) continue
+      const at = beat - c.start
+      if (at < 0.01 || at > c.length - 0.01) continue
+      const id = uid()
+      made.push(id)
+      a.clips.push({ ...c, id, start: beat, length: c.length - at, offset: c.offset + (at * 60) / bpm })
+      c.length = at
+    }
+  })
+  return made
+}

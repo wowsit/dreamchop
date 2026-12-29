@@ -64,6 +64,13 @@ export default function App() {
         e.preventDefault()
         return pl.addMarker(pl.snap(livePosition()))
       }
+      if (ctrl && k === 'e') {
+        // Split at the playhead: the selected clips, or every clip under it.
+        e.preventDefault()
+        const at = pl.snap(livePosition())
+        const under = currentArrangement(st).clips.filter((c) => c.start < at && at < c.start + c.length).map((c) => c.id)
+        return void pl.splitClips(st.selectedClips.length ? st.selectedClips : under, at)
+      }
       if (ctrl && k === 'b') {
         e.preventDefault()
         return pl.duplicateClips(st.selectedClips)

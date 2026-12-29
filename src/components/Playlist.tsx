@@ -130,6 +130,7 @@ function ContextMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: ()
         {pl.clipHasFx(arr, clip) && <Item label="Copy effects" onClick={() => pl.copyClipFx(clip.id)} />}
         {pl.hasFxClipboard() && <Item label={ids.length > 1 ? `Paste effects on ${ids.length} clips` : 'Paste effects'} onClick={() => pl.pasteClipFx(ids)} />}
         {(pl.clipHasFx(arr, clip) || pl.hasFxClipboard()) && <div className="pl-menu-sep" />}
+        {clip.start < pl.snap(menu.beat) - 0.01 && pl.snap(menu.beat) < clip.start + clip.length - 0.01 && <Item label="Split here" keys="Ctrl+E" onClick={() => pl.splitClips(ids, pl.snap(menu.beat))} />}
         <Item label="Duplicate" keys="Ctrl+B" onClick={() => pl.duplicateClips(ids)} />
         <Item label="Copy" keys="Ctrl+C" onClick={() => pl.copyClips(ids)} />
         {pl.linkedCount(arr, clip) > 1 && <Item label="Make unique" onClick={() => pl.makeUnique(ids)} />}
