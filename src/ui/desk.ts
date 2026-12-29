@@ -24,15 +24,17 @@ export const WINDOWS: { id: string; title: string }[] = [
 ]
 
 const KEY = 'dreamchop.desk2'
+/** The first saved layout: everything where it was at the start (can't be deleted). */
+export const ORIGINAL = 'Original'
 type Saved = { wins: Wins; order: string[]; layouts: Record<string, Wins> }
 function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
-    if (s?.wins) return { wins: s.wins, order: s.order ?? [], layouts: s.layouts ?? {} }
+    if (s?.wins) return { wins: s.wins, order: s.order ?? [], layouts: { [ORIGINAL]: {}, ...(s.layouts ?? {}) } }
   } catch {
     /* fall back to the default */
   }
-  return { wins: {}, order: [], layouts: {} }
+  return { wins: {}, order: [], layouts: { [ORIGINAL]: {} } }
 }
 
 type Desk = Saved & {
@@ -63,12 +65,13 @@ export const useDesk = create<Desk>((set, get) => ({
     get().front(id)
   },
   reset: () => set({ wins: {}, order: [] }),
-  saveLayout: (name) => set({ layouts: { ...get().layouts, [name]: structuredClone(get().wins) } }),
+  saveLayout: (name) => name !== ORIGINAL && set({ layouts: { ...get().layouts, [name]: structuredClone(get().wins) } }),
   useLayout: (name) => {
     const l = get().layouts[name]
     if (l) set({ wins: structuredClone(l) })
   },
   deleteLayout: (name) => {
+    if (name === ORIGINAL) return
     const l = { ...get().layouts }
     delete l[name]
     set({ layouts: l })

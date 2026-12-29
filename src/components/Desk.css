@@ -180,3 +180,50 @@ body.desk-drop-bar [data-win='bar'] > .win-body > .topbar {
   background: rgba(124, 108, 220, 0.08);
 }
 body.desk-drop-bar .win.float.top { opacity: 0.55; }
+
+/* ---------- moved top bar: still a bar, like before ---------- */
+.win.float[data-win='bar'] {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(30, 24, 45, 0.1);
+}
+.win.float[data-win='bar'] > .win-body > .topbar {
+  height: 44px;
+  padding: 0 10px;
+  gap: 10px;
+}
+.win.float[data-win='bar'] > .win-rs-b,
+.win.float[data-win='bar'] > .win-rs-bl,
+.win.float[data-win='bar'] > .win-rs-br { display: none; }
+
+/* ---------- what's inside a moved box grows with the box ---------- */
+.win.float:not([data-win='bar']) > .win-body {
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+}
+.win.float > .win-body > section,
+.win.float > .win-body > nav {
+  flex: 1 0 auto;
+}
+/* pads: as big as the box allows */
+.win.float .pads,
+.win.float .pads.numpad {
+  max-width: max(260px, min(100%, calc((100cqh - 190px) * 1.25)));
+  width: 100%;
+  margin-inline: auto;
+}
+.win.float .pad-panel { grid-template-columns: minmax(0, 1fr) minmax(220px, 30%); }
+/* playlist: the lanes fill the box */
+.win.float .playlist-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100cqh;
+  box-sizing: border-box;
+}
+.win.float .playlist-panel > .pl-scroll {
+  flex: 1 1 0;
+  min-height: 80px;
+  max-height: none;
+}

@@ -177,6 +177,25 @@ export function Waveform() {
     }
   }, [zone, ready])
 
+  // In a moved box, the waveform grows with the box.
+  useEffect(() => {
+    const w = ws.current
+    const sec = box.current?.closest('.wave-panel') as HTMLElement | null
+    if (!w || !ready || !sec) return
+    const fit = () => {
+      const floating = !!sec.closest('.win.float')
+      const body = sec.parentElement as HTMLElement
+      // Room taken by everything else: the toolbar, the panel's padding and the bar labels above the wave.
+      const extra = ((sec.querySelector('.toolbar') as HTMLElement | null)?.offsetHeight ?? 40) + 14 + 32 + 16
+      const h = floating ? Math.max(80, Math.min(700, body.clientHeight - extra - 18)) : 128
+      if (Math.abs((w.options.height as number) - h) > 2) w.setOptions({ height: h })
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(sec.parentElement!)
+    return () => ro.disconnect()
+  }, [ready])
+
   // Zoomed in, the section fills the view so cuts are easy to see and grab.
   useEffect(() => {
     const w = ws.current

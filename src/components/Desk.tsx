@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { WINDOWS, availWins, groupOf, joinsOf, snapMove, snapResize, useDesk, type Rect } from '../ui/desk'
+import { ORIGINAL, WINDOWS, availWins, groupOf, joinsOf, snapMove, snapResize, useDesk, type Rect } from '../ui/desk'
 import './Desk.css'
 
 const MIN_W = 220
@@ -29,7 +29,7 @@ const INTERACTIVE = 'button, input, select, textarea, a, label, canvas, svg, [ro
 export function Win({ id, children, closable = true }: { id: string; children: ReactNode; closable?: boolean }) {
   const title = WINDOWS.find((x) => x.id === id)?.title ?? id
   const st = useDesk((s) => s.wins[id]) ?? {}
-  const z = useDesk((s) => s.order.indexOf(id) + 2)
+  const z = useDesk((s) => s.order.indexOf(id) + 3)
   const top = useDesk((s) => s.order[s.order.length - 1] === id)
   // Sides touching another window: those corners go square, so they read as one.
   const joins = useDesk((s) => joinsOf(id, s.wins, shown))
@@ -242,7 +242,7 @@ export function Dock() {
           </option>
         ))}
         <option value="__save">Save this layout…</option>
-        {layout && <option value="__delete">Delete "{layout}"</option>}
+        {layout && layout !== ORIGINAL && <option value="__delete">Delete "{layout}"</option>}
       </select>
       <button className="btn ghost small" onClick={() => window.confirm('Put every box back where it was at the start?') && (d.reset(), setLayout(''))} title="Put every box back where it was at the start">
         Reset
