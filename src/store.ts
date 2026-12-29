@@ -61,10 +61,16 @@ export type Options = {
 const OPTIONS_KEY = 'dreamchop-options'
 export const DEFAULT_MASTER: MasterFx = { volume: 0, room: 0, tape: 0, tone: 0, glue: 0, width: 1 }
 
-export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: true, recAlong: 'none', recBars: 0, recGrid: 0.25, teAlong: false, teAdvanced: false }
+export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: false, recAlong: 'none', recBars: 0, recGrid: 0.25, teAlong: false, teAdvanced: false }
 const loadOptions = (): Options => {
   try {
-    return { ...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') }
+    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}')
+    // "Hold for length" was on by default by mistake: a tap should record the whole sound.
+    if (!saved.holdFixed) {
+      saved.recHold = false
+      saved.holdFixed = true
+    }
+    return { ...DEFAULT_OPTIONS, ...saved }
   } catch {
     return DEFAULT_OPTIONS
   }

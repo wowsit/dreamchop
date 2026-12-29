@@ -110,7 +110,6 @@ export function TakeEditor() {
       <section className="panel take-editor">
         <div className="te-bar">
           <b>Take editor</b>
-          <span className="muted">Record a take first, then press Edit on it.</span>
           <button className="btn ghost small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
             Close
           </button>
@@ -494,10 +493,8 @@ export function TakeEditor() {
         <div className="te-slider">
           <Slider label="Swing" title="Pushes every second step a little later, for a bouncy groove" min={0} max={0.75} step={0.05} value={swing} format={(v) => `${Math.round(v * 100)}%`} onChange={setSwing} reset={() => setSwing(0)} />
         </div>
-        <span className="muted te-help">Edges trim · corners fade · Alt = no snap · Ctrl+C/V/D · arrows nudge</span>
       </div>
       )}
-      {!adv && <span className="muted te-help simple">Drag a hit to move it (up or down for another pad) · double-click to add · right-click to delete</span>}
 
       <div className="te-main">
         <div className="te-heads">
@@ -585,7 +582,6 @@ export function TakeEditor() {
                 )
               })}
               {box && <div className="te-box" style={{ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }} />}
-              {!lanes.length && <div className="te-empty muted">No hits yet: add a lane, then double-click in it.</div>}
             </div>
             {width > len * ppb + 1 && <div className="te-past" style={{ left: len * ppb }} title="After the end of the take: a hit here rings into the next time round" />}
             <div className="te-cursor" style={{ left: cursor * ppb }} />
