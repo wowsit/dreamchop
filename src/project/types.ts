@@ -134,8 +134,8 @@ export type Clip = {
 }
 
 /** A piece of a chopped clip: from/to are seconds into the pad's sound (source time). */
-/** beat: where it starts, in beats from the clip start (free placement; missing = right after the one before). */
-export type ChopSlice = { id: Id; from: number; to: number; beat?: number; color?: string; mute?: boolean; reverse?: boolean; pitch?: number; gain?: number }
+/** beat: where it starts, in beats from the clip start (free placement; missing = right after the one before). n: its number, which never changes. */
+export type ChopSlice = { id: Id; from: number; to: number; beat?: number; n?: number; color?: string; mute?: boolean; reverse?: boolean; pitch?: number; gain?: number }
 /** orig: the clip's length and trim before it was chopped (for "Reset"). */
 export type Chop = { slices: ChopSlice[]; orig: { length: number; offset: number } }
 

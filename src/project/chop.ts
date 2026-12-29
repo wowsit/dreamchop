@@ -122,7 +122,7 @@ export function startChop(clipId: Id) {
   if (to - from < 0.01) return
   s.update((p) => {
     const c = arrOf(p).clips.find((x) => x.id === clipId)
-    if (c) c.chop = { slices: [{ id: uid(), from, to, beat: 0 }], orig: { length: clip.length, offset: clip.offset } }
+    if (c) c.chop = { slices: [{ id: uid(), from, to, beat: 0, n: 1 }], orig: { length: clip.length, offset: clip.offset } }
   }, `chop-start-${clipId}`)
 }
 
@@ -133,7 +133,9 @@ function write(clipId: Id, slices: ChopSlice[], key?: string) {
   const clip = arr.clips.find((c) => c.id === clipId)
   if (!clip?.chop) return
   const lay = layout(s.project, arr, clip, slices)
-  const fixed = lay.map((l) => ({ ...strip(l), beat: Math.max(0, secondsToBeats(l.at, s.project.bpm)) }))
+  // new pieces get the next free number; numbers never change after that
+  let top = lay.reduce((m, l) => Math.max(m, l.n ?? 0), 0)
+  const fixed = lay.map((l) => ({ ...strip(l), beat: Math.max(0, secondsToBeats(l.at, s.project.bpm)), n: l.n ?? ++top }))
   const total = totalOf(lay)
   s.update((p) => {
     const c = arrOf(p).clips.find((x) => x.id === clipId)
@@ -171,8 +173,8 @@ export function cutPieces(clipId: Id, times: number[], ids?: Id[], key?: string)
       const src = (t - l.at) / l.lf
       const id = uid()
       made.push(id)
-      if (!l.reverse) next.push({ ...l, to: l.from + src, dur: t - l.at }, { ...l, id, from: l.from + src, at: t, dur: l.at + l.dur - t })
-      else next.push({ ...l, from: l.to - src, dur: t - l.at }, { ...l, id, to: l.to - src, at: t, dur: l.at + l.dur - t })
+      if (!l.reverse) next.push({ ...l, to: l.from + src, dur: t - l.at }, { ...l, id, n: undefined, from: l.from + src, at: t, dur: l.at + l.dur - t })
+      else next.push({ ...l, from: l.to - src, dur: t - l.at }, { ...l, id, n: undefined, to: l.to - src, at: t, dur: l.at + l.dur - t })
     }
     out = next
   }
@@ -193,7 +195,7 @@ export function movePieces(clipId: Id, from: ChopSlice[], ids: Id[], d: number, 
   if (!moving.length) return []
   const lo = Math.min(...moving.map((x) => x.beat ?? 0))
   const dd = Math.max(-lo, d)
-  const moved = moving.map((x, i) => ({ ...x, id: copy ? copy[i] : x.id, beat: (x.beat ?? 0) + dd }))
+  const moved = moving.map((x, i) => ({ ...x, id: copy ? copy[i] : x.id, n: copy ? undefined : x.n, beat: (x.beat ?? 0) + dd }))
   const rest = copy ? from : from.filter((x) => !ids.includes(x.id))
   write(clipId, [...rest, ...moved], key)
   return moved.map((x) => x.id)
@@ -256,7 +258,7 @@ export function copyOf(lay: Laid[]): Copied {
 export function pastePieces(clipId: Id, list: Copied, at: number): Id[] {
   const c = current(clipId)
   if (!c || !list.length) return []
-  const fresh = list.map((x) => ({ ...x.slice, id: uid(), beat: secondsToBeats(at + x.rel, c.bpm) }))
+  const fresh = list.map((x) => ({ ...x.slice, id: uid(), n: undefined, beat: secondsToBeats(at + x.rel, c.bpm) }))
   write(clipId, [...c.clip.chop!.slices, ...fresh])
   return fresh.map((x) => x.id)
 }

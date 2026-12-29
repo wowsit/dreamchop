@@ -62,7 +62,7 @@ const COL = '#7c6cdc'
 let clipboard: Copied = []
 
 type Tool = 'move' | 'cut'
-type Zone = 'start' | 'end' | 'body'
+type Zone = 'start' | 'end' | 'head' | 'body'
 
 export function ChopWindow() {
   const clipId = useStore((s) => s.chopClip)
@@ -117,6 +117,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const [loop, setLoop] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [band, setBand] = useState<{ a: number; b: number } | null>(null)
+  const [range, setRange] = useState<{ a: number; b: number } | null>(null) // dragged across the wave, ready to cut
   const [hover, setHover] = useState<{ t: number; cur: string; cut: boolean }>({ t: 0, cur: 'default', cut: false })
   const [fit, setFit] = useState<number | null>(null) // beats that fit the view at zoom 1
   const [width, setWidth] = useState(1000)
@@ -226,7 +227,6 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     g.fillStyle = 'rgba(38,35,47,0.035)'
     g.fillRect(Math.max(vx0, total * pps), RH, Math.max(0, vx1 - Math.max(vx0, total * pps)), PH)
 
-    const num = new Map(byTime.map((x, i) => [x.id, i + 1]))
     for (const s of lay) {
       const x0 = s.at * pps
       const w = Math.max(2, s.dur * pps)
@@ -298,7 +298,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       if (w > 14) {
         g.font = '600 10px Inter, system-ui'
         g.fillStyle = s.color ? 'rgba(38,35,47,0.85)' : '#fff'
-        const tags = [String(num.get(s.id)), s.reverse ? '◀' : '', s.pitch ? fmtSigned(s.pitch, 'st') : '', s.gain ? fmtSigned(s.gain, 'dB') : '', s.mute ? 'M' : ''].filter(Boolean).join('  ')
+        const tags = [String(s.n ?? ''), s.reverse ? '◀' : '', s.pitch ? fmtSigned(s.pitch, 'st') : '', s.gain ? fmtSigned(s.gain, 'dB') : '', s.mute ? 'M' : ''].filter(Boolean).join('  ')
         g.fillText(tags, x0 + 5, y0 + 11, w - 8)
       }
     }
@@ -370,7 +370,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       const x1 = x0 + Math.max(2, p.dur * pps)
       if (x < x0 - 3 || x > x1 + 3) continue
       const edge = Math.min(7, (x1 - x0) / 4)
-      return { p, zone: x - x0 < edge ? 'start' : x1 - x < edge ? 'end' : 'body' }
+      return { p, zone: x - x0 < edge ? 'start' : x1 - x < edge ? 'end' : y < TOP + 15 ? 'head' : 'body' }
     }
     return null
   }
@@ -506,6 +506,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
 
     // empty space: drag a box to select, or click to place the cursor
     if (!h) {
+      setRange(null)
       const keep = e.shiftKey ? sel : []
       drag(
         (ev) => {
@@ -527,8 +528,44 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     }
 
     const { p, zone } = h
+    // the wave: drag across it to pick a part (then Cut), a click picks the piece and plays it
+    if (zone === 'body') {
+      /** Where the range edge lands: the piece under the mouse's hits, the grid, a zero crossing. */
+      const at = (cx: number, cy: number, free: boolean) => {
+        const tt = timeAt(cx)
+        const u = hit(cx, Math.max(r.top + TOP + 16, Math.min(r.top + TOP + PH - 14, cy)))
+        return u ? cutAt(u.p, tt, free) : snapT(tt, free)
+      }
+      const a0 = at(e.clientX, e.clientY, e.altKey)
+      drag(
+        (ev) => {
+          const b0 = at(ev.clientX, ev.clientY, ev.altKey)
+          setRange({ a: Math.min(a0, b0), b: Math.max(a0, b0) })
+          setSel([])
+        },
+        (ev, moved) => {
+          if (!moved) {
+            setRange(null)
+            setSel(e.shiftKey ? [...new Set([...sel, p.id])] : [p.id])
+            setCursor(a0)
+            audition(p)
+            return
+          }
+          const b0 = at(ev.clientX, ev.clientY, ev.altKey)
+          const a = Math.min(a0, b0)
+          const b = Math.max(a0, b0)
+          if (b - a < 0.005) return setRange(null)
+          setCursor(a)
+          run(a, b, false)
+        },
+        x0,
+      )
+      return
+    }
+    setRange(null)
+
     // edges: trim
-    if (zone !== 'body') {
+    if (zone !== 'head') {
       const from = slicesNow()
       const key = `chop-trim-${uid()}`
       const edge0 = zone === 'start' ? p.at : p.at + p.dur
@@ -547,7 +584,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       return
     }
 
-    // body: select, then drag to move (Ctrl: move a copy)
+    // top bar: select, then drag to move (Ctrl: move a copy)
     let ids = sel.includes(p.id) ? sel : e.shiftKey ? [...sel, p.id] : [p.id]
     if (e.shiftKey && sel.includes(p.id)) ids = sel.filter((x) => x !== p.id)
     setSel(ids)
@@ -579,7 +616,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     if (e.clientY - r.top < RH) return setHover({ t, cur: 'pointer', cut: false })
     const h = hit(e.clientX, e.clientY)
     if (tool === 'cut') return setHover({ t: h ? cutAt(h.p, t, e.altKey) : t, cur: h ? 'none' : 'default', cut: !!h })
-    setHover({ t, cur: !h ? 'default' : h.zone === 'body' ? 'grab' : 'ew-resize', cut: false })
+    setHover({ t, cur: !h ? 'default' : h.zone === 'head' ? 'grab' : h.zone === 'body' ? 'text' : 'ew-resize', cut: false })
   }
 
   function onDouble(e: React.MouseEvent) {
@@ -630,7 +667,30 @@ function ChopEditor({ clipId }: { clipId: Id }) {
 
   // ---------- actions ----------
   const act = {
-    del: () => sel.length && (deletePieces(clipId, sel), setSel([])),
+    /** Cut: the dragged part becomes its own piece (with the next number). */
+    cut: () => {
+      if (!range) return
+      const ids = lay.filter((x) => x.at < range.b && x.at + x.dur > range.a).map((x) => x.id)
+      cutPieces(clipId, [range.a, range.b], ids)
+      useStore.getState().endGesture()
+      const inside = layNow().filter((x) => x.at >= range.a - 1e-4 && x.at + x.dur <= range.b + 1e-4)
+      setSel(inside.map((x) => x.id))
+      setRange(null)
+    },
+    del: () => {
+      if (range) {
+        const ids = lay.filter((x) => x.at < range.b && x.at + x.dur > range.a).map((x) => x.id)
+        cutPieces(clipId, [range.a, range.b], ids)
+        const inside = layNow().filter((x) => x.at >= range.a - 1e-4 && x.at + x.dur <= range.b + 1e-4)
+        deletePieces(clipId, inside.map((x) => x.id))
+        setRange(null)
+        return
+      }
+      if (sel.length) {
+        deletePieces(clipId, sel)
+        setSel([])
+      }
+    },
     dup: () => sel.length && setSel(duplicatePieces(clipId, sel)),
     copy: () => selected.length && (clipboard = copyOf(selected)),
     paste: () => clipboard.length && setSel(pastePieces(clipId, clipboard, cursor)),
@@ -690,7 +750,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       movePieces(clipId, slicesNow(), sel, dir * (snap || 0.0625), `chop-nudge-${clipId}`)
     },
     pick: (n: number) => {
-      const p = byTime[n]
+      const p = lay.find((x) => x.n === n + 1)
       if (!p) return
       setSel([p.id])
       setCursor(p.at)
@@ -727,6 +787,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       else if (!ctrl && k === 'v') a.tool('move')
       else if (!ctrl && k === 'l') a.loop()
       else if (!ctrl && k === 'j') a.join()
+      else if (!ctrl && k === 's') a.cut()
       else if (!ctrl && k === 'm') a.mute()
       else if (!ctrl && k === 'r') a.reverse()
       else if (!ctrl && (e.key === '+' || e.key === '=')) a.pitch(1)
@@ -834,12 +895,18 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             <canvas ref={canvas} style={{ position: 'absolute', left: scrollX, top: 0, width, height: H }} />
             {band && <div className="chop-band" style={{ left: band.a * pps, width: (band.b - band.a) * pps }} />}
             <div className="chop-cursor" style={{ left: Math.min(cursor, viewEnd) * pps }} />
+            {range && <div className="chop-range" style={{ left: range.a * pps, width: Math.max(1, (range.b - range.a) * pps) }} />}
             {tool === 'cut' && hover.cut && <div className="chop-cutline" style={{ left: hover.t * pps }} />}
             <div className="chop-head-line" ref={head} />
           </div>
         </div>
 
         <div className="chop-actions">
+          <div className="chop-group">
+            <button className="btn small chop-cutbtn" disabled={!range} onClick={act.cut} title="Make the dragged part its own piece (S)">
+              <ScissorsIcon /> Cut
+            </button>
+          </div>
           <div className="chop-group">
             <button className="btn ghost small" disabled={!has} onClick={act.dup} title="Repeat right after (Ctrl+D)">
               Repeat
@@ -853,7 +920,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             <button className="btn ghost small" disabled={sel.length < 2} onClick={act.join} title="Join pieces that follow each other (J)">
               Join
             </button>
-            <button className="btn ghost small" disabled={!has} onClick={act.del} title="Delete (Del)">
+            <button className="btn ghost small" disabled={!has && !range} onClick={act.del} title="Delete (Del)">
               Delete
             </button>
           </div>

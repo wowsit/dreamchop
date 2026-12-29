@@ -99,6 +99,21 @@
   border: 1px dashed var(--accent);
   pointer-events: none;
 }
+.chop-range {
+  position: absolute;
+  top: 26px;
+  bottom: 12px;
+  background: rgba(38, 35, 47, 0.16);
+  border-left: 1.5px solid var(--ink);
+  border-right: 1.5px solid var(--ink);
+  pointer-events: none;
+  z-index: 2;
+}
+.chop-cutbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 .chop-cutline {
   position: absolute;
   top: 20px;
