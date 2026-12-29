@@ -26,10 +26,20 @@ const BAR_CSS = `.bar-grid { position: absolute; inset: 0; pointer-events: none;
 .bar-line.labeled { border-left-color: rgba(38, 35, 47, 0.32); font-size: 10px; font-weight: 600; color: #5a5666; padding-left: 3px; line-height: 16px; }`
 
 /** Bar lines (with numbers) over the waveform, lined up with the song's first hit. */
+/** Where the song's first hit is (looked up once per song, it takes a moment). */
+const firstHits = new WeakMap<AudioBuffer, number>()
+function firstHit(buffer: AudioBuffer) {
+  let t = firstHits.get(buffer)
+  if (t === undefined) {
+    t = detectHits(buffer, 0, Math.min(20, buffer.duration), 0.5).find((h) => h > 0.05) ?? 0
+    firstHits.set(buffer, t)
+  }
+  return t
+}
+
 function drawBars(wrapper: HTMLElement, buffer: AudioBuffer, bpm: number) {
   const beat = 60 / bpm
-  const hits = detectHits(buffer, 0, Math.min(20, buffer.duration), 0.5)
-  const phase = (hits.find((h) => h > 0.05) ?? 0) % (beat * 4)
+  const phase = firstHit(buffer) % (beat * 4)
   const dur = buffer.duration
   const g = document.createElement('div')
   g.className = 'bar-grid'
@@ -83,6 +93,12 @@ export function Picker() {
   rangeRef.current = range
   /** While true, the selected part plays over and over. */
   const looping = useRef(false)
+  /** Listening speed (1 = normal). Only for listening here; the pad isn't changed. */
+  const [speed, setSpeed] = useState(1)
+  /** Repeat point (set with a right click): Space always goes back to it. */
+  const [mark, setMark] = useState<number | null>(null)
+  const markRef = useRef(mark)
+  markRef.current = mark
   /** The bar lines drawn over the waveform. */
   const gridEl = useRef<HTMLDivElement | null>(null)
   const project = useStore((s) => s.project)
@@ -111,7 +127,10 @@ export function Picker() {
       plugins: [reg],
     })
     ws.current = w
-    const zm = wheelZoom(w, box.current, setZoom)
+    const zm = wheelZoom(w, box.current, (f) => {
+      setZoom(f)
+      measure()
+    })
     const el = box.current
     const measure = () => {
       const d = w.getDuration()
@@ -202,8 +221,25 @@ export function Picker() {
       setPlaying(false)
     })
 
-    w.loadBlob(source.blob).catch(() => {})
+    // The song is already decoded: hand its samples over so nothing is decoded again.
+    const b = source.buffer
+    const channels = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c))
+    // Right click: set the repeat point there (right click on it again removes it).
+    const onMenu = (e: MouseEvent) => {
+      e.preventDefault()
+      const d = w.getDuration()
+      if (!d) return
+      const pps = w.options.minPxPerSec || el.clientWidth / d
+      const t = Math.max(0, Math.min(d, (e.clientX - el.getBoundingClientRect().left + w.getScroll()) / pps))
+      const m = markRef.current
+      setMark(m !== null && Math.abs(m - t) * pps < 8 ? null : t)
+      if (!w.isPlaying()) w.setTime(t)
+    }
+    el.addEventListener('contextmenu', onMenu)
+
+    w.loadBlob(source.blob, channels, b.duration).catch(() => {})
     return () => {
+      el.removeEventListener('contextmenu', onMenu)
       zm.destroy()
       w.destroy()
       ws.current = null
@@ -307,8 +343,7 @@ export function Picker() {
   function snapToBeats() {
     if (!song.bpm) return
     const beat = 60 / song.bpm
-    const hits = detectHits(source.buffer, 0, Math.min(20, source.buffer.duration), 0.5)
-    const phase = (hits.find((h) => h > 0.05) ?? 0) % beat
+    const phase = firstHit(source.buffer) % beat
     moveSelection((t) => phase + Math.round((t - phase) / beat) * beat)
   }
   function fitToSounds() {
@@ -317,11 +352,16 @@ export function Picker() {
   function listen() {
     const w = ws.current
     if (!w) return
+    const m = markRef.current
     if (w.isPlaying()) {
       looping.current = false
-      return w.pause()
+      w.pause()
+      // Back to the repeat point, ready for the next go.
+      if (m !== null) w.setTime(m)
+      return
     }
-    // From the cursor. Inside the part it plays to the part's end and then loops the part.
+    if (m !== null) w.setTime(m)
+    // From the cursor (or the repeat point). Inside the part it plays to the part's end and then loops the part.
     const r = rangeRef.current
     const t = w.getCurrentTime()
     const inside = !!r && t >= r.start - 0.005 && t < r.end - 0.02
@@ -329,6 +369,10 @@ export function Picker() {
     if (r && inside) w.play(Math.max(t, r.start), r.end)
     else w.play(t)
   }
+
+  useEffect(() => {
+    ws.current?.setPlaybackRate(speed, true)
+  }, [speed, source, pad])
 
   // Space listens, Enter keeps it, Esc closes.
   useEffect(() => {
@@ -381,6 +425,7 @@ export function Picker() {
             )}
           </div>
           <div ref={box} className="picker-wave" />
+          {mark !== null && view.pps > 0 && <span className="repeat-mark" style={{ left: mark * view.pps - view.scroll }} title="Repeat point (right click it to remove)" />}
           {song.bpm && <FineGrid bpm={song.bpm} phase={Number(gridEl.current?.dataset.phase ?? 0)} pps={view.pps} scroll={view.scroll} width={box.current?.clientWidth ?? 0} />}
         </div>
 
@@ -388,6 +433,13 @@ export function Picker() {
           <button className="icon-btn" onClick={listen} aria-label={playing ? 'Pause' : 'Play'} title="Space">
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
+          <div className="segmented small" aria-label="Listening speed" title="Listen slower (only here, the pad stays the same)">
+            {[1, 0.75, 0.5, 0.25].map((v) => (
+              <button key={v} className={speed === v ? 'on' : ''} onClick={() => setSpeed(v)}>
+                {v === 1 ? '1×' : v === 0.75 ? '¾×' : v === 0.5 ? '½×' : '¼×'}
+              </button>
+            ))}
+          </div>
           <span className="mono muted">
             {range ? `${fmtTime(range.start)} – ${fmtTime(range.end)} · ${(range.end - range.start).toFixed(2)}s` : 'Nothing selected yet'}
           </span>

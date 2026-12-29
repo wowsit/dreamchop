@@ -270,3 +270,6 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .fine-line.group { border-left-color: rgba(38, 35, 47, 0.14); }
 .fine-line.quarter { border-left-color: rgba(38, 35, 47, 0.24); }
 .fine-line.beat { border-left: 1px solid rgba(38, 35, 47, 0.4); }
+/* Repeat point in the song view. */
+.repeat-mark { position: absolute; top: 18px; bottom: 0; width: 0; border-left: 2px solid #d79a4a; z-index: 6; pointer-events: none; }
+.repeat-mark::before { content: ''; position: absolute; top: -2px; left: -7px; border: 6px solid transparent; border-top: 8px solid #d79a4a; }
