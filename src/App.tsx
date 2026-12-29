@@ -26,6 +26,7 @@ export default function App() {
   const hasSong = useStore((s) => !!s.songId && !!s.media[s.songId])
   const pick = useStore((s) => s.options.chopStyle === 'pick')
   const picking = useStore((s) => s.picking !== null)
+  const advanced = useStore((s) => s.options.advanced)
 
   // Pad keys play pads (key up = let go, for gate mode). Ctrl+Z / Ctrl+Shift+Z undo and redo.
   useEffect(() => {
@@ -107,12 +108,14 @@ export default function App() {
           <ClipInspector />
           <Automation />
           <Mixer />
-          <section className="panel">
-            <div className="panel-head">
-              <h2>Master</h2>
-            </div>
-            <MasterPanel />
-          </section>
+          {!advanced && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Master</h2>
+              </div>
+              <MasterPanel />
+            </section>
+          )}
         </main>
       )}
       {hasSong && picking && <Picker />}
