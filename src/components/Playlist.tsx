@@ -348,6 +348,58 @@ export function Playlist() {
     pl.addClip(songId, pad, track.id, pl.snap(beat), secs)
   }
 
+  // ---------- dragging near the left/right edge scrolls the playlist along ----------
+  useEffect(() => {
+    const sc = scroller.current
+    if (!sc) return
+    let raf = 0
+    let drag: { x: number; y: number; x0: number; target: EventTarget; on: boolean } | null = null
+    const tick = () => {
+      if (!drag) return
+      const r = sc.getBoundingClientRect()
+      const left = r.left + HEAD_W
+      const zone = 48
+      let v = 0
+      if (drag.on && drag.x < left + zone) v = -Math.min(40, Math.ceil((left + zone - drag.x) / 3))
+      else if (drag.on && drag.x > r.right - zone) v = Math.min(40, Math.ceil((drag.x - (r.right - zone)) / 3))
+      if (v) {
+        const before = sc.scrollLeft
+        sc.scrollLeft += v
+        // Let the drag see the new spot under the pointer.
+        if (sc.scrollLeft !== before) drag.target.dispatchEvent(new PointerEvent('pointermove', { clientX: drag.x, clientY: drag.y, bubbles: true }))
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return
+      const r = sc.getBoundingClientRect()
+      const t = e.target as HTMLElement
+      // Not for the track heads (their sliders) or text fields.
+      if (e.clientX < r.left + HEAD_W || t.closest('input, select, textarea, .pl-heads')) return
+      drag = { x: e.clientX, y: e.clientY, x0: e.clientX, target: t, on: false }
+      raf = requestAnimationFrame(tick)
+    }
+    const move = (e: PointerEvent) => {
+      if (!drag || !e.isTrusted) return
+      drag.x = e.clientX
+      drag.y = e.clientY
+      if (Math.abs(e.clientX - drag.x0) > 6) drag.on = true
+    }
+    const up = () => {
+      drag = null
+      cancelAnimationFrame(raf)
+    }
+    sc.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    return () => {
+      up()
+      sc.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+    }
+  }, [])
+
   // ---------- clip dragging ----------
   function onClipDown(e: React.PointerEvent, clip: Clip) {
     if (e.button !== 0) return
@@ -367,6 +419,7 @@ export function Playlist() {
     const key = `drag-${clip.id}-${Date.now()}`
     const x0 = e.clientX
     const y0 = e.clientY
+    const sc0 = scroller.current?.scrollLeft ?? 0
     let moved = false
     el.setPointerCapture(e.pointerId)
     // Dragged out onto an empty pad: that pad gets the clip's sound (the clip stays where it was).
@@ -379,7 +432,7 @@ export function Playlist() {
       if (t) t.classList.add(bank && pads.clipFitsBank(clip, bank) ? 'drop' : 'nodrop')
     }
     const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - x0) / ppb
+      const dx = (ev.clientX - x0 + (scroller.current?.scrollLeft ?? 0) - sc0) / ppb
       if (!moved && Math.abs(ev.clientX - x0) < 3 && Math.abs(ev.clientY - y0) < 3) return
       moved = true
       const over = !edge ? (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('.pad.empty[data-pad]') ?? null : null
@@ -485,8 +538,9 @@ export function Playlist() {
     e.stopPropagation()
     if (e.button !== 0) return
     const x0 = e.clientX
+    const sc0 = scroller.current?.scrollLeft ?? 0
     const key = `marker-${id}-${Date.now()}`
-    const move = (ev: PointerEvent) => pl.setMarker(id, { beat: Math.max(0, pl.snap(beat + (ev.clientX - x0) / ppb)) }, key)
+    const move = (ev: PointerEvent) => pl.setMarker(id, { beat: Math.max(0, pl.snap(beat + (ev.clientX - x0 + (scroller.current?.scrollLeft ?? 0) - sc0) / ppb)) }, key)
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
@@ -765,9 +819,6 @@ type ClipViewProps = {
   onRenameDone: () => void
 }
 
-const GAIN_MIN = -24
-const GAIN_MAX = 12
-const fmtDb = (g: number) => `${g > 0 ? '+' : ''}${g.toFixed(1)} dB`
 
 function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, renaming, onRenameDone }: ClipViewProps) {
   const project = useStore((s) => s.project)
@@ -784,7 +835,6 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
   const sound = clipSound(project, arr, clip)
   const el = useRef<HTMLDivElement>(null)
   const [label, setLabel] = useState<string | null>(null)
-  const patchGain = arr.clipSounds[clip.soundRef]?.gain ?? 0
   const lengthSec = beatsToSeconds(clip.length, project.bpm)
   const fadeInPx = Math.min(sound.fadeIn, lengthSec) * (ppb * project.bpm) / 60
   const fadeOutPx = Math.min(sound.fadeOut, lengthSec) * (ppb * project.bpm) / 60
@@ -810,30 +860,6 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
       const v = Math.max(0, Math.min(lengthSec, base + d))
       pl.setClipSound([clip.id], side === 'in' ? { fadeIn: v } : { fadeOut: v }, key)
       setLabel(`${side === 'in' ? 'Fade in' : 'Fade out'} ${v.toFixed(2)} s`)
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      useStore.getState().endGesture()
-      setLabel(null)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-
-  /** Drag the gain line (or Alt+drag the clip): sets the clip-level gain in dB. */
-  function onGainDown(e: React.PointerEvent) {
-    if (e.button !== 0) return
-    e.stopPropagation()
-    e.preventDefault()
-    select()
-    const h = el.current?.getBoundingClientRect().height ?? H
-    const y0 = e.clientY
-    const key = `cgain-${clip.id}-${Date.now()}`
-    const move = (ev: PointerEvent) => {
-      const g = Math.round(Math.max(GAIN_MIN, Math.min(GAIN_MAX, patchGain - ((ev.clientY - y0) / h) * (GAIN_MAX - GAIN_MIN))) * 10) / 10
-      pl.setClipSound([clip.id], { gain: g }, key)
-      setLabel(fmtDb(g))
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
@@ -934,7 +960,6 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [media, cut, clip, w, project.bpm, sound, song?.bpm, clip.chop ? arr.clipSounds : null])
 
-  const gainTop = `${((GAIN_MAX - patchGain) / (GAIN_MAX - GAIN_MIN)) * 100}%`
   const hasFade = fadeInPx > 0.5 || fadeOutPx > 0.5
 
   return (
@@ -943,7 +968,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
       data-clip-id={clip.id}
       className={`pl-clip ${selected ? 'sel' : ''} ${!cut ? 'missing' : ''} ${label ? 'dragging' : ''}`}
       style={{ left: clip.start * ppb, top: top + 2, width: w, height: H, '--c': color, '--s': song?.color ?? '#999' } as React.CSSProperties}
-      onPointerDown={(e) => (e.altKey && e.button === 0 ? onGainDown(e) : onPointerDown(e))}
+      onPointerDown={onPointerDown}
       onContextMenu={onContextMenu}
       onDoubleClick={() => useStore.setState({ editing: { level: 'clip', clipId: clip.id }, selectedClips: [clip.id] })}
       title={`${clipLabel(project, clip)}${linked > 1 ? ` · linked to ${linked - 1} other cop${linked > 2 ? 'ies' : 'y'}` : ''}`}
@@ -980,16 +1005,6 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
           {fadeOutPx > 0.5 && <polygon points={`${w},0 ${w - fadeOutPx},0 ${w},${H}`} />}
         </svg>
       )}
-      <div
-        className="pl-gain-line"
-        style={{ top: gainTop }}
-        onPointerDown={onGainDown}
-        onDoubleClick={(e) => {
-          e.stopPropagation()
-          pl.setClipSound([clip.id], { gain: 0 })
-        }}
-        title="Drag to change this clip's volume (double-click resets)"
-      />
       <div className="pl-fade-handle in" style={{ left: Math.min(fadeInPx, Math.max(0, w - 24)) }} onPointerDown={(e) => onFadeDown(e, 'in')} title="Drag to fade in" />
       <div className="pl-fade-handle out" style={{ right: Math.min(fadeOutPx, Math.max(0, w - 24)) }} onPointerDown={(e) => onFadeDown(e, 'out')} title="Drag to fade out" />
       {label && <span className="pl-clip-label">{label}</span>}
