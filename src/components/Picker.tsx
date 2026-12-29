@@ -99,6 +99,8 @@ export function Picker() {
   const [mark, setMark] = useState<number | null>(null)
   const markRef = useRef(mark)
   markRef.current = mark
+  /** Moves the part's edges (used by the strips above and below the waveform). */
+  const setEdges = useRef<(start: number, end: number) => void>(() => {})
   /** The bar lines drawn over the waveform. */
   const gridEl = useRef<HTMLDivElement | null>(null)
   const project = useStore((s) => s.project)
@@ -224,6 +226,15 @@ export function Picker() {
     // The song is already decoded: hand its samples over so nothing is decoded again.
     const b = source.buffer
     const channels = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c))
+    setEdges.current = (start, end) => {
+      if (end - start < 0.02) return
+      if (!sel.current) sel.current = reg.addRegion({ id: 'sel', start, end, color: `${PAD_COLORS[pad]}26` })
+      else sel.current.setOptions({ start, end })
+      spotlight(sel.current)
+      setRange({ start, end })
+      if (!w.isPlaying()) w.setTime(start)
+    }
+
     // Right click: set the repeat point there (right click on it again removes it).
     const onMenu = (e: MouseEvent) => {
       e.preventDefault()
@@ -388,6 +399,33 @@ export function Picker() {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
+  /** Top strip moves the start (green), bottom strip the end (orange); drag along to keep moving it. */
+  function onStrip(e: React.PointerEvent, which: 'start' | 'end') {
+    const w = ws.current
+    const el = box.current
+    if (!w || !el || e.button !== 0) return
+    e.preventDefault()
+    const d = w.getDuration()
+    const at = (x: number) => {
+      const pps = w.options.minPxPerSec || el.clientWidth / d
+      return Math.max(0, Math.min(d, (x - el.getBoundingClientRect().left + w.getScroll()) / pps))
+    }
+    const apply = (x: number) => {
+      const t = at(x)
+      const r = rangeRef.current
+      if (which === 'start') setEdges.current(t, r && r.end > t + 0.02 ? r.end : Math.min(d, t + 2))
+      else setEdges.current(r && r.start < t - 0.02 ? r.start : Math.max(0, t - 2), t)
+    }
+    apply(e.clientX)
+    const move = (ev: PointerEvent) => apply(ev.clientX)
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
   // When the part is narrow on screen, the flags hang outward so they don't cover each other.
   const narrow = !!range && (range.end - range.start) * view.pps < 150
 
@@ -424,7 +462,9 @@ export function Picker() {
               </>
             )}
           </div>
+          <div className="edge-strip top" onPointerDown={(e) => onStrip(e, 'start')} title="Move the start here" />
           <div ref={box} className="picker-wave" />
+          <div className="edge-strip bottom" onPointerDown={(e) => onStrip(e, 'end')} title="Move the end here" />
           {mark !== null && view.pps > 0 && <span className="repeat-mark" style={{ left: mark * view.pps - view.scroll }} title="Repeat point (right click it to remove)" />}
           {song.bpm && <FineGrid bpm={song.bpm} phase={Number(gridEl.current?.dataset.phase ?? 0)} pps={view.pps} scroll={view.scroll} width={box.current?.clientWidth ?? 0} />}
         </div>
