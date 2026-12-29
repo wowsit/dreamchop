@@ -33,7 +33,7 @@ export type Options = {
   chopStyle: ChopStyle
   /** Show the advanced tools (mixer, automation, extra effects, extra playlist tools). */
   advanced: boolean
-  /** Playlist grid in beats; 0 = whole bars. */
+  /** Playlist grid in beats; 0 = whole bars, -1 = no snapping. */
   grid: number
 }
 const OPTIONS_KEY = 'dreamchop-options'

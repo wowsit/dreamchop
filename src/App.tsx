@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { padForKey, useStore } from './store'
+import { currentArrangement, padForKey, useStore } from './store'
 import { TopBar } from './components/TopBar'
 import { Import } from './components/Import'
 import { Waveform } from './components/Waveform'
@@ -7,6 +7,9 @@ import { PadInspector, Pads, pressPad, releasePad } from './components/Pads'
 import { Picker } from './components/Picker'
 import { Library } from './components/Library'
 import { MasterPanel } from './components/Modules'
+import { ClipInspector, Playlist } from './components/Playlist'
+import * as pl from './project/playlist'
+import { livePosition, togglePlaylist } from './audio/transport'
 
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLInputElement | null
@@ -35,8 +38,38 @@ export default function App() {
         e.preventDefault()
         return st.redo()
       }
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
-      if (!st.songId || st.picking !== null || st.adding) return
+      if (st.picking !== null || st.adding) return
+      const ctrl = e.ctrlKey || e.metaKey
+      const k = e.key.toLowerCase()
+      // Playlist shortcuts.
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault()
+        return void togglePlaylist()
+      }
+      if (e.altKey && k === 't') {
+        e.preventDefault()
+        return pl.addMarker(pl.snap(livePosition()))
+      }
+      if (ctrl && k === 'b') {
+        e.preventDefault()
+        return pl.duplicateClips(st.selectedClips)
+      }
+      if (ctrl && k === 'c' && st.selectedClips.length) return pl.copyClips(st.selectedClips)
+      if (ctrl && k === 'v' && pl.hasClipboard()) {
+        e.preventDefault()
+        return pl.pasteClips(pl.snap(livePosition()))
+      }
+      if (ctrl && k === 'a') {
+        e.preventDefault()
+        return st.set({ selectedClips: currentArrangement(st).clips.map((c) => c.id) })
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && st.selectedClips.length) {
+        e.preventDefault()
+        return pl.deleteClips(st.selectedClips)
+      }
+      if (e.key === 'Escape') return st.set({ selectedClips: [], editing: st.editing?.level === 'clip' ? null : st.editing })
+      if (e.repeat || ctrl || e.metaKey || e.altKey) return
+      if (!st.songId) return
       const i = padForKey(st.options.layout, e.key)
       if (i >= 0) pressPad(i)
     }
@@ -68,6 +101,8 @@ export default function App() {
               <PadInspector />
             </section>
           )}
+          <Playlist />
+          <ClipInspector />
           <section className="panel">
             <div className="panel-head">
               <h2>Master</h2>
