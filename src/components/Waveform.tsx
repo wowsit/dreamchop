@@ -20,6 +20,14 @@ function autoCut() {
   if (st.chopMode === 'even') st.setSectionCuts(equalCuts(zone.start, zone.end, st.evenParts))
 }
 
+/** Cuts never sit closer than this to each other or to the section's edges (so nothing gets stuck). */
+const GAP = 0.02
+/** The section can't be squeezed shorter than this. */
+const MIN_ZONE = 0.25
+
+/** Keep a cut inside the section and off its edges. */
+const clampCut = (t: number, z: { start: number; end: number }) => Math.max(z.start + GAP, Math.min(z.end - GAP, t))
+
 const MODES: { id: ChopMode; label: string }[] = [
   { id: 'auto', label: 'Auto' },
   { id: 'even', label: 'Even' },
@@ -45,6 +53,13 @@ export function Waveform() {
   const [ready, setReady] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [zoomed, setZoomed] = useState(true)
+  /** The cut you clicked (arrows move it, Delete removes it). */
+  const [picked, setPicked] = useState<number | null>(null)
+  const pickedRef = useRef<number | null>(null)
+  pickedRef.current = picked
+  const [loop, setLoop] = useState(false)
+  const loopRef = useRef(false)
+  loopRef.current = loop
 
   useEffect(() => {
     if (!box.current) return
@@ -69,37 +84,65 @@ export function Waveform() {
 
     w.on('ready', () => {
       const z = now().zone
-      reg.addRegion({ id: 'zone', start: z.start, end: z.end, color: 'rgba(124, 108, 220, 0.10)', drag: true, resize: true })
+      reg.addRegion({ id: 'zone', start: z.start, end: z.end, color: 'rgba(124, 108, 220, 0.10)', drag: true, resize: true, minLength: MIN_ZONE })
       setReady(true)
       if (now().cuts.length === 0) autoCut()
     })
     w.on('play', () => setPlaying(true))
     w.on('pause', () => setPlaying(false))
+    // Looping: back to the section's start when it reaches the end.
+    w.on('timeupdate', (t) => {
+      const z = now().zone
+      if (loopRef.current && w.isPlaying() && t >= z.end) w.setTime(z.start)
+    })
 
-    w.on('click', (rx) => {
+    // A click only moves the cursor; a double-click adds a cut there.
+    w.on('click', () => setPicked(null))
+    w.on('dblclick', (rx) => {
       const t = rx * w.getDuration()
       const { zone: z, cuts: c, st: store, media: src } = now()
       const setCuts = store.setSectionCuts
       if (!src || t < z.start || t > z.end) return
       // Land on the real start of the sound (unless snapping is off in Options).
       const at = useStore.getState().options.snap ? snapCut(src.buffer, t) : t
-      if (c.some((x) => Math.abs(x - at) < 0.05)) return
-      setCuts([...c, at])
+      const cut = clampCut(at, z)
+      if (c.some((x) => Math.abs(x - cut) < 0.05)) return
+      setCuts([...c, cut])
+      setPicked(cut)
     })
     reg.on('region-updated', (r) => {
       const st = useStore.getState()
       if (r.id === 'zone') {
-        st.setSection({ start: r.start, end: r.end })
+        const d = w.getDuration()
+        const start = Math.max(0, Math.min(r.start, d - MIN_ZONE))
+        const end = Math.min(d, Math.max(r.end, start + MIN_ZONE))
+        st.setSection({ start, end })
         if (st.chopMode !== 'tap') autoCut()
+        else st.setSectionCuts(now().cuts.map((x) => clampCut(x, { start, end })))
+        // Dragged out of sight: bring it back into view.
+        const pps = w.options.minPxPerSec || (box.current?.clientWidth ?? 1) / d
+        const left = w.getScroll() / pps
+        const right = left + (box.current?.clientWidth ?? 0) / pps
+        if (end < left || start > right) w.setScrollTime(Math.max(0, start - 0.2))
       } else if (r.id.startsWith('cut-')) {
-        st.setSectionCuts(reg.getRegions().filter((x) => x.id.startsWith('cut-')).map((x) => x.start))
+        const z = now().zone
+        const t = clampCut(r.start, z)
+        if (Math.abs(t - r.start) > 1e-4) r.setOptions({ start: t })
+        st.setSectionCuts(reg.getRegions().filter((x) => x.id.startsWith('cut-')).map((x) => clampCut(x.start, z)))
+        setPicked(t)
       }
+    })
+    reg.on('region-clicked', (r, e) => {
+      if (!r.id.startsWith('cut-')) return
+      e.stopPropagation()
+      setPicked(r.start)
     })
     reg.on('region-double-clicked', (r, e) => {
       if (!r.id.startsWith('cut-')) return
       e.stopPropagation()
       const { st, cuts: c } = now()
       st.setSectionCuts(c.filter((_, i) => `cut-${i}` !== r.id))
+      setPicked(null)
     })
 
     w.loadBlob(source.blob).catch(() => {})
@@ -120,12 +163,12 @@ export function Waveform() {
     cuts.forEach((t, i) => {
       const pad = starts.indexOf(t)
       const label = document.createElement('span')
-      label.className = `cut-label ${pad >= 0 && pad === selectedPad ? 'sel' : ''}`
+      label.className = `cut-label ${pad >= 0 && pad === selectedPad ? 'sel' : ''} ${picked !== null && Math.abs(t - picked) < 1e-4 ? 'picked' : ''}`
       label.textContent = pad >= 0 ? String(pad + 1) : ''
       if (pad >= 0) label.style.background = PAD_COLORS[pad]
       reg.addRegion({ id: `cut-${i}`, start: t, color: pad >= 0 ? '#26232f' : '#b9b6c4', drag: true, content: label })
     })
-  }, [cuts, zone, ready, selectedPad, max])
+  }, [cuts, zone, ready, selectedPad, max, picked])
 
   useEffect(() => {
     const r = regions.current?.getRegions().find((x) => x.id === 'zone')
@@ -163,7 +206,66 @@ export function Waveform() {
     const w = ws.current
     if (!w) return
     if (w.isPlaying()) w.pause()
-    else w.play(zone.start, zone.end)
+    else if (loop) {
+      const t = w.getCurrentTime()
+      w.play(t >= zone.start && t < zone.end - 0.01 ? t : zone.start)
+    } else w.play(zone.start, zone.end)
+  }
+
+  /**
+   * Keys while the track is focused (click it):
+   * ← / → pick the previous / next cut, or move the picked one (Shift: bigger steps);
+   * Delete removes it, Esc lets go, L loops, Home shows the whole song, End zooms to the section.
+   */
+  function onKey(e: React.KeyboardEvent) {
+    if ((e.target as HTMLElement).closest('input, select, textarea')) return
+    const w = ws.current
+    if (!w) return
+    const { st, cuts: c, zone: z } = now()
+    const sorted = [...c].sort((a, b) => a - b)
+    const k = e.key
+    const mine = ['ArrowLeft', 'ArrowRight', 'Escape', 'Home', 'End'].includes(k) || (k.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey) || ((k === 'Delete' || k === 'Backspace') && pickedRef.current !== null)
+    if (mine) e.stopPropagation()
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      e.preventDefault()
+      const dir = k === 'ArrowRight' ? 1 : -1
+      const p = pickedRef.current
+      if (p === null || e.altKey) {
+        // Jump to the next cut from the picked one or the cursor.
+        const from = p ?? w.getCurrentTime()
+        const next = dir > 0 ? sorted.find((x) => x > from + 1e-4) : [...sorted].reverse().find((x) => x < from - 1e-4)
+        if (next !== undefined) {
+          setPicked(next)
+          if (!w.isPlaying()) w.setTime(next)
+        }
+        return
+      }
+      // Move it: one pixel at this zoom (Shift: ten), never past its neighbours or the section's edges.
+      const pps = w.options.minPxPerSec || (box.current?.clientWidth ?? 1) / w.getDuration()
+      const step = (e.shiftKey ? 10 : 1) / pps
+      const i = sorted.findIndex((x) => Math.abs(x - p) < 1e-4)
+      if (i < 0) return setPicked(null)
+      const lo = Math.max(z.start + GAP, (sorted[i - 1] ?? -Infinity) + GAP)
+      const hi = Math.min(z.end - GAP, (sorted[i + 1] ?? Infinity) - GAP)
+      const t = Math.max(lo, Math.min(hi, p + dir * step))
+      st.setSectionCuts(c.map((x) => (Math.abs(x - p) < 1e-4 ? t : x)))
+      setPicked(t)
+      if (!w.isPlaying()) w.setTime(t)
+    } else if ((k === 'Delete' || k === 'Backspace') && pickedRef.current !== null) {
+      e.preventDefault()
+      const p = pickedRef.current
+      st.setSectionCuts(c.filter((x) => Math.abs(x - p) >= 1e-4))
+      setPicked(null)
+    } else if (k === 'Escape') setPicked(null)
+    else if (k.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey) setLoop(!loop)
+    else if (k === 'Home') {
+      e.preventDefault()
+      setZoomed(false)
+    } else if (k === 'End') {
+      e.preventDefault()
+      if (zoomed) setZoomed(false)
+      requestAnimationFrame(() => setZoomed(true))
+    }
   }
 
   function tap() {
@@ -189,16 +291,19 @@ export function Waveform() {
   const count = getChops(cuts, zone, max).length
 
   return (
-    <section className="panel wave-panel">
-      <div ref={box} className="wave" />
+    <section className="panel wave-panel" tabIndex={-1} onKeyDown={onKey} onPointerDown={(e) => !(e.target as HTMLElement).closest('input, select, button') && e.currentTarget.focus({ preventScroll: true })}>
+      <div ref={box} className="wave" title="Click: move the cursor · Double-click: add a cut · Click a cut, then ← → to move it, Delete to remove it" />
       <div className="toolbar">
         <button className="icon-btn" onClick={listen} aria-label={playing ? 'Pause' : 'Play section'}>
           {playing ? <PauseIcon /> : <PlayIcon />}
         </button>
+        <button className={`btn ghost small ${loop ? 'on' : ''}`} onClick={() => setLoop(!loop)} aria-pressed={loop} title="Loop the section while you edit (L)">
+          🔁
+        </button>
         <span className="mono muted">
           {fmtTime(zone.start)} – {fmtTime(zone.end)}
         </span>
-        <button className="btn ghost" onClick={() => setZoomed(!zoomed)}>
+        <button className="btn ghost" onClick={() => setZoomed(!zoomed)} title={zoomed ? 'Show the whole song (Home)' : 'Zoom to the section (End)'}>
           {zoomed ? 'Whole song' : 'Zoom to section'}
         </button>
 

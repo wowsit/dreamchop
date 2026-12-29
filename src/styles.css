@@ -321,3 +321,11 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .kit-sound i[data-role='hat'], .kit-sound i[data-role='openhat'] { background: #e9c53b; }
 .kit-sound i[data-role='808'] { background: #6e56cf; }
 .kit-sound i[data-role='perc'], .kit-sound i[data-role='tom'], .kit-sound i[data-role='rim'] { background: #30a46c; }
+
+/* Song track: the section's edges are always on top of cuts and easy to grab. */
+.wave ::part(region-handle) { z-index: 6; width: 8px !important; }
+.wave ::part(region-handle-left) { border-left-width: 2px !important; }
+.wave ::part(region-handle-right) { border-right-width: 2px !important; }
+.cut-label.picked { outline: 2px solid #7c6cdc; outline-offset: 1px; transform: scale(1.15); }
+.wave-panel:focus { outline: none; }
+.wave-panel:focus-within .wave, .wave-panel:focus .wave { box-shadow: 0 0 0 1px rgba(124, 108, 220, 0.35); border-radius: 8px; }

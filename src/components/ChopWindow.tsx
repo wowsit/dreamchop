@@ -358,6 +358,25 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     gain: (d: number) => onSel((p) => ({ slices: [...p.before, ...p.inside.map((x) => ({ ...x, gain: Math.max(-30, Math.min(12, (x.gain ?? 0) + d)) || undefined })), ...p.after] })),
     color: (c: string | undefined) => onSel((p) => ({ slices: [...p.before, ...p.inside.map((x) => ({ ...x, color: c })), ...p.after] })),
     all: () => setSel({ a: 0, b: total }),
+    /** ← / →: the previous / next slice (Shift: grow the selection by one slice). */
+    step: (dir: number, grow: boolean) => {
+      if (!lay.length) return
+      const a = sel?.a ?? cursor
+      const b = sel?.b ?? cursor
+      const edges = [...lay.map((x) => x.at), total]
+      if (grow && sel) {
+        const nb = dir > 0 ? edges.find((x) => x > b + 1e-4) : [...edges].reverse().find((x) => x < b - 1e-4 && x > a + 1e-4)
+        if (nb !== undefined) setSel({ a, b: nb })
+        return
+      }
+      const i = lay.findIndex((x) => x.at >= a - 1e-4)
+      const cur = i < 0 ? lay.length : i
+      const next = lay[Math.max(0, Math.min(lay.length - 1, sel ? cur + dir : dir > 0 ? cur : cur - 1))]
+      setSel({ a: next.at, b: next.at + next.dur })
+      setCursor(next.at)
+      play(next.at, next.at + next.dur, false)
+    },
+    loop: () => setLoop((v) => !v),
   }
 
   // keys (they don't reach the rest of the app while the window is open)
@@ -380,6 +399,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       else if (ctrl && k === 'v') a.paste()
       else if (ctrl && k === 'a') a.all()
       else if (ctrl && (k === 'z' || k === 'y')) done = false
+      else if (!ctrl && e.key === 'ArrowRight') a.step(1, e.shiftKey)
+      else if (!ctrl && e.key === 'ArrowLeft') a.step(-1, e.shiftKey)
+      else if (!ctrl && k === 'l') a.loop()
       else if (!ctrl && k === 's') a.cut()
       else if (!ctrl && k === 'm') a.mute()
       else if (!ctrl && k === 'r') a.reverse()
@@ -417,7 +439,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
           <button className="btn icon" onClick={togglePlay} aria-label={playing ? 'Stop' : 'Play'} title={playing ? 'Stop (Space)' : 'Play the chop from the cursor, or the selection (Space)'}>
             {playing ? <StopIcon /> : <PlayIcon />}
           </button>
-          <button className={`btn ghost small ${loop ? 'on' : ''}`} onClick={() => setLoop(!loop)} title="Keep looping while you edit">
+          <button className={`btn ghost small ${loop ? 'on' : ''}`} onClick={() => setLoop(!loop)} title="Keep looping while you edit (L)">
             🔁
           </button>
           <label className="chop-snap" title="Cuts and selections snap to this (hold Alt for none)">
