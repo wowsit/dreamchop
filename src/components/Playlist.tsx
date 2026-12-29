@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAD_COLORS, SONG_COLORS, currentArrangement, songById, useArrangement, useStore, type Arrangement, type Clip, type Id, type Project } from '../store'
-import { barToBeat, beatToBar, beatsPerBar, clipSound, padSound, secondsToBeats, soundSeconds } from '../project/sound'
+import * as Tone from 'tone'
+import { barToBeat, beatToBar, beatsPerBar, beatsToSeconds, clipSound, padSound, secondsToBeats, soundSeconds } from '../project/sound'
 import * as pl from '../project/playlist'
+import { getMaster, getSound, wake } from '../audio/engine'
 import { livePosition, seek, togglePlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from './Waveform'
 import { SoundEditor } from './SoundEditor'
@@ -17,6 +19,107 @@ const GRIDS: { v: number; label: string }[] = [
   { v: 0.25, label: '1/4 beat' },
   { v: -1, label: 'Off' },
 ]
+
+/** Play a clip once, through the engine, with its offset and length. */
+async function previewClip(clip: Clip) {
+  await wake()
+  const s = useStore.getState()
+  const arr = currentArrangement(s)
+  const sound = clipSound(s.project, arr, clip)
+  const r = await getSound(clip.songId, clip.pad, arr.clipSounds[clip.soundRef])
+  const dur = Math.min(beatsToSeconds(clip.length, s.project.bpm), r.seconds - clip.offset)
+  if (dur <= 0.001) return
+  const panner = new Tone.Panner(sound.pan).connect(getMaster().input)
+  const player = new Tone.Player(r.buffer).connect(panner)
+  player.playbackRate = r.rate
+  player.volume.value = sound.gain
+  player.start(Tone.now(), clip.offset * r.rate, dur * r.rate)
+  setTimeout(() => {
+    player.dispose()
+    panner.dispose()
+  }, (dur + 0.5) * 1000)
+}
+
+type MenuState = { x: number; y: number; clipId: Id | null; beat: number }
+
+function ContextMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: () => void; onRename: (id: Id) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const arr = useArrangement()
+  const selected = useStore((s) => s.selectedClips)
+  const clip = menu.clipId ? arr.clips.find((c) => c.id === menu.clipId) : undefined
+  const [pos, setPos] = useState({ x: menu.x, y: menu.y })
+
+  useEffect(() => {
+    const el = ref.current
+    if (el) setPos({ x: Math.max(4, Math.min(menu.x, window.innerWidth - el.offsetWidth - 4)), y: Math.max(4, Math.min(menu.y, window.innerHeight - el.offsetHeight - 4)) })
+    const down = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose()
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('blur', onClose)
+    window.addEventListener('resize', onClose)
+    window.addEventListener('wheel', onClose, { passive: true })
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('blur', onClose)
+      window.removeEventListener('resize', onClose)
+      window.removeEventListener('wheel', onClose)
+    }
+  }, [menu.x, menu.y, onClose])
+
+  const run = (fn: () => void) => () => {
+    fn()
+    onClose()
+  }
+  const Item = ({ label, keys, onClick }: { label: string; keys?: string; onClick: () => void }) => (
+    <button className="pl-menu-item" role="menuitem" onClick={run(onClick)}>
+      <span>{label}</span>
+      {keys && <kbd>{keys}</kbd>}
+    </button>
+  )
+
+  let body
+  if (clip) {
+    const ids = selected.includes(clip.id) ? selected : [clip.id]
+    body = (
+      <>
+        <Item label="Play this clip" onClick={() => void previewClip(clip).catch(() => {})} />
+        <Item label="Edit sound" onClick={() => useStore.setState({ editing: { level: 'clip', clipId: clip.id } })} />
+        <Item label="Rename" onClick={() => onRename(clip.id)} />
+        <div className="pl-menu-colors" role="group" aria-label="Color">
+          {PAD_COLORS.map((c) => (
+            <button key={c} className={`swatch-btn ${clip.color === c ? 'on' : ''}`} style={{ background: c }} aria-label="Color" onClick={run(() => pl.setClipProps(ids, { color: c }))} />
+          ))}
+        </div>
+        <div className="pl-menu-sep" />
+        <Item label="Duplicate" keys="Ctrl+B" onClick={() => pl.duplicateClips(ids)} />
+        <Item label="Copy" keys="Ctrl+C" onClick={() => pl.copyClips(ids)} />
+        {pl.linkedCount(arr, clip) > 1 && <Item label="Make unique" onClick={() => pl.makeUnique(ids)} />}
+        <div className="pl-menu-sep" />
+        <Item label="Delete" keys="Del" onClick={() => pl.deleteClips(ids)} />
+      </>
+    )
+  } else {
+    body = (
+      <>
+        {pl.hasClipboard() && <Item label="Paste here" keys="Ctrl+V" onClick={() => pl.pasteClips(pl.snap(menu.beat))} />}
+        <Item label="Add marker here" keys="Alt+T" onClick={() => pl.addMarker(pl.snap(menu.beat))} />
+      </>
+    )
+  }
+  return (
+    <div ref={ref} className="pl-menu" role="menu" style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
+      {body}
+    </div>
+  )
+}
 
 /** How long a clip's sound lasts, in beats (the most it can be resized to). */
 export function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): number {
@@ -283,6 +386,21 @@ export function Playlist() {
     window.addEventListener('pointerup', up)
   }
   const [renaming, setRenaming] = useState<Id | null>(null)
+  const [renamingClip, setRenamingClip] = useState<Id | null>(null)
+  const [menu, setMenu] = useState<MenuState | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+
+  function onClipMenu(e: React.MouseEvent, clip: Clip) {
+    e.preventDefault()
+    e.stopPropagation()
+    const s = useStore.getState()
+    if (!s.selectedClips.includes(clip.id)) s.set({ selectedClips: [clip.id] })
+    setMenu({ x: e.clientX, y: e.clientY, clipId: clip.id, beat: at(e.clientX, e.clientY).beat })
+  }
+  function onLanesMenu(e: React.MouseEvent) {
+    e.preventDefault()
+    setMenu({ x: e.clientX, y: e.clientY, clipId: null, beat: at(e.clientX, e.clientY).beat })
+  }
 
   const loop = arr.loop
   const playheadX = playhead * ppb
@@ -397,6 +515,7 @@ export function Playlist() {
               className="pl-lanes"
               style={{ width, height: arr.tracks.length * TRACK_H }}
               onPointerDown={onLanesDown}
+              onContextMenu={onLanesMenu}
               onDragOver={(e) => {
                 if (e.dataTransfer.types.includes(PAD_MIME)) {
                   e.preventDefault()
@@ -421,6 +540,9 @@ export function Playlist() {
                     top={ti * TRACK_H}
                     selected={selected.includes(c.id)}
                     onPointerDown={(e) => onClipDown(e, c)}
+                    onContextMenu={(e) => onClipMenu(e, c)}
+                    renaming={renamingClip === c.id}
+                    onRenameDone={() => setRenamingClip(null)}
                   />
                 )
               })}
@@ -433,6 +555,7 @@ export function Playlist() {
           <div className="pl-playhead" ref={head} style={{ transform: `translateX(${playheadX}px)` }} />
         </div>
       </div>
+      {menu && <ContextMenu menu={menu} onClose={closeMenu} onRename={setRenamingClip} />}
       {!arr.clips.length && <p className="hint">Drag a pad onto a track to start your song. Click the ruler to move the playhead, Space plays.</p>}
     </section>
   )
@@ -507,7 +630,22 @@ function TrackHead({ id }: { id: Id }) {
 }
 
 /** One clip in the playlist, with a small waveform of its sound. */
-function ClipView({ clip, ppb, top, selected, onPointerDown }: { clip: Clip; ppb: number; top: number; selected: boolean; onPointerDown: (e: React.PointerEvent) => void }) {
+type ClipViewProps = {
+  clip: Clip
+  ppb: number
+  top: number
+  selected: boolean
+  onPointerDown: (e: React.PointerEvent) => void
+  onContextMenu: (e: React.MouseEvent) => void
+  renaming: boolean
+  onRenameDone: () => void
+}
+
+const GAIN_MIN = -24
+const GAIN_MAX = 12
+const fmtDb = (g: number) => `${g > 0 ? '+' : ''}${g.toFixed(1)} dB`
+
+function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, renaming, onRenameDone }: ClipViewProps) {
   const project = useStore((s) => s.project)
   const arr = useArrangement()
   const media = useStore((s) => s.media[clip.songId])
@@ -518,6 +656,68 @@ function ClipView({ clip, ppb, top, selected, onPointerDown }: { clip: Clip; ppb
   const color = clip.color ?? PAD_COLORS[clip.pad] ?? SONG_COLORS[0]
   const linked = pl.linkedCount(arr, clip)
   const sound = clipSound(project, arr, clip)
+  const el = useRef<HTMLDivElement>(null)
+  const [label, setLabel] = useState<string | null>(null)
+  const patchGain = arr.clipSounds[clip.soundRef]?.gain ?? 0
+  const lengthSec = beatsToSeconds(clip.length, project.bpm)
+  const fadeInPx = Math.min(sound.fadeIn, lengthSec) * (ppb * project.bpm) / 60
+  const fadeOutPx = Math.min(sound.fadeOut, lengthSec) * (ppb * project.bpm) / 60
+  const H = TRACK_H - 4
+
+  function select() {
+    const s = useStore.getState()
+    if (!s.selectedClips.includes(clip.id)) s.set({ selectedClips: [clip.id] })
+  }
+
+  /** Drag a fade handle: sets the clip-level fadeIn / fadeOut (seconds). */
+  function onFadeDown(e: React.PointerEvent, side: 'in' | 'out') {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    select()
+    const base = side === 'in' ? sound.fadeIn : sound.fadeOut
+    const x0 = e.clientX
+    const key = `cfade-${side}-${clip.id}-${Date.now()}`
+    const secPerPx = 60 / (ppb * project.bpm)
+    const move = (ev: PointerEvent) => {
+      const d = (side === 'in' ? ev.clientX - x0 : x0 - ev.clientX) * secPerPx
+      const v = Math.max(0, Math.min(lengthSec, base + d))
+      pl.setClipSound([clip.id], side === 'in' ? { fadeIn: v } : { fadeOut: v }, key)
+      setLabel(`${side === 'in' ? 'Fade in' : 'Fade out'} ${v.toFixed(2)} s`)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      useStore.getState().endGesture()
+      setLabel(null)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  /** Drag the gain line (or Alt+drag the clip): sets the clip-level gain in dB. */
+  function onGainDown(e: React.PointerEvent) {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    select()
+    const h = el.current?.getBoundingClientRect().height ?? H
+    const y0 = e.clientY
+    const key = `cgain-${clip.id}-${Date.now()}`
+    const move = (ev: PointerEvent) => {
+      const g = Math.round(Math.max(GAIN_MIN, Math.min(GAIN_MAX, patchGain - ((ev.clientY - y0) / h) * (GAIN_MAX - GAIN_MIN))) * 10) / 10
+      pl.setClipSound([clip.id], { gain: g }, key)
+      setLabel(fmtDb(g))
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      useStore.getState().endGesture()
+      setLabel(null)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
   useEffect(() => {
     const c = canvas.current
@@ -547,19 +747,64 @@ function ClipView({ clip, ppb, top, selected, onPointerDown }: { clip: Clip; ppb
     }
   }, [media, cut, clip.length, clip.offset, w, project.bpm, sound, song?.bpm])
 
+  const gainTop = `${((GAIN_MAX - patchGain) / (GAIN_MAX - GAIN_MIN)) * 100}%`
+  const hasFade = fadeInPx > 0.5 || fadeOutPx > 0.5
+
   return (
     <div
-      className={`pl-clip ${selected ? 'sel' : ''} ${!cut ? 'missing' : ''}`}
-      style={{ left: clip.start * ppb, top: top + 2, width: w, height: TRACK_H - 4, '--c': color, '--s': song?.color ?? '#999' } as React.CSSProperties}
-      onPointerDown={onPointerDown}
+      ref={el}
+      className={`pl-clip ${selected ? 'sel' : ''} ${!cut ? 'missing' : ''} ${label ? 'dragging' : ''}`}
+      style={{ left: clip.start * ppb, top: top + 2, width: w, height: H, '--c': color, '--s': song?.color ?? '#999' } as React.CSSProperties}
+      onPointerDown={(e) => (e.altKey && e.button === 0 ? onGainDown(e) : onPointerDown(e))}
+      onContextMenu={onContextMenu}
       onDoubleClick={() => useStore.setState({ editing: { level: 'clip', clipId: clip.id }, selectedClips: [clip.id] })}
       title={`${clipLabel(project, clip)}${linked > 1 ? ` · linked to ${linked - 1} other cop${linked > 2 ? 'ies' : 'y'}` : ''}`}
     >
-      <span className="pl-clip-name">
-        {clipLabel(project, clip)}
-        {linked > 1 && <span className="pl-linked">∞{linked}</span>}
-      </span>
+      {renaming ? (
+        <input
+          autoFocus
+          className="pl-clip-rename"
+          defaultValue={clip.name ?? clipLabel(project, clip)}
+          onFocus={(e) => e.target.select()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            const v = e.target.value.trim()
+            if (v !== clipLabel(project, clip)) pl.setClipProps([clip.id], { name: v || undefined })
+            onRenameDone()
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+            if (e.key === 'Escape') onRenameDone()
+          }}
+        />
+      ) : (
+        <span className="pl-clip-name">
+          {clipLabel(project, clip)}
+          {linked > 1 && <span className="pl-linked">∞{linked}</span>}
+        </span>
+      )}
       <canvas ref={canvas} className="pl-clip-wave" />
+      {hasFade && (
+        <svg className="pl-fade-shade" width={w} height={H} aria-hidden>
+          {fadeInPx > 0.5 && <polygon points={`0,0 ${fadeInPx},0 0,${H}`} />}
+          {fadeOutPx > 0.5 && <polygon points={`${w},0 ${w - fadeOutPx},0 ${w},${H}`} />}
+        </svg>
+      )}
+      <div
+        className="pl-gain-line"
+        style={{ top: gainTop }}
+        onPointerDown={onGainDown}
+        onDoubleClick={(e) => {
+          e.stopPropagation()
+          pl.setClipSound([clip.id], { gain: 0 })
+        }}
+        title="Drag to change this clip's volume (double-click resets)"
+      />
+      <div className="pl-fade-handle in" style={{ left: Math.min(fadeInPx, Math.max(0, w - 24)) }} onPointerDown={(e) => onFadeDown(e, 'in')} title="Drag to fade in" />
+      <div className="pl-fade-handle out" style={{ right: Math.min(fadeOutPx, Math.max(0, w - 24)) }} onPointerDown={(e) => onFadeDown(e, 'out')} title="Drag to fade out" />
+      {label && <span className="pl-clip-label">{label}</span>}
     </div>
   )
 }
