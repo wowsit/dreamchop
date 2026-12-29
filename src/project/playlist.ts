@@ -210,3 +210,18 @@ export function setLoop(patch: Partial<Arrangement['loop']>, key?: string) {
 
 /** The end of the last clip, in beats. */
 export const songEnd = (arr: Arrangement) => arr.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0)
+
+/** Drop a pattern in as one block, as long as the pattern. */
+export function addPatternClip(patternId: Id, trackId: Id, beat: number) {
+  const id = uid()
+  st().update((p) => {
+    const pat = p.patterns.find((x) => x.id === patternId)
+    if (!pat) return
+    const arr = arrOf(p)
+    const soundRef = uid()
+    arr.clipSounds[soundRef] = {}
+    arr.clips.push({ id, trackId, songId: pat.bank, pad: 0, patternId, start: Math.max(0, beat), length: pat.length, offset: 0, soundRef })
+  })
+  st().set({ selectedClips: [id] })
+  return id
+}

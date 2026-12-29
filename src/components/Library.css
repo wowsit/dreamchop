@@ -48,3 +48,6 @@
 .lib-item.stem.on .song-tab { padding-right: 30px; }
 .lib-item.stem .lib-more { top: 0; width: 24px; height: 26px; }
 .lib-item.stem .dot { width: 6px; height: 6px; }
+.kit-tab { gap: 6px; }
+.kit-tab .kit-icon { font-size: 13px; line-height: 1; color: var(--ink-3); }
+.kit-tab.on .kit-icon { color: inherit; }

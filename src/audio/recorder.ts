@@ -1,20 +1,32 @@
 import * as Tone from 'tone'
-import { currentArrangement, songById, useStore, type Clip, type Id } from '../store'
-import { beatToBar, beatsPerBar, beatsToSeconds, clipSound, padSound, secondsToBeats, soundSeconds } from '../project/sound'
-import * as pl from '../project/playlist'
-import { renderSound } from './renderSound'
-import { heardPosition, onSchedule, playPlaylist, setCountInClick, startBeat, stopPlaylist, trackChain } from './transport'
+import { KIT_ID, songById, useStore, type Id } from '../store'
+import { beatsToSeconds, combine, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
+import * as pat from '../project/patterns'
+import { getMaster, trigger, wake } from './engine'
+import { playPlaylist, setCountInClick, setKeepRunning, stopPlaylist, transportStartTime } from './transport'
 
 /**
- * Record mode: play the pads while the playlist runs and every hit lands on a track as a clip.
- * A take (from Record to Stop) is one undo step. With the loop on, each pass adds a layer.
+ * Pattern recording at the pads. Record (optionally with a count-in), play the pads, and every
+ * hit lands in the open pattern. In loop mode the pattern goes round and each pass adds a layer;
+ * in free mode it is as long as you played. A take is one undo step.
+ * While it runs, the pattern itself plays (so you hear earlier layers), plus whatever you chose
+ * to play along with: nothing, the playlist, or a whole song or stem.
  */
 
+const BPB = 4
 let takeKey = ''
-/** Pads being held down: their clip and where the press was heard. */
-const held = new Map<string, { clipId: Id; beat: number; max: number }>()
-/** Clips recorded in this run, put straight on the transport so they play on the next loop pass. */
-let liveIds: number[] = []
+/** The pattern being recorded, and whether it loops (free = grows until stop). */
+let recId: Id | null = null
+let free = false
+/** Pattern looping on its own (Play button of the pattern) without recording. */
+let previewing = false
+/** Pads being held: their hit, and when the press was heard (beats since start). */
+const held = new Map<string, { hit: Id; at: number; max: number }>()
+/** Hits recorded in the current pass, so the scheduler doesn't play them a second time. */
+const justAdded = new Map<Id, number>()
+let timer: ReturnType<typeof setInterval> | undefined
+let scheduledTo = 0
+let along: Tone.Player | null = null
 
 // ---------- metronome ----------
 let synth: Tone.Synth | null = null
@@ -25,140 +37,200 @@ function clickAt(time: number, accent: boolean) {
   }
   synth.triggerAttackRelease(accent ? 1760 : 1175, 0.03, time)
 }
+setCountInClick((time, i) => clickAt(time, i % BPB === 0))
 
-setCountInClick((time, i) => {
+const beatSec = () => 60 / useStore.getState().project.bpm
+/** Beats since the pattern started, as heard through the speakers. */
+function heardBeats() {
+  const ctx = Tone.getContext().rawContext as AudioContext
+  const latency = (ctx.outputLatency || ctx.baseLatency || 0) as number
+  return (ctx.currentTime - latency - transportStartTime()) / beatSec()
+}
+
+const running = () => recId !== null && useStore.getState().playing
+setKeepRunning(running)
+
+/** Look-ahead scheduler: plays the pattern's hits (and the click) a little ahead of time. */
+function tick() {
   const s = useStore.getState()
-  const arr = currentArrangement(s)
-  const bpb = Math.max(1, Math.round(beatsPerBar(beatToBar(arr, startBeat()).sig)))
-  clickAt(time, i % bpb === 0)
-})
-
-onSchedule(({ arr, bpm }) => {
-  liveIds.forEach((id) => Tone.getTransport().clear(id))
-  liveIds = []
-  const s = useStore.getState()
-  if (!s.recording || !s.options.recClick) return
-  const t = Tone.getTransport()
-  const id = t.scheduleRepeat(
-    (time) => {
-      const beat = secondsToBeats(t.getSecondsAtTime(time), bpm)
-      const { bar } = beatToBar(arr, beat + 0.001)
-      clickAt(time, bar - Math.floor(bar) < 0.02)
-    },
-    beatsToSeconds(1, bpm),
-    0,
-  )
-  return () => t.clear(id)
-})
-
-// When playback stops, the take is over.
-useStore.subscribe((s, prev) => {
-  if (prev.playing && !s.playing) {
-    liveIds.forEach((id) => Tone.getTransport().clear(id))
-    liveIds = []
-    held.clear()
-    if (takeKey) useStore.getState().endGesture()
-    takeKey = ''
+  const p = pat.patternById(recId)
+  if (!p || !s.playing) return
+  const bs = beatSec()
+  const t0 = transportStartTime()
+  const horizon = (Tone.now() + 0.12 - t0) / bs
+  const from = scheduledTo
+  if (horizon <= from) return
+  scheduledTo = horizon
+  // Metronome on every beat (only while recording).
+  if (s.recording && s.options.recClick) {
+    for (let b = Math.ceil(from - 1e-9); b < horizon; b++) if (b >= 0) clickAt(t0 + b * bs, b % BPB === 0)
   }
+  if (free && s.recording) return // a free take has nothing to go round yet
+  const len = p.length
+  if (len <= 0) return
+  for (let k = Math.max(0, Math.floor(from / len)); k * len < horizon; k++) {
+    for (const h of p.hits) {
+      const abs = k * len + h.beat
+      if (abs < from || abs >= horizon || abs < 0) continue
+      if (justAdded.get(h.id) === k) continue
+      trigger(p.bank, h.pad, t0 + abs * bs)
+    }
+  }
+}
+
+function startScheduler() {
+  scheduledTo = 0
+  justAdded.clear()
+  clearInterval(timer)
+  timer = setInterval(tick, 25)
+}
+
+function finish() {
+  clearInterval(timer)
+  along?.stop()
+  along?.dispose()
+  along = null
+  held.clear()
+  justAdded.clear()
+  const id = recId
+  if (id && free && takeKey) {
+    // A free take is as long as you played, rounded up to whole bars.
+    const p = pat.patternById(id)
+    const end = Math.max(p ? Math.max(0, ...p.hits.map((h) => h.beat + 0.01)) : 0, BPB)
+    pat.updatePattern(id, (x) => void (x.length = Math.ceil(end / BPB) * BPB), takeKey)
+  }
+  if (takeKey) useStore.getState().endGesture()
+  takeKey = ''
+  recId = null
+  free = false
+  previewing = false
+}
+
+// When playback stops (Space, Stop, or the playlist's own stop), the take is over.
+useStore.subscribe((s, prev) => {
+  if (prev.playing && !s.playing && recId) finish()
 })
+
+/** The bank the pads are showing: the Kit or the current song. */
+export function currentBank(): Id | null {
+  const s = useStore.getState()
+  return s.kitOpen ? KIT_ID : s.songId
+}
+
+/** The open pattern if it plays this bank, else a new one. */
+function patternForBank(bank: Id): Id {
+  const s = useStore.getState()
+  const cur = pat.patternById(s.patternId)
+  if (cur && cur.bank === bank) return cur.id
+  const mine = s.project.patterns.filter((x) => x.bank === bank)
+  if (mine.length) {
+    s.set({ patternId: mine[mine.length - 1].id })
+    return mine[mine.length - 1].id
+  }
+  return pat.newPattern(bank, Math.max(1, s.options.recBars || 1), BPB)
+}
+
+async function startAlong(choice: string) {
+  if (choice === 'playlist') return
+  if (choice === 'none') return
+  const s = useStore.getState()
+  const m = s.media[choice]
+  if (!m) return
+  await wake()
+  along = new Tone.Player(m.buffer).connect(getMaster().input)
+  along.start(transportStartTime())
+}
 
 // ---------- record / stop ----------
 export async function toggleRecording() {
   const st = useStore.getState()
   if (st.recording) return stopPlaylist()
-  const arr = currentArrangement(st)
-  const loop = arr.loop.on && arr.loop.end > arr.loop.start ? arr.loop : null
-  // With the loop on, record inside it (from the playhead if it is already in there).
-  const from = loop ? (st.playhead >= loop.start && st.playhead < loop.end ? st.playhead : loop.start) : st.playhead
+  const bank = currentBank()
+  if (!bank) return
+  if (st.playing) stopPlaylist()
   takeKey = `take-${Date.now()}`
   st.endGesture()
-  useStore.setState({ recording: true, selectedClips: [] })
-  const bpb = beatsPerBar(beatToBar(arr, from).sig)
-  await playPlaylist(from, { countIn: Math.round(st.options.recCountIn * bpb) })
+  free = st.options.recBars === 0
+  const existing = pat.patternById(st.patternId)
+  // Free mode always starts a fresh pattern; loop mode layers onto the open one.
+  recId = free || !existing || existing.bank !== bank ? pat.newPattern(bank, Math.max(1, st.options.recBars || 1), BPB) : existing.id
+  if (free) pat.updatePattern(recId, (x) => void (x.length = 0), takeKey)
+  useStore.setState({ recording: true })
+  const choice = st.options.recAlong
+  const alongSong = choice !== 'none' && choice !== 'playlist' && !!songById(st, choice)
+  await playPlaylist(choice === 'playlist' ? st.playhead : 0, { countIn: Math.round(st.options.recCountIn * BPB), silent: choice !== 'playlist' })
+  if (alongSong) await startAlong(choice)
+  startScheduler()
 }
 
-/** The beat a press at this moment belongs to, or null during the count-in. */
-function pressBeat(): number | null {
-  const s = useStore.getState()
-  if (!s.recording || !s.playing) return null
-  if (s.countIn > 1) return null
-  // Pressed on the last count-in beat: you meant the first beat.
-  return s.countIn === 1 ? startBeat() : heardPosition()
+/** Play the open pattern on a loop (no recording). */
+export async function togglePatternPlay() {
+  const st = useStore.getState()
+  if (st.playing) return stopPlaylist()
+  const bank = currentBank()
+  if (!bank) return
+  const id = patternForBank(bank)
+  const p = pat.patternById(id)
+  if (!p || p.length <= 0) return
+  recId = id
+  previewing = true
+  free = false
+  const choice = st.options.recAlong
+  await playPlaylist(choice === 'playlist' ? st.playhead : 0, { silent: choice !== 'playlist' })
+  if (choice !== 'none' && choice !== 'playlist') await startAlong(choice)
+  startScheduler()
 }
 
-export function recordPress(songId: Id, pad: number) {
-  const raw = pressBeat()
-  if (raw === null) return
+export const patternRunning = () => running()
+export const isPreviewing = () => previewing && running()
+
+/** Where the pattern's playhead is now, in beats inside the pattern (null when not running). */
+export function patternPosition(): number | null {
+  if (!running()) return null
+  const p = pat.patternById(recId)
+  if (!p) return null
+  const b = heardBeats()
+  if (b < 0) return null
+  if (free && useStore.getState().recording) return b
+  return p.length > 0 ? b % p.length : null
+}
+export const runningPatternId = () => (running() ? recId : null)
+
+export function recordPress(bank: Id, pad: number) {
   const s = useStore.getState()
-  const arr = currentArrangement(s)
-  const song = songById(s, songId)
-  const cut = song?.pads[pad]
-  const track = arr.tracks.find((t) => t.id === s.recTrack) ?? arr.tracks[0]
-  if (!song || !cut || !track) return
-  // Snap to the grid, then let some of your own timing back in (Feel).
-  const snapped = pl.snap(Math.max(0, raw))
-  let beat = snapped + (raw - snapped) * s.options.recFeel
-  const loop = arr.loop.on && arr.loop.end > arr.loop.start ? arr.loop : null
-  if (loop && beat >= loop.end - 1e-6) beat -= loop.end - loop.start
-  beat = Math.max(0, beat)
-  const secs = soundSeconds(cut.end - cut.start, padSound(song, pad), song.bpm, s.project.bpm)
-  // Like a beat machine: a new hit of the same pad cuts the one before it on this track.
-  s.update((p) => {
-    const a = p.arrangements.find((x) => x.id === p.arrangementId)
-    for (const c of a?.clips ?? []) {
-      if (c.trackId === track.id && c.songId === songId && c.pad === pad && c.start < beat - 1e-6 && c.start + c.length > beat) c.length = beat - c.start
-    }
-  }, takeKey)
-  const id = pl.addClip(songId, pad, track.id, beat, secs, takeKey)
-  held.set(`${songId}:${pad}`, { clipId: id, beat: raw, max: secondsToBeats(secs, s.project.bpm) })
-  if (loop) scheduleLive(id)
+  if (!s.recording || !s.playing || !recId) return
+  const p = pat.patternById(recId)
+  if (!p || p.bank !== bank) return
+  let raw = heardBeats()
+  // Pressed during the last count-in beat: you meant the first beat.
+  if (raw < 0) {
+    if (raw < -1) return
+    raw = 0
+  }
+  const g = s.options.recGrid
+  const snapped = g > 0 ? Math.round(raw / g) * g : raw
+  let abs = snapped + (raw - snapped) * s.options.recFeel
+  abs = Math.max(0, abs)
+  const len = free ? Infinity : p.length
+  const k = Math.floor(abs / len) || 0
+  let beat = free ? abs : abs - k * len
+  if (!free && beat >= len - 1e-6) beat = 0
+  const r = resolvePad(s.project, bank, pad)
+  const maxBeats = r ? secondsToBeats(soundSeconds(r.cut.end - r.cut.start, combine(...r.patches), r.song.bpm, s.project.bpm), s.project.bpm) : 4
+  const hid = pat.addHit(recId, pad, beat, takeKey)
+  // The press itself already sounded; if it snapped forward, don't play it again this pass.
+  justAdded.set(hid, beat < raw - k * len - 1e-6 ? -1 : k)
+  held.set(`${bank}:${pad}`, { hit: hid, at: raw, max: maxBeats })
 }
 
-export function recordRelease(songId: Id, pad: number) {
-  const h = held.get(`${songId}:${pad}`)
-  held.delete(`${songId}:${pad}`)
+export function recordRelease(bank: Id, pad: number) {
+  const h = held.get(`${bank}:${pad}`)
+  held.delete(`${bank}:${pad}`)
   const s = useStore.getState()
-  if (!h || !s.recording || !s.options.recHold) return
-  const arr = currentArrangement(s)
-  let len = heardPosition() - h.beat
-  if (len < 0 && arr.loop.on) len += arr.loop.end - arr.loop.start
-  len = Math.min(h.max, Math.max(0.125, len))
-  s.update((p) => {
-    const a = p.arrangements.find((x) => x.id === p.arrangementId)
-    const c = a?.clips.find((x) => x.id === h.clipId)
-    if (c) c.length = len
-  }, takeKey)
+  if (!h || !recId || !s.recording || !s.options.recHold) return
+  const len = Math.min(h.max, Math.max(0.125, heardBeats() - h.at))
+  pat.setHit(recId, h.hit, { length: len }, takeKey)
 }
 
-/** Put a just-recorded clip on the running transport, so the next loop pass plays it. */
-async function scheduleLive(clipId: Id) {
-  const s = useStore.getState()
-  const p = s.project
-  const arr = currentArrangement(s)
-  const clip = arr.clips.find((c) => c.id === clipId)
-  const song = clip && songById(s, clip.songId)
-  const cut = song?.pads[clip!.pad]
-  const media = clip && s.media[clip.songId]
-  if (!clip || !song || !cut || !media) return
-  const sound = clipSound(p, arr, clip)
-  const r = await renderSound(media.buffer, cut, sound, song.bpm, p.bpm)
-  if (!useStore.getState().recording) return
-  const id = Tone.getTransport().schedule((time) => {
-    const st = useStore.getState()
-    const c: Clip | undefined = currentArrangement(st).clips.find((x) => x.id === clipId)
-    const chain = c && trackChain(c.trackId)
-    if (!c || !chain) return // undone or deleted meanwhile
-    const panner = new Tone.Panner(sound.pan).connect(chain.input)
-    const player = new Tone.Player(r.buffer).connect(panner)
-    player.playbackRate = r.rate
-    player.volume.value = sound.gain
-    const dur = Math.min(beatsToSeconds(c.length, st.project.bpm), r.seconds - c.offset) * r.rate
-    if (dur <= 0.001) return
-    player.onstop = () => {
-      player.dispose()
-      panner.dispose()
-    }
-    player.start(time, c.offset * r.rate, dur)
-  }, beatsToSeconds(clip.start, p.bpm))
-  liveIds.push(id)
-}
+/** Seconds for the UI (e.g. pattern length labels). */
+export const beatsToSec = (b: number) => beatsToSeconds(b, useStore.getState().project.bpm)

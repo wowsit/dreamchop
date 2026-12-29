@@ -25,6 +25,8 @@ export async function restore() {
   if (!project) return
   st.set({ busy: 'Opening your project…' })
   linkOldStems(project)
+  project.kit ??= { pads: Array(16).fill(null) }
+  project.patterns ??= []
   // Older projects: Muffle became the Tone knob, and new master controls start neutral.
   const old = project.master as Partial<MasterFx> & { muffle?: number }
   project.master = { ...DEFAULT_MASTER, ...old, tone: old.tone ?? -(old.muffle ?? 0) }

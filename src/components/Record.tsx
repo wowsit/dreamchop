@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { currentArrangement, useArrangement, useStore } from '../store'
+import { useStore } from '../store'
 import { toggleRecording } from '../audio/recorder'
-import * as pl from '../project/playlist'
 import './Record.css'
 
-/** Record button + a small gear with the recording settings, for the playlist toolbar. */
+/** Record button + a small gear with the recording settings, next to the pads. */
 export function RecordControls() {
   const recording = useStore((s) => s.recording)
   const countIn = useStore((s) => s.countIn)
@@ -34,7 +33,7 @@ export function RecordControls() {
         onClick={() => toggleRecording()}
         aria-pressed={recording}
         aria-label={recording ? 'Stop recording' : 'Record'}
-        title={recording ? 'Stop recording (Shift+R)' : 'Record: play the pads and they land on the track (Shift+R)'}
+        title={recording ? 'Stop recording (Shift+R)' : 'Record: play the pads and they land in the pattern (Shift+R)'}
       >
         {countIn > 0 ? <span className="rec-count">{countIn}</span> : <span className="rec-dot" />}
       </button>
@@ -49,41 +48,62 @@ export function RecordControls() {
 function RecordSettings() {
   const o = useStore((s) => s.options)
   const setOption = useStore((s) => s.setOption)
-  const arr = useArrangement()
-  const recTrack = useStore((s) => s.recTrack)
-  const track = arr.tracks.find((t) => t.id === recTrack) ?? arr.tracks[0]
-  const loopOn = arr.loop.on && arr.loop.end > arr.loop.start
+  const songs = useStore((s) => s.project.songs)
+  const seg = <T,>(value: T, items: { v: T; l: string }[], set: (v: T) => void) => (
+    <div className="segmented small">
+      {items.map((x) => (
+        <button key={String(x.v)} className={value === x.v ? 'on' : ''} onClick={() => set(x.v)}>
+          {x.l}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <div className="rec-menu" role="dialog" aria-label="Recording settings">
-      <label className="rec-row" title="Which track the recorded hits go onto">
-        <span>Record onto</span>
-        <select className="select" value={track?.id ?? ''} onChange={(e) => useStore.setState({ recTrack: e.target.value })}>
-          {arr.tracks.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
+      <label className="rec-row" title="What you hear underneath while you play. It is never recorded.">
+        <span>Play along with</span>
+        <select className="select" value={o.recAlong} onChange={(e) => setOption({ recAlong: e.target.value })}>
+          <option value="none">Nothing</option>
+          <option value="playlist">The playlist</option>
+          {songs.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.stemOf ? `  ${x.name}` : x.name}
             </option>
           ))}
         </select>
       </label>
+      <div className="rec-row" title="Loop: the pattern goes round and every pass adds a layer. Free: as long as you play.">
+        <span>Length</span>
+        {seg(o.recBars, [
+          { v: 1, l: '1' },
+          { v: 2, l: '2' },
+          { v: 4, l: '4' },
+          { v: 8, l: '8 bars' },
+          { v: 0, l: 'Free' },
+        ], (v) => setOption({ recBars: v }))}
+      </div>
       <div className="rec-row" title="Clicks before recording starts, so you can come in on time">
         <span>Count-in</span>
-        <div className="segmented small">
-          {[
-            { v: 0, l: 'Off' },
-            { v: 1, l: '1 bar' },
-            { v: 2, l: '2 bars' },
-          ].map((x) => (
-            <button key={x.v} className={o.recCountIn === x.v ? 'on' : ''} onClick={() => setOption({ recCountIn: x.v })}>
-              {x.l}
-            </button>
-          ))}
-        </div>
+        {seg(o.recCountIn, [
+          { v: 0, l: 'Off' },
+          { v: 1, l: '1 bar' },
+          { v: 2, l: '2 bars' },
+        ], (v) => setOption({ recCountIn: v }))}
       </div>
       <label className="rec-row" title="A click on every beat while you record (never in your export)">
         <span>Metronome</span>
         <input type="checkbox" className="rec-check" checked={o.recClick} onChange={() => setOption({ recClick: !o.recClick })} />
       </label>
+      <div className="rec-row" title="Hits move to the nearest step of this size">
+        <span>Snap to</span>
+        {seg(o.recGrid, [
+          { v: 1, l: '1/4' },
+          { v: 0.5, l: '1/8' },
+          { v: 0.25, l: '1/16' },
+          { v: 0, l: 'Off' },
+        ], (v) => setOption({ recGrid: v }))}
+      </div>
       <label className="rec-row" title="Left: every hit lands exactly on the grid. Right: keeps your own timing.">
         <span>Timing</span>
         <span className="rec-feel">
@@ -92,22 +112,9 @@ function RecordSettings() {
           <span className="muted">Loose</span>
         </span>
       </label>
-      <label className="rec-row" title="Hold a pad longer for a longer clip. Off: every hit plays its whole part.">
+      <label className="rec-row" title="Hold a pad longer for a longer hit. Off: every hit plays its whole part.">
         <span>Hold for length</span>
         <input type="checkbox" className="rec-check" checked={o.recHold} onChange={() => setOption({ recHold: !o.recHold })} />
-      </label>
-      <label className="rec-row" title="Record around the loop again and again; each pass adds a layer">
-        <span>Record in layers</span>
-        <input
-          type="checkbox"
-          className="rec-check"
-          checked={loopOn}
-          onChange={() => {
-            const a = currentArrangement(useStore.getState())
-            if (!loopOn && a.loop.end <= a.loop.start) pl.setLoop({ start: 0, end: 16, on: true })
-            else pl.setLoop({ on: !a.loop.on })
-          }}
-        />
       </label>
     </div>
   )

@@ -1,3 +1,5 @@
+import { KitChooser, KitInspector } from './components/Kit'
+import { PatternStrip } from './components/Pattern'
 import { useEffect } from 'react'
 import { currentArrangement, padForKey, useStore } from './store'
 import { TopBar } from './components/TopBar'
@@ -28,6 +30,7 @@ export default function App() {
   const pick = useStore((s) => s.options.chopStyle === 'pick')
   const picking = useStore((s) => s.picking !== null)
   const advanced = useStore((s) => s.options.advanced)
+  const kitOpen = useStore((s) => s.kitOpen)
 
   // Pad keys play pads (key up = let go, for gate mode). Ctrl+Z / Ctrl+Shift+Z undo and redo.
   useEffect(() => {
@@ -77,7 +80,7 @@ export default function App() {
       }
       if (e.key === 'Escape') return st.set({ selectedClips: [], editing: st.editing?.level === 'clip' ? null : st.editing })
       if (e.repeat || ctrl || e.metaKey || e.altKey) return
-      if (!st.songId) return
+      if (!st.songId && !st.kitOpen) return
       const i = padForKey(st.options.layout, e.key)
       if (i >= 0) pressPad(i)
     }
@@ -102,11 +105,12 @@ export default function App() {
       ) : (
         <main className="workspace">
           <Library />
-          {hasSong && !pick && <Waveform />}
-          {hasSong && (
+          {hasSong && !pick && !kitOpen && <Waveform />}
+          {(hasSong || kitOpen) && (
             <section className="panel pad-panel">
               <Pads />
-              <PadInspector />
+              {kitOpen ? <KitInspector /> : <PadInspector />}
+              <PatternStrip />
             </section>
           )}
           <Playlist />
@@ -124,6 +128,7 @@ export default function App() {
         </main>
       )}
       {hasSong && picking && <Picker />}
+      <KitChooser />
     </div>
   )
 }

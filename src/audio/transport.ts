@@ -1,6 +1,7 @@
 import * as Tone from 'tone'
-import { currentArrangement, songById, useStore, type Id } from '../store'
-import { beatsToSeconds, clipSound, secondsToBeats } from '../project/sound'
+import { currentArrangement, useStore, type Id } from '../store'
+import { beatsToSeconds, secondsToBeats } from '../project/sound'
+import { arrangementEvents } from '../project/events'
 import { getMaster, wake } from './engine'
 import { renderSound } from './renderSound'
 import { makeTrackChain, type TrackChain } from './mixer'
@@ -53,37 +54,38 @@ function clearVoices() {
 }
 
 /** Render every clip's sound and put it on the transport. */
+/** While true, playback runs the transport without the playlist's clips (pattern recording with nothing to play along). */
+let silent = false
+
 async function schedule() {
   const my = ++token
   const s = useStore.getState()
   const p = s.project
   const arr = currentArrangement(s)
   syncChains()
-  const jobs = arr.clips.map(async (clip) => {
-    const song = songById(s, clip.songId)
-    const cut = song?.pads[clip.pad]
-    const media = s.media[clip.songId]
-    if (!song || !cut || !media) return null
-    const sound = clipSound(p, arr, clip)
-    const r = await renderSound(media.buffer, cut, sound, song.bpm, p.bpm)
-    return { clip, sound, r }
+  const events = silent ? [] : arrangementEvents(p, arr)
+  const jobs = events.map(async (ev) => {
+    const media = s.media[ev.song.id]
+    if (!media) return null
+    const r = await renderSound(media.buffer, ev.cut, ev.sound, ev.song.bpm, p.bpm)
+    return { ev, sound: ev.sound, r }
   })
   const ready = await Promise.all(jobs)
   if (my !== token) return false
   clearVoices()
   for (const x of ready) {
     if (!x) continue
-    const chain = chains.get(x.clip.trackId)
+    const chain = chains.get(x.ev.trackId)
     if (!chain) continue
     const panner = new Tone.Panner(x.sound.pan).connect(chain.input)
     const player = new Tone.Player(x.r.buffer).connect(panner)
     player.playbackRate = x.r.rate
     player.volume.value = x.sound.gain
     // Offset and duration are in buffer time; the clip's are in played time.
-    const offset = x.clip.offset * x.r.rate
-    const dur = Math.min(beatsToSeconds(x.clip.length, p.bpm), x.r.seconds - x.clip.offset) * x.r.rate
+    const offset = x.ev.offset * x.r.rate
+    const dur = Math.min(beatsToSeconds(x.ev.lengthBeats, p.bpm), x.r.seconds - x.ev.offset) * x.r.rate
     if (dur <= 0.001) continue
-    player.sync().start(beatsToSeconds(x.clip.start, p.bpm), offset, dur)
+    player.sync().start(beatsToSeconds(x.ev.startBeat, p.bpm), offset, dur)
     voices.push({ player, panner })
   }
   cleanups.forEach((c) => c())
@@ -108,13 +110,20 @@ function applyLoop() {
 let countInClick: ((time: number, beat: number) => void) | null = null
 export const setCountInClick = (f: typeof countInClick) => (countInClick = f)
 let countTimer: ReturnType<typeof setInterval> | undefined
+/** Audio time at which the transport (after any count-in) started. */
+let startTime = 0
+/** Set by the pattern recorder: while it returns true, edits don't restart playback. */
+let keepRunning: () => boolean = () => false
+export const setKeepRunning = (f: () => boolean) => (keepRunning = f)
+export const transportStartTime = () => startTime
 
 /**
  * Start the playlist. With countIn (beats), clicks that many beats first and then starts,
  * so you can come in on time.
  */
-export async function playPlaylist(fromBeat?: number, opts: { countIn?: number } = {}) {
+export async function playPlaylist(fromBeat?: number, opts: { countIn?: number; silent?: boolean } = {}) {
   await wake()
+  silent = !!opts.silent
   const s = useStore.getState()
   const t = Tone.getTransport()
   t.stop()
@@ -128,7 +137,8 @@ export async function playPlaylist(fromBeat?: number, opts: { countIn?: number }
   const n = Math.max(0, Math.round(opts.countIn ?? 0))
   const at = Tone.now() + 0.05
   for (let i = 0; i < n; i++) countInClick?.(at + i * beat, i)
-  t.start(at + n * beat, beatsToSeconds(from, s.project.bpm))
+  startTime = at + n * beat
+  t.start(startTime, beatsToSeconds(from, s.project.bpm))
   useStore.setState({ playing: true, countIn: n })
   if (n) {
     // Show the beats counting down.
@@ -198,8 +208,9 @@ useStore.subscribe((s, prev) => {
   const changed =
     a.clips !== b.clips || a.clipSounds !== b.clipSounds || s.project.songs !== prev.project.songs || s.project.bpm !== prev.project.bpm || a.tracks.length !== b.tracks.length
   if (a.loop !== b.loop) applyLoop()
-  // While recording, new clips are put on the timeline by the recorder: no restart.
-  if (!changed || s.recording) return
+  const patternsChanged = s.project.patterns !== prev.project.patterns || s.project.kit !== prev.project.kit
+  // While a pattern records or loops, the recorder plays it: no restart.
+  if ((!changed && !patternsChanged) || s.recording || keepRunning()) return
   clearTimeout(pending)
   pending = setTimeout(() => {
     if (useStore.getState().playing) playPlaylist(livePosition())

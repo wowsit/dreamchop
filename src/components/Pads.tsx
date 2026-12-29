@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { recordPress, recordRelease } from '../audio/recorder'
-import { NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore } from '../store'
+import { KIT_ID, NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore } from '../store'
 import { hit, onHit, padKey, release } from '../audio/engine'
-import { padSound } from '../project/sound'
+import { bankPads, padSound, resolvePad } from '../project/sound'
 import { download, wavBlob } from '../audio/render'
 import { renderForExport } from '../audio/renderSound'
 import { SoundEditor } from './SoundEditor'
@@ -10,8 +10,15 @@ import { SoundEditor } from './SoundEditor'
 /** A pad with a sound plays it. In pick mode an empty pad opens the song view to choose its part. */
 export function pressPad(i: number) {
   const st = useStore.getState()
+  if (i >= padCount(st.options.layout)) return
+  if (st.kitOpen) {
+    if (!st.project.kit.pads[i] || !resolvePad(st.project, KIT_ID, i)) return st.set({ kitPick: i, selectedPad: i })
+    hit(KIT_ID, i)
+    recordPress(KIT_ID, i)
+    return st.set({ selectedPad: i })
+  }
   const song = currentSong(st)
-  if (!song || i >= padCount(st.options.layout)) return
+  if (!song) return
   if (!song.pads[i]) {
     if (st.options.chopStyle === 'pick') st.set({ picking: i, selectedPad: i })
     return
@@ -21,18 +28,28 @@ export function pressPad(i: number) {
   st.set({ selectedPad: i, editing: { level: 'cut', pad: i } })
 }
 export function releasePad(i: number) {
-  const song = currentSong(useStore.getState())
+  const st = useStore.getState()
+  if (st.kitOpen) {
+    release(KIT_ID, i)
+    return recordRelease(KIT_ID, i)
+  }
+  const song = currentSong(st)
   if (!song) return
   release(song.id, i)
   recordRelease(song.id, i)
 }
 
 export function Pads() {
-  const chops = usePadChops()
+  const songChops = usePadChops()
   const song = useSong()
+  const kitOpen = useStore((s) => s.kitOpen)
+  const project = useStore((s) => s.project)
+  const bank = kitOpen ? KIT_ID : song?.id
+  const kitPads = useMemo(() => (kitOpen ? bankPads(project, KIT_ID) : []), [kitOpen, project])
+  const chops = kitOpen ? kitPads.map((x) => x?.cut ?? null) : songChops
   const selected = useStore((s) => s.selectedPad)
   const layout = useStore((s) => s.options.layout)
-  const pick = useStore((s) => s.options.chopStyle === 'pick')
+  const pickMode = useStore((s) => s.options.chopStyle === 'pick')
   const order = layout === 'numpad' ? NUMPAD_ORDER : Array.from({ length: padCount(layout) }, (_, i) => i)
   const [flash, setFlash] = useState<Record<string, boolean>>({})
 
@@ -44,7 +61,8 @@ export function Pads() {
       }),
     [],
   )
-  if (!song) return null
+  if (!bank) return null
+  const pick = pickMode || kitOpen
 
   return (
     <div className={`pads ${layout}`}>
@@ -58,7 +76,7 @@ export function Pads() {
             role="button"
             tabIndex={!has && !pick ? -1 : 0}
             aria-disabled={!has && !pick}
-            className={`pad ${has ? '' : 'empty'} ${!has && !pick ? 'off' : ''} ${flash[padKey(song.id, i)] ? 'hit' : ''} ${selected === i ? 'sel' : ''}`}
+            className={`pad ${has ? '' : 'empty'} ${!has && !pick ? 'off' : ''} ${flash[padKey(bank, i)] ? 'hit' : ''} ${selected === i ? 'sel' : ''}`}
             style={{ '--c': PAD_COLORS[i] } as React.CSSProperties}
             draggable={has}
             onKeyDown={(e) => {
@@ -71,15 +89,21 @@ export function Pads() {
             onKeyUp={(e) => (e.key === 'Enter' || e.key === ' ') && releasePad(i)}
             onDragStart={(e) => {
               // Drag a pad onto the playlist to place it.
-              e.dataTransfer.setData('application/x-dreamchop-pad', JSON.stringify({ songId: song.id, pad: i }))
+              e.dataTransfer.setData('application/x-dreamchop-pad', JSON.stringify({ songId: bank, pad: i }))
               e.dataTransfer.effectAllowed = 'copy'
             }}
             onPointerDown={(e) => e.button === 0 && (has || pick) && pressPad(i)}
             onPointerUp={() => releasePad(i)}
-            title={cut?.name}
+            title={kitOpen && kitPads[i] ? `${cut?.name ?? `Pad ${(project.kit.pads[i]?.pad ?? 0) + 1}`} · from ${kitPads[i]!.song.name}` : cut?.name}
           >
             <span className="pad-n">{i + 1}</span>
             {cut?.name && <span className="pad-name">{cut.name}</span>}
+            {kitOpen && kitPads[i] && (
+              <span className="pad-from" style={{ '--sc': kitPads[i]!.song.color } as React.CSSProperties}>
+                {project.kit.pads[i]?.linked ? '' : '◇ '}
+                {kitPads[i]!.song.name.split(' - ')[0]}
+              </span>
+            )}
             {!has && pick && <span className="pad-plus">+</span>}
             <span className="pad-k">{padKeyLabel(layout, i)}</span>
           </div>

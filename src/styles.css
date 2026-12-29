@@ -213,6 +213,7 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 /* Pad panel: pads centered in their space, editor sized to fit. */
 .pad-panel { grid-template-columns: minmax(0, 1fr) 320px; align-items: center; }
 .pad-panel > .pads { justify-self: center; width: 100%; }
+@media (max-width: 760px) { .pad-panel { grid-template-columns: minmax(0, 1fr); } }
 .field-row > * { min-width: 0; }
 .field-row input[type='range'] { width: 100%; margin: 0; }
 .insp-actions { justify-content: flex-start; }
@@ -229,3 +230,5 @@ input[type='range'] { accent-color: var(--ink); cursor: pointer; }
 .picker-wave ::part(region-handle-left) { left: -9px; border-left: none; border-radius: 6px 0 0 6px; box-shadow: inset 3px 0 0 var(--ink); }
 .picker-wave ::part(region-handle-right) { right: -9px; border-right: none; border-radius: 0 6px 6px 0; box-shadow: inset -3px 0 0 var(--ink); }
 .picker-wave ::part(region-handle):hover { background: rgba(38, 35, 47, 0.22); }
+.pad-from { position: absolute; left: 10px; right: 30px; bottom: 9px; font-size: 10px; color: rgba(38, 35, 47, 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.pad-from::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sc); margin-right: 4px; vertical-align: 1px; }

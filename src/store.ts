@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { create } from 'zustand'
 import { produce, type Draft } from 'immer'
 import type { Arrangement, Clip, Cut, Id, MasterFx, Media, Project, Song, SoundSettings, Track } from './project/types'
-import { NO_FX, clipSound, padSound, uid } from './project/sound'
+import { NO_FX, clipSound, combine, resolvePad, uid } from './project/sound'
 
 export * from './project/types'
 export type { Draft } from 'immer'
@@ -45,13 +45,19 @@ export type Options = {
   recClick: boolean
   /** Recording: 0 = snap exactly to the grid, 1 = keep your own timing. */
   recFeel: number
-  /** Recording: how long you hold a pad sets the clip's length. */
+  /** Recording: how long you hold a pad sets the hit's length. */
   recHold: boolean
+  /** Recording: what plays along: 'none', 'playlist' or a song id. */
+  recAlong: string
+  /** Recording: bars of a new pattern's loop (0 = free: as long as you play). */
+  recBars: number
+  /** Recording: grid hits snap to, in beats (0 = off). */
+  recGrid: number
 }
 const OPTIONS_KEY = 'dreamchop-options'
 export const DEFAULT_MASTER: MasterFx = { volume: 0, room: 0, tape: 0, tone: 0, glue: 0, width: 1 }
 
-export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: false }
+export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: false, recAlong: 'none', recBars: 2, recGrid: 0.25 }
 const loadOptions = (): Options => {
   try {
     return { ...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') }
@@ -100,7 +106,7 @@ export function newArrangement(name: string): Arrangement {
 
 export function newProject(): Project {
   const arr = newArrangement('Arrangement 1')
-  return { version: 3, bpm: 90, songs: [], arrangements: [arr], arrangementId: arr.id, master: { ...DEFAULT_MASTER } }
+  return { version: 3, bpm: 90, songs: [], arrangements: [arr], arrangementId: arr.id, master: { ...DEFAULT_MASTER }, kit: { pads: Array(PAD_COUNT).fill(null) }, patterns: [] }
 }
 
 /** Chops are the pieces between cut points (inside the selected section). One per pad. */
@@ -141,12 +147,16 @@ type State = {
   /** What the sound editor shows. */
   editing: Editing
   playing: boolean
-  /** Recording pad presses into the playlist. */
+  /** Recording pad presses into the open pattern. */
   recording: boolean
+  /** The Kit page is open (instead of a song's pads). */
+  kitOpen: boolean
+  /** Kit pad being filled (shows the chooser). */
+  kitPick: number | null
+  /** The pattern shown under the pads (and recorded into). */
+  patternId: Id | null
   /** Beats left in the count-in (0 = none). */
   countIn: number
-  /** The track recordings go onto (null = the first track). */
-  recTrack: Id | null
   /** Playlist position in beats. */
   playhead: number
   busy: string | null
@@ -190,8 +200,10 @@ export const useStore = create<State>((set, get) => ({
   editing: null,
   playing: false,
   recording: false,
+  kitOpen: false,
+  kitPick: null,
+  patternId: null,
   countIn: 0,
-  recTrack: null,
   playhead: 0,
   busy: null,
   error: null,
@@ -341,8 +353,8 @@ export function usePadChops(): (Cut | null)[] {
 }
 
 export function soundOfPad(s: Pick<S, 'project'>, songId: Id, pad: number): SoundSettings | null {
-  const song = songById(s, songId)
-  return song && song.pads[pad] ? padSound(song, pad) : null
+  const r = resolvePad(s.project, songId, pad)
+  return r ? combine(...r.patches) : null
 }
 export function soundOfClip(s: Pick<S, 'project'>, clip: Clip): SoundSettings {
   return clipSound(s.project, currentArrangement(s), clip)

@@ -97,7 +97,8 @@ function Shortcuts({ layout }: { layout: Opts['layout'] }) {
       title: 'Everywhere',
       items: [
         [['Space'], 'Play / stop the playlist'],
-        [['Shift R'], 'Record / stop recording'],
+        [['Shift R'], 'Record a pattern / stop'],
+        [['Right-click hit'], 'Remove a hit in the pattern grid'],
         [['Ctrl Z'], 'Undo'],
         [['Ctrl Shift Z', 'Ctrl Y'], 'Redo'],
         [['Alt ←', 'Alt →'], 'Previous / next song'],

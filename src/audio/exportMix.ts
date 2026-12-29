@@ -1,7 +1,8 @@
 import * as Tone from 'tone'
 import { Mp3Encoder } from '@breezystack/lamejs'
-import { currentArrangement, songById, useStore } from '../store'
-import { beatsToSeconds, clipSound } from '../project/sound'
+import { currentArrangement, useStore } from '../store'
+import { beatsToSeconds } from '../project/sound'
+import { arrangementEvents } from '../project/events'
 import type { Id, SoundSettings } from '../project/types'
 import { renderSound, type Rendered } from './renderSound'
 import { makeChainsFor } from './mixer'
@@ -42,19 +43,18 @@ export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
   const loopStart = loop ? beatsToSeconds(loop.start, p.bpm) : 0
   const loopLen = loop ? beatsToSeconds(loop.end - loop.start, p.bpm) : 0
 
-  const jobs = arr.clips
-    .filter((c) => live(c.trackId))
-    .map(async (clip): Promise<Item | null> => {
-      const song = songById(s, clip.songId)
-      const cut = song?.pads[clip.pad]
-      const media = s.media[clip.songId]
-      if (!song || !cut || !media) return null
-      const sound = clipSound(p, arr, clip)
-      const r = await renderSound(media.buffer, cut, sound, song.bpm, p.bpm)
-      // Same maths as transport.ts: clip offset/length are in played seconds.
-      let start = beatsToSeconds(clip.start, p.bpm)
-      let offPlayed = clip.offset
-      let durPlayed = Math.min(beatsToSeconds(clip.length, p.bpm), r.seconds - clip.offset)
+  const jobs = arrangementEvents(p, arr)
+    .filter((ev) => live(ev.trackId))
+    .map(async (ev): Promise<Item | null> => {
+      const media = s.media[ev.song.id]
+      if (!media) return null
+      const sound = ev.sound
+      const r = await renderSound(media.buffer, ev.cut, sound, ev.song.bpm, p.bpm)
+      const clip = ev
+      // Same maths as transport.ts: offset/length are in played seconds.
+      let start = beatsToSeconds(ev.startBeat, p.bpm)
+      let offPlayed = ev.offset
+      let durPlayed = Math.min(beatsToSeconds(ev.lengthBeats, p.bpm), r.seconds - ev.offset)
       if (loop) {
         start -= loopStart
         if (start < 0) {

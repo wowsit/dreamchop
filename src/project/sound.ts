@@ -1,4 +1,4 @@
-import type { Arrangement, Clip, Project, Song, SoundPatch, SoundSettings, TimeSig, TrackFx } from './types'
+import { KIT_ID, type Arrangement, type Clip, type Cut, type Id, type Project, type Song, type SoundPatch, type SoundSettings, type TimeSig, type TrackFx } from './types'
 
 export const DEFAULT_SOUND: SoundSettings = {
   gain: 0,
@@ -42,9 +42,37 @@ export function padSound(song: Song, pad: number): SoundSettings {
   return combine(song.sound, song.pads[pad]?.sound)
 }
 
+/** What a pad plays: the song whose audio it uses, the part, and its sound levels. */
+export type ResolvedPad = { song: Song; cut: Cut; patches: (SoundPatch | undefined)[] }
+
+/** Find a pad's sound, also for Kit pads (songId = KIT_ID). */
+export function resolvePad(project: Project, songId: Id, pad: number): ResolvedPad | null {
+  if (songId === KIT_ID) {
+    const kp = project.kit?.pads[pad]
+    if (!kp) return null
+    const song = project.songs.find((s) => s.id === kp.songId)
+    if (!song) return null
+    if (kp.linked) {
+      const cut = song.pads[kp.pad]
+      return cut ? { song, cut, patches: [song.sound, cut.sound] } : null
+    }
+    return kp.cut ? { song, cut: kp.cut, patches: [song.sound, kp.cut.sound] } : null
+  }
+  const song = project.songs.find((s) => s.id === songId)
+  const cut = song?.pads[pad]
+  return song && cut ? { song, cut, patches: [song.sound, cut.sound] } : null
+}
+
+/** The pads of a bank (a song's pads, or the Kit's), resolved. */
+export function bankPads(project: Project, bank: Id): (ResolvedPad | null)[] {
+  const n = bank === KIT_ID ? project.kit?.pads.length ?? 0 : project.songs.find((s) => s.id === bank)?.pads.length ?? 0
+  return Array.from({ length: n }, (_, i) => resolvePad(project, bank, i))
+}
+
 export function clipSound(project: Project, arr: Arrangement, clip: Clip): SoundSettings {
-  const song = project.songs.find((s) => s.id === clip.songId)
-  return combine(song?.sound, song?.pads[clip.pad]?.sound, arr.clipSounds[clip.soundRef])
+  if (clip.patternId) return combine(arr.clipSounds[clip.soundRef])
+  const r = resolvePad(project, clip.songId, clip.pad)
+  return combine(...(r?.patches ?? []), arr.clipSounds[clip.soundRef])
 }
 
 /** Total length factor of a sound, including tempo matching. */

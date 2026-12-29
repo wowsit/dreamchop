@@ -1,0 +1,15 @@
+.kit-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.kit-src { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); margin: 2px 0 8px; }
+.kit-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.kit-src-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-link { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 10px; cursor: pointer; }
+.kit-link input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+.kit-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(30, 25, 45, 0.25); padding: 16px; }
+.kit-chooser { width: min(560px, 100%); max-height: 90vh; overflow: auto; background: var(--surface); border-radius: 14px; padding: 16px; box-shadow: 0 16px 48px rgba(30, 25, 45, 0.25); display: grid; gap: 12px; }
+.kit-chooser-head { display: flex; align-items: center; justify-content: space-between; }
+.kit-songs { display: flex; flex-wrap: wrap; gap: 6px; }
+.kit-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.kit-cell { position: relative; aspect-ratio: 1.2; border-radius: 10px; border: 1px solid var(--line); background: color-mix(in srgb, var(--c) 55%, white); cursor: pointer; padding: 0; }
+.kit-cell:hover:not(:disabled) { outline: 2px solid var(--ink); outline-offset: 1px; }
+.kit-cell.empty { background: var(--surface); opacity: 0.45; cursor: default; }

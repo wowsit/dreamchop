@@ -1,0 +1,42 @@
+.pattern { grid-column: 1 / -1; display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; min-width: 0; }
+.pat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pat-select { min-width: 130px; }
+.pat-len { width: auto; }
+.pat-rename { height: 30px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 8px; font: inherit; width: 140px; }
+.pat-drag {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 8px; margin-left: auto;
+  border-radius: 8px; background: color-mix(in srgb, var(--c) 60%, white); border: 1px solid color-mix(in srgb, var(--c) 80%, black 10%);
+  font-size: 12px; font-weight: 600; cursor: grab; user-select: none;
+}
+.pat-drag:active { cursor: grabbing; }
+.pat-grip { font-size: 14px; opacity: 0.6; }
+
+.pat-grid-wrap { display: grid; grid-template-columns: 120px 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.pat-names { display: grid; grid-auto-rows: 26px; border-right: 1px solid var(--line); }
+.pat-name {
+  display: flex; align-items: center; gap: 6px; padding: 0 8px; border: none; border-bottom: 1px solid #eeece8; background: transparent;
+  font-size: 11px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer;
+}
+.pat-name:hover { background: #f4f2ee; }
+.pat-sw { width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; }
+.pat-scroll { overflow-x: auto; min-width: 0; }
+.pat-grid { position: relative; display: grid; grid-auto-rows: 26px; }
+.pat-row {
+  position: relative; border-bottom: 1px solid #eeece8; cursor: pointer;
+  background-image:
+    linear-gradient(to right, rgba(38, 35, 47, 0.22) 1px, transparent 1px),
+    linear-gradient(to right, rgba(38, 35, 47, 0.1) 1px, transparent 1px),
+    linear-gradient(to right, rgba(38, 35, 47, 0.04) 1px, transparent 1px);
+  background-size: var(--bar) 100%, var(--beat) 100%, var(--cell) 100%;
+}
+.pat-row:hover { background-color: #faf9f6; }
+.pat-hit {
+  position: absolute; top: 3px; bottom: 3px; margin-left: 2px; border-radius: 4px; cursor: grab;
+  background: var(--c); border: 1px solid color-mix(in srgb, var(--c) 70%, black 25%);
+}
+.pat-hit:hover { filter: brightness(0.95); }
+.pat-head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--ink); pointer-events: none; display: none; }
+@media (max-width: 640px) {
+  .pat-grid-wrap { grid-template-columns: 84px 1fr; }
+  .pat-drag { margin-left: 0; }
+}

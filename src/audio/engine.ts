@@ -1,6 +1,6 @@
 import * as Tone from 'tone'
 import { soundOfPad, useStore, type Id, type SoundSettings } from '../store'
-import { combine } from '../project/sound'
+import { combine, resolvePad } from '../project/sound'
 import type { SoundPatch } from '../project/types'
 import { makeMaster, sliceBuffer } from './sounds'
 import { renderSound, type Rendered } from './renderSound'
@@ -58,12 +58,11 @@ export function buildBuffer(buf: AudioBuffer, start: number, end: number, s: Sou
 /** The rendered sound of a pad (song + cut, plus an optional clip-level patch). */
 export function getSound(songId: Id, pad: number, extra?: SoundPatch): Promise<Rendered> {
   const st = useStore.getState()
-  const song = st.project.songs.find((s) => s.id === songId)
-  const cut = song?.pads[pad]
-  const media = st.media[songId]
-  if (!song || !cut || !media) return Promise.reject(new Error('No sound on this pad'))
-  const sound = combine(song.sound, cut.sound, extra)
-  return renderSound(media.buffer, cut, sound, song.bpm, st.project.bpm)
+  const r = resolvePad(st.project, songId, pad)
+  const media = r && st.media[r.song.id]
+  if (!r || !media) return Promise.reject(new Error('No sound on this pad'))
+  const sound = combine(...r.patches, extra)
+  return renderSound(media.buffer, r.cut, sound, r.song.bpm, st.project.bpm)
 }
 
 function disposeVoice(v: Voice) {
@@ -75,15 +74,15 @@ function disposeVoice(v: Voice) {
 
 function voiceFor(songId: Id, pad: number): Voice | null {
   const st = useStore.getState()
-  const song = st.project.songs.find((s) => s.id === songId)
-  const cut = song?.pads[pad]
+  const r = resolvePad(st.project, songId, pad)
   const sound = soundOfPad(st, songId, pad)
-  if (!song || !cut || !st.media[songId] || !sound) return null
+  if (!r || !st.media[r.song.id] || !sound) return null
+  const { song, cut } = r
   const key = padKey(songId, pad)
   // Gain and pan are live; everything else needs a new render.
   const { gain, pan, mode, ...rest } = sound
   void mode
-  const sig = JSON.stringify([cut.start, cut.end, rest, song.bpm, st.project.bpm, st.media[songId].buffer.length])
+  const sig = JSON.stringify([cut.start, cut.end, rest, song.bpm, st.project.bpm, st.media[song.id].buffer.length])
   const old = voices.get(key)
   if (old && old.sig === sig) {
     old.panner.pan.value = pan

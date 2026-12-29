@@ -15,7 +15,7 @@
 }
 .rec-gear:hover, .rec-gear.open { background: #ebe9e4; color: var(--ink); }
 .rec-menu {
-  position: absolute; z-index: 30; top: 38px; left: 0; width: 290px; padding: 10px 12px; display: grid; gap: 2px;
+  position: absolute; z-index: 30; top: 38px; left: 0; width: 330px; padding: 10px 12px; display: grid; gap: 2px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(30, 25, 45, 0.14);
 }
 .rec-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; font-size: 13px; }

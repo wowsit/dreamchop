@@ -31,7 +31,8 @@ export function Library() {
   const [confirming, setConfirming] = useState(false)
   const [dropping, setDropping] = useState(false)
 
-  const pick = (id: string) => set({ songId: id, selectedPad: null, editing: null, picking: null })
+  const pick = (id: string) => set({ songId: id, kitOpen: false, selectedPad: null, editing: null, picking: null })
+  const kitOpen = useStore((s) => s.kitOpen)
 
   // Alt+Left / Alt+Right: previous / next song.
   useEffect(() => {
@@ -44,7 +45,7 @@ export function Library() {
       const i = list.findIndex((s) => s.id === st.songId)
       const next = list[(i + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length]
       e.preventDefault()
-      st.set({ songId: next.id, selectedPad: null, editing: null, picking: null })
+      st.set({ songId: next.id, kitOpen: false, selectedPad: null, editing: null, picking: null })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -94,13 +95,23 @@ export function Library() {
       }}
       onDrop={onDrop}
     >
+      <button
+        className={`song-tab kit-tab ${kitOpen ? 'on' : ''}`}
+        onClick={() => set({ kitOpen: true, selectedPad: null, editing: null, picking: null })}
+        title="Your own pad bank: pads from any song"
+      >
+        <span className="kit-icon" aria-hidden>
+          ▦
+        </span>
+        <span className="song-tab-name">Kit</span>
+      </button>
       {songs
         .filter((s) => !s.stemOf || !songs.some((p) => p.id === s.stemOf))
         .map((s) => {
           const stems = songs.filter((x) => x.stemOf === s.id).sort((a, b) => STEM_ORDER.indexOf(a.stem!) - STEM_ORDER.indexOf(b.stem!))
           if (!stems.length) return item(s)
           return (
-            <div key={s.id} className={`lib-group ${s.id === songId || stems.some((x) => x.id === songId) ? 'on' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
+            <div key={s.id} className={`lib-group ${!kitOpen && (s.id === songId || stems.some((x) => x.id === songId)) ? 'on' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
               {item(s)}
               <div className="lib-stems" role="group" aria-label={`Stems of ${s.name}`}>
                 {stems.map((x) => item(x, STEM_LABEL[x.stem!] ?? x.name))}
@@ -115,7 +126,7 @@ export function Library() {
   )
 
   function item(s: Song, stemLabel?: string) {
-        const on = s.id === songId
+        const on = s.id === songId && !kitOpen
         return (
           <div key={s.id} className={`lib-item ${on ? 'on' : ''} ${stemLabel ? 'stem' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
             {renaming === s.id ? (

@@ -1,4 +1,4 @@
-import { currentArrangement, useStore, type Draft, type Id, type Project, type SoundPatch } from '../store'
+import { KIT_ID, currentArrangement, useStore, type Draft, type Id, type Project, type SoundPatch } from '../store'
 import { combine, DEFAULT_SOUND } from '../project/sound'
 import { hit } from '../audio/engine'
 import './SoundEditor.css'
@@ -12,6 +12,7 @@ export function patchAt(p: Project, songId: Id | null, at: SoundLevel): SoundPat
     const clip = arr.clips.find((c) => c.id === at.clipId)
     return clip ? arr.clipSounds[clip.soundRef] : undefined
   }
+  if (songId === KIT_ID) return at.level === 'cut' ? p.kit.pads[at.pad]?.cut?.sound : undefined
   const song = p.songs.find((s) => s.id === songId)
   if (!song) return undefined
   return at.level === 'song' ? song.sound : song.pads[at.pad]?.sound
@@ -26,6 +27,7 @@ export function draftPatch(p: Draft<Project>, songId: Id | null, at: SoundLevel)
     arr.clipSounds[clip.soundRef] ??= {}
     return arr.clipSounds[clip.soundRef]
   }
+  if (songId === KIT_ID) return at.level === 'cut' ? p.kit.pads[at.pad]?.cut?.sound : undefined
   const song = p.songs.find((s) => s.id === songId)
   if (!song) return undefined
   return at.level === 'song' ? song.sound : (song.pads[at.pad]?.sound ?? undefined)

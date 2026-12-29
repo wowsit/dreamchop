@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PAD_COLORS, SONG_COLORS, currentArrangement, songById, useArrangement, useStore, type Arrangement, type Clip, type Id, type Project } from '../store'
+import { KIT_ID, PAD_COLORS, SONG_COLORS, currentArrangement, useArrangement, useStore, type Arrangement, type Clip, type Id, type Project } from '../store'
 import * as Tone from 'tone'
-import { barToBeat, beatToBar, beatsPerBar, beatsToSeconds, clipSound, padSound, secondsToBeats, soundSeconds } from '../project/sound'
+import { barToBeat, beatToBar, beatsPerBar, beatsToSeconds, clipSound, combine, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
+import { clipEvents } from '../project/events'
+import { renderSound } from '../audio/renderSound'
 import * as pl from '../project/playlist'
-import { getMaster, getSound, wake } from '../audio/engine'
+import { getMaster, wake } from '../audio/engine'
 import { livePosition, seek, togglePlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from './Waveform'
 import { SoundEditor } from './SoundEditor'
-import { RecordControls } from './Record'
 import './Playlist.css'
 
 export const TRACK_H = 56
 const HEAD_W = 172
 const PAD_MIME = 'application/x-dreamchop-pad'
+export const PATTERN_MIME = 'application/x-dreamchop-pattern'
 const GRIDS: { v: number; label: string }[] = [
   { v: 0, label: 'Bar' },
   { v: 1, label: 'Beat' },
@@ -26,18 +28,29 @@ async function previewClip(clip: Clip) {
   await wake()
   const s = useStore.getState()
   const arr = currentArrangement(s)
-  const sound = clipSound(s.project, arr, clip)
-  const r = await getSound(clip.songId, clip.pad, arr.clipSounds[clip.soundRef])
-  const dur = Math.min(beatsToSeconds(clip.length, s.project.bpm), r.seconds - clip.offset)
-  if (dur <= 0.001) return
-  const panner = new Tone.Panner(sound.pan).connect(getMaster().input)
-  const player = new Tone.Player(r.buffer).connect(panner)
-  player.playbackRate = r.rate
-  player.volume.value = sound.gain
-  player.start(Tone.now(), clip.offset * r.rate, dur * r.rate)
+  const bpm = s.project.bpm
+  const t0 = Tone.now() + 0.05
+  let end = 0
+  for (const ev of clipEvents(s.project, arr, clip)) {
+    const media = s.media[ev.song.id]
+    if (!media) continue
+    const r = await renderSound(media.buffer, ev.cut, ev.sound, ev.song.bpm, bpm)
+    const dur = Math.min(beatsToSeconds(ev.lengthBeats, bpm), r.seconds - ev.offset)
+    if (dur <= 0.001) continue
+    const at = beatsToSeconds(ev.startBeat - clip.start, bpm)
+    end = Math.max(end, at + dur)
+    const panner = new Tone.Panner(ev.sound.pan).connect(getMaster().input)
+    const player = new Tone.Player(r.buffer).connect(panner)
+    player.playbackRate = r.rate
+    player.volume.value = ev.sound.gain
+    player.start(t0 + at, ev.offset * r.rate, dur * r.rate)
+    player.onstop = () => {
+      player.dispose()
+      panner.dispose()
+    }
+  }
+  const dur = end
   setTimeout(() => {
-    player.dispose()
-    panner.dispose()
   }, (dur + 0.5) * 1000)
 }
 
@@ -124,16 +137,18 @@ function ContextMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: ()
 
 /** How long a clip's sound lasts, in beats (the most it can be resized to). */
 export function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): number {
-  const song = project.songs.find((s) => s.id === clip.songId)
-  const cut = song?.pads[clip.pad]
-  if (!song || !cut) return clip.length
-  return secondsToBeats(soundSeconds(cut.end - cut.start, clipSound(project, arr, clip), song.bpm, project.bpm), project.bpm)
+  if (clip.patternId) return 4096 // a pattern block repeats its pattern as far as you stretch it
+  const r = resolvePad(project, clip.songId, clip.pad)
+  if (!r) return clip.length
+  return secondsToBeats(soundSeconds(r.cut.end - r.cut.start, clipSound(project, arr, clip), r.song.bpm, project.bpm), project.bpm)
 }
 
 export function clipLabel(project: Project, clip: Clip) {
-  const song = project.songs.find((s) => s.id === clip.songId)
-  const cut = song?.pads[clip.pad]
-  return clip.name ?? cut?.name ?? `${song?.name.split(' - ')[0] ?? 'Missing song'} · ${clip.pad + 1}`
+  if (clip.name) return clip.name
+  if (clip.patternId) return project.patterns.find((x) => x.id === clip.patternId)?.name ?? 'Missing pattern'
+  const r = resolvePad(project, clip.songId, clip.pad)
+  const bank = clip.songId === KIT_ID ? 'Kit' : (r?.song.name.split(' - ')[0] ?? 'Missing song')
+  return r?.cut.name ?? `${bank} · ${clip.pad + 1}`
 }
 
 const fmtPos = (arr: Arrangement, beat: number) => {
@@ -250,18 +265,23 @@ export function Playlist() {
 
   // ---------- dropping pads in ----------
   function onDrop(e: React.DragEvent) {
+    const s = useStore.getState()
+    const { beat, ti } = at(e.clientX, e.clientY)
+    const a = currentArrangement(s)
+    const track = a.tracks[Math.max(0, Math.min(a.tracks.length - 1, ti))]
+    const pat = e.dataTransfer.getData(PATTERN_MIME)
+    if (pat) {
+      e.preventDefault()
+      pl.addPatternClip(pat, track.id, pl.snap(beat))
+      return
+    }
     const raw = e.dataTransfer.getData(PAD_MIME)
     if (!raw) return
     e.preventDefault()
     const { songId, pad } = JSON.parse(raw) as { songId: Id; pad: number }
-    const s = useStore.getState()
-    const song = songById(s, songId)
-    const cut = song?.pads[pad]
-    if (!song || !cut) return
-    const { beat, ti } = at(e.clientX, e.clientY)
-    const a = currentArrangement(s)
-    const track = a.tracks[Math.max(0, Math.min(a.tracks.length - 1, ti))]
-    const secs = soundSeconds(cut.end - cut.start, padSound(song, pad), song.bpm, s.project.bpm)
+    const r = resolvePad(s.project, songId, pad)
+    if (!r) return
+    const secs = soundSeconds(r.cut.end - r.cut.start, combine(...r.patches), r.song.bpm, s.project.bpm)
     pl.addClip(songId, pad, track.id, pl.snap(beat), secs)
   }
 
@@ -419,7 +439,7 @@ export function Playlist() {
         <button className="icon-btn" onClick={() => togglePlaylist()} aria-label={playing ? 'Stop' : 'Play'} title="Play / stop (Space)">
           {playing ? <StopIcon /> : <PlayIcon />}
         </button>
-        <RecordControls />
+        
         <span className="mono muted pos">{fmtPos(arr, playhead)}</span>
         <label className="num" title="Tempo of the whole playlist">
           <input
@@ -524,7 +544,7 @@ export function Playlist() {
               onPointerDown={onLanesDown}
               onContextMenu={onLanesMenu}
               onDragOver={(e) => {
-                if (e.dataTransfer.types.includes(PAD_MIME)) {
+                if (e.dataTransfer.types.includes(PAD_MIME) || e.dataTransfer.types.includes(PATTERN_MIME)) {
                   e.preventDefault()
                   e.dataTransfer.dropEffect = 'copy'
                 }
@@ -655,12 +675,14 @@ const fmtDb = (g: number) => `${g > 0 ? '+' : ''}${g.toFixed(1)} dB`
 function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, renaming, onRenameDone }: ClipViewProps) {
   const project = useStore((s) => s.project)
   const arr = useArrangement()
-  const media = useStore((s) => s.media[clip.songId])
-  const song = project.songs.find((s) => s.id === clip.songId)
-  const cut = song?.pads[clip.pad]
+  const rp = clip.patternId ? null : resolvePad(project, clip.songId, clip.pad)
+  const pattern = clip.patternId ? project.patterns.find((x) => x.id === clip.patternId) : undefined
+  const media = useStore((s) => (rp ? s.media[rp.song.id] : undefined))
+  const song = rp?.song
+  const cut = rp?.cut
   const canvas = useRef<HTMLCanvasElement>(null)
   const w = Math.max(4, clip.length * ppb)
-  const color = clip.color ?? PAD_COLORS[clip.pad] ?? SONG_COLORS[0]
+  const color = clip.color ?? (pattern ? pattern.color : PAD_COLORS[clip.pad]) ?? SONG_COLORS[0]
   const linked = pl.linkedCount(arr, clip)
   const sound = clipSound(project, arr, clip)
   const el = useRef<HTMLDivElement>(null)
@@ -725,6 +747,33 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+
+  // Pattern blocks: draw the hits, one row per pad, repeating like the sound does.
+  useEffect(() => {
+    const c = canvas.current
+    if (!c || !pattern) return
+    const W = Math.min(4000, Math.round(w))
+    const Hh = TRACK_H - 22
+    c.width = W
+    c.height = Hh
+    const g = c.getContext('2d')!
+    g.clearRect(0, 0, W, Hh)
+    const rows = [...new Set(pattern.hits.map((h) => h.pad))].sort((a, b) => a - b)
+    const rh = Hh / Math.max(1, rows.length)
+    const off = secondsToBeats(clip.offset, project.bpm)
+    const pxb = W / clip.length
+    g.fillStyle = 'rgba(38, 35, 47, 0.55)'
+    for (let k = 0; k * pattern.length < clip.length + off; k++) {
+      // faint line where the pattern starts again
+      if (k > 0) g.fillRect((k * pattern.length - off) * pxb, 0, 1, Hh)
+      for (const h of pattern.hits) {
+        const x = (k * pattern.length + h.beat - off) * pxb
+        if (x < 0 || x >= W) continue
+        const y = rows.indexOf(h.pad) * rh
+        g.fillRect(x, y + 1, Math.max(2, (h.length ?? 0.2) * pxb), Math.max(1, rh - 2))
+      }
+    }
+  }, [pattern, clip.length, clip.offset, w, project.bpm])
 
   useEffect(() => {
     const c = canvas.current

@@ -97,9 +97,11 @@ export type Track = {
 export type Clip = {
   id: Id
   trackId: Id
-  /** The pad it plays: song + pad number. */
+  /** The pad it plays: song (or KIT_ID) + pad number. Unused for pattern clips. */
   songId: Id
   pad: number
+  /** Set on pattern blocks: plays this pattern (repeating if the block is longer). */
+  patternId?: Id
   start: number
   length: number
   /** Seconds trimmed from the start of the sound (resizing from the left). */
@@ -148,6 +150,33 @@ export type Project = {
   arrangements: Arrangement[]
   arrangementId: Id
   master: MasterFx
+  /** The Kit: pads taken from any song. */
+  kit: Kit
+  /** Recorded pad patterns. */
+  patterns: Pattern[]
+}
+
+/** songId used for the Kit's pads. */
+export const KIT_ID = 'kit'
+
+/**
+ * A Kit pad points at a pad of some song. Linked: it is that pad (edits go to the song's pad).
+ * Unlinked: it has its own copy of the part and sound.
+ */
+export type KitPad = { songId: Id; pad: number; linked: boolean; cut?: Cut }
+export type Kit = { pads: (KitPad | null)[] }
+
+/** One hit in a pattern: which pad, when (beats from the pattern start), and optionally how long. */
+export type Hit = { id: Id; pad: number; beat: number; length?: number }
+export type Pattern = {
+  id: Id
+  name: string
+  color: string
+  /** Whose pads it plays: a song id or KIT_ID. */
+  bank: Id
+  /** Length in beats. */
+  length: number
+  hits: Hit[]
 }
 
 /** Audio that belongs to a song. Not part of the saved project data (stored separately). */
