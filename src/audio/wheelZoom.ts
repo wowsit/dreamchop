@@ -1,0 +1,61 @@
+import type WaveSurfer from 'wavesurfer.js'
+
+const MAX_PX_PER_SEC = 3000
+
+/**
+ * Mouse wheel zooms the waveform in and out around the mouse pointer.
+ * Hold the middle mouse button and drag to move along the track.
+ * Shift + wheel (or a sideways trackpad swipe) still scrolls.
+ */
+export function wheelZoom(w: WaveSurfer, el: HTMLElement, onChange?: (factor: number) => void) {
+  const fit = () => el.clientWidth / Math.max(0.001, w.getDuration())
+  const current = () => w.options.minPxPerSec || fit()
+
+  /** Zoom to `factor` × the whole-song view, keeping the time under `anchorX` in place. */
+  function zoomTo(factor: number, anchorX = el.clientWidth / 2) {
+    if (!w.getDuration()) return
+    const t = (w.getScroll() + anchorX) / current()
+    const px = Math.min(MAX_PX_PER_SEC, Math.max(fit(), fit() * factor))
+    w.zoom(px <= fit() * 1.001 ? 0 : px)
+    w.setScroll(Math.max(0, t * px - anchorX))
+    onChange?.(px / fit())
+  }
+
+  const onWheel = (e: WheelEvent) => {
+    if (!w.getDuration() || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+    e.preventDefault()
+    const x = e.clientX - el.getBoundingClientRect().left
+    zoomTo((current() / fit()) * Math.exp(-e.deltaY * 0.0025), x)
+  }
+
+  let panFrom: { x: number; scroll: number } | null = null
+  const onDown = (e: MouseEvent) => {
+    if (e.button !== 1) return
+    e.preventDefault() // no browser auto-scroll
+    panFrom = { x: e.clientX, scroll: w.getScroll() }
+  }
+  const onMove = (e: MouseEvent) => {
+    if (panFrom) w.setScroll(Math.max(0, panFrom.scroll - (e.clientX - panFrom.x)))
+  }
+  const onUp = () => (panFrom = null)
+
+  el.addEventListener('wheel', onWheel, { passive: false })
+  el.addEventListener('mousedown', onDown)
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', onUp)
+  return {
+    zoomTo,
+    /** Zoom so a time is near the left edge (used to jump to a selection). */
+    zoomAt(factor: number, time: number) {
+      zoomTo(factor, 0)
+      const px = current()
+      w.setScroll(Math.max(0, time * px - el.clientWidth * 0.2))
+    },
+    destroy() {
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('mousedown', onDown)
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    },
+  }
+}

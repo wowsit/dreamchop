@@ -1,0 +1,32 @@
+{
+  "name": "dreamchop",
+  "version": "0.1.0",
+  "description": "A dreamy sampler and chopper for people with no music background",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "audiobuffer-to-wav": "^1.0.0",
+    "idb-keyval": "^6.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tone": "^15.1.22",
+    "wavesurfer.js": "^8.1.7",
+    "web-audio-beat-detector": "^8.2.39",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/audiobuffer-to-wav": "^1.0.4",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

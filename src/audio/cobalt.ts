@@ -1,0 +1,49 @@
+/**
+ * Download audio from a link (YouTube, SoundCloud, ...) through Cobalt.
+ * Requests go to /cobalt on our own dev server, which forwards them to the
+ * Cobalt instance configured in .env (see vite.config.ts).
+ */
+const friendly: Record<string, string> = {
+  'error.api.link.invalid': "That link doesn't look right. Copy it straight from the address bar.",
+  'error.api.link.unsupported': "That site isn't supported yet.",
+  'error.api.content.video.unavailable': 'That video is private, removed, or blocked.',
+  'error.api.content.too_long': 'That video is too long for the downloader.',
+  'error.api.auth.key.missing': 'This Cobalt server needs an API key. Add COBALT_API_KEY to your .env file.',
+  'error.api.auth.jwt.missing': 'This Cobalt server only works from its own website. Run your own copy (see README).',
+  'error.api.youtube.login': 'YouTube wants a login for this one. Try another video.',
+  'error.api.fetch.fail': "The downloader couldn't get that video. Try again or another link.",
+}
+
+export async function fetchFromLink(link: string): Promise<{ blob: Blob; name: string }> {
+  let res: Response
+  try {
+    res = await fetch('/cobalt/', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: link.trim(), downloadMode: 'audio', audioFormat: 'mp3', audioBitrate: '320' }),
+    })
+  } catch {
+    throw new Error("Couldn't reach the downloader. Is Cobalt running?")
+  }
+  const data = await res.json().catch(() => null)
+  if (!data) throw new Error("Couldn't reach the downloader. Is Cobalt running? (see README)")
+
+  if (data.status === 'error') {
+    const code: string = data.error?.code ?? ''
+    throw new Error(friendly[code] ?? `The downloader said no (${code || 'unknown error'}).`)
+  }
+
+  let fileUrl: string | undefined
+  if (data.status === 'tunnel' || data.status === 'redirect') fileUrl = data.url
+  else if (data.status === 'picker') fileUrl = data.audio ?? data.picker?.[0]?.url
+  if (!fileUrl) throw new Error("The downloader couldn't make an audio file from that link.")
+
+  // Tunnel links live on the Cobalt server: fetch them through our proxy to avoid CORS trouble.
+  const u = new URL(fileUrl)
+  const viaProxy = u.pathname.startsWith('/tunnel') ? `/cobalt${u.pathname}${u.search}` : fileUrl
+  const fileRes = await fetch(viaProxy)
+  if (!fileRes.ok) throw new Error('The download stopped halfway. Try again.')
+  const blob = await fileRes.blob()
+  const name = String(data.filename ?? 'song.mp3').replace(/\.[a-z0-9]+$/i, '')
+  return { blob, name }
+}

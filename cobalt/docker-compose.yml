@@ -1,0 +1,14 @@
+# Your own local Cobalt downloader (https://github.com/imputnet/cobalt).
+# Start:  docker compose -f cobalt/docker-compose.yml up -d
+# Stop:   docker compose -f cobalt/docker-compose.yml down
+services:
+  cobalt:
+    image: ghcr.io/imputnet/cobalt:11
+    init: true
+    read_only: true
+    restart: unless-stopped
+    container_name: dreamchop-cobalt
+    ports:
+      - 9000:9000/tcp
+    environment:
+      API_URL: "http://localhost:9000/"
