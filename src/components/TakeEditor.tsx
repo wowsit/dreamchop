@@ -144,6 +144,11 @@ export function TakeEditor() {
     window.addEventListener('pointerup', u)
   }
   const update = (recipe: (hits: Hit[]) => void, key?: string) => pat.updatePattern(pid, (x) => recipe(x.hits), key)
+  /** How long every hit plays right now: moving hits keeps these, so nothing stretches or shrinks. */
+  const heardNow = () => new Map(p!.hits.map((h) => [h.id, hitBeats(project, p!, h)]))
+  const keepLengths = (hits: Hit[], heard: Map<Id, number>) => {
+    for (const h of hits) if (h.length === undefined && heard.has(h.id)) h.length = heard.get(h.id)
+  }
 
   async function audition(h: Hit) {
     if (previewing) return
@@ -179,6 +184,7 @@ export function TakeEditor() {
     const maxB = Math.max(...start.map((s) => s.beat))
     const x0 = e.clientX
     const y0 = e.clientY
+    const heard = heardNow()
     const key = `te-move-${Date.now()}`
     let moved = false
     listen(
@@ -191,6 +197,7 @@ export function TakeEditor() {
         const dl = Math.round((ev.clientY - y0) / LANE)
         const lanesOk = start.every((s) => lanes[s.lane + dl] !== undefined)
         update((hits) => {
+          keepLengths(hits, heard)
           for (const s of start) {
             const x = hits.find((y) => y.id === s.id)
             if (!x) continue
@@ -338,7 +345,9 @@ export function TakeEditor() {
       const minB = Math.min(...selHits.map((h) => h.beat))
       const maxB = Math.max(...selHits.map((h) => h.beat))
       const d = clamp(step, -minB, len - 0.001 - maxB)
+      const heard = heardNow()
       update((hits) => {
+        keepLengths(hits, heard)
         hits.forEach((h) => sel.has(h.id) && (h.beat += d))
         dedupe(hits, sel)
       }, `te-nudge-${[...sel].join()}`)
@@ -389,7 +398,9 @@ export function TakeEditor() {
   function fixTiming() {
     const g = snap || 0.25
     const ids = sel.size ? sel : new Set(p!.hits.map((h) => h.id))
+    const heard = heardNow()
     update((hits) => {
+      keepLengths(hits, heard)
       for (const h of hits) {
         if (!ids.has(h.id)) continue
         const n = Math.round(h.beat / g)
