@@ -95,7 +95,7 @@ const monoCache = new WeakMap<AudioBuffer, Float32Array>()
 type Curve = { flux: Float32Array; hop: number; t0: number; sr: number }
 
 /** Onset strength over [from, to], one value per hop. */
-function onsetCurve(buf: AudioBuffer, from: number, to: number, n = 2048, hop = 512): Curve {
+export function onsetCurve(buf: AudioBuffer, from: number, to: number, n = 2048, hop = 512): Curve {
   const sr = buf.sampleRate
   const x = mono(buf)
   const f = getFft(n)
@@ -131,10 +131,10 @@ function onsetCurve(buf: AudioBuffer, from: number, to: number, n = 2048, hop = 
   return { flux, hop, t0: from, sr }
 }
 
-type Peak = { t: number; s: number }
+export type Peak = { t: number; s: number }
 
 /** Local maxima that stand out from their surroundings. */
-function peaks(c: Curve): Peak[] {
+export function peaks(c: Curve): Peak[] {
   const { flux, hop, sr, t0 } = c
   const sec = hop / sr
   const wPeak = Math.max(1, Math.round(0.03 / sec))

@@ -1,4 +1,5 @@
 import * as Tone from 'tone'
+import { idOf } from './renderSound'
 import { FADE_IN, FADE_OUT } from '../project/hits'
 import { currentArrangement, useStore, type Id } from '../store'
 import { beatsToSeconds, secondsToBeats } from '../project/sound'
@@ -75,7 +76,8 @@ function renderSig(ev: PlayEvent, bpm: number) {
   void gain
   void pan
   void mode
-  return JSON.stringify([ev.song.id, ev.cut.start, ev.cut.end, rest, ev.startBeat, ev.lengthBeats, ev.offset, ev.fadeIn, ev.fadeOut, ev.trackId, bpm])
+  const m = useStore.getState().media[ev.song.id]
+  return JSON.stringify([ev.song.id, m ? idOf(m.buffer) : 0, ev.cut.start, ev.cut.end, rest, ev.startBeat, ev.lengthBeats, ev.offset, ev.fadeIn, ev.fadeOut, ev.trackId, bpm])
 }
 
 /** Put a rendered event on the transport. crossfade: it comes in softly (it replaces a sound that was playing). */

@@ -1,4 +1,5 @@
 import * as Tone from 'tone'
+import { idOf } from './renderSound'
 import { FADE_IN, FADE_OUT, extendCut } from '../project/hits'
 import type { Hit } from '../project/types'
 import { soundOfPad, useStore, type Id, type SoundSettings } from '../store'
@@ -124,7 +125,7 @@ function voiceFor(songId: Id, pad: number): Voice | null {
   // Gain and pan are live; everything else needs a new render.
   const { gain, pan, mode, ...rest } = sound
   void mode
-  const sig = JSON.stringify([cut.start, cut.end, rest, song.bpm, st.project.bpm, st.media[song.id].buffer.length])
+  const sig = JSON.stringify([cut.start, cut.end, rest, song.bpm, st.project.bpm, idOf(st.media[song.id].buffer)])
   const old = voices.get(key)
   if (old && old.sig === sig) {
     old.panner.pan.value = pan

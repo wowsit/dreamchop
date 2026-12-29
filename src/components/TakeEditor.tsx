@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BeatEditor } from './BeatEditor'
 import * as Tone from 'tone'
 import { KIT_ID, PAD_COLORS, useStore, type Hit, type Id } from '../store'
 import * as pat from '../project/patterns'
@@ -131,6 +132,7 @@ export function TakeEditor() {
   }, [open, p, ppb])
 
   if (!open || !bank) return null
+  if (p?.seq) return <BeatEditor p={p} bank={bank} />
   if (!p) {
     return (
       <section className="panel take-editor">

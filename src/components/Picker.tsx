@@ -11,7 +11,7 @@ import { PauseIcon, PlayIcon } from './Waveform'
 import * as Tone from 'tone'
 import { combine, secondsToBeats, soundSeconds } from '../project/sound'
 import { renderSound } from '../audio/renderSound'
-import { getMaster, wake } from '../audio/engine'
+import { getMaster, stopAllPads, wake } from '../audio/engine'
 
 /** Lengths the − / + buttons step through, in beats. */
 const LENGTHS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]
@@ -120,6 +120,9 @@ export function Picker() {
     if (!c || !c.sound.stretch || c.sound.stretch === 1) return null
     return secondsToBeats(soundSeconds(c.end - c.start, combine(song.sound, c.sound), song.bpm, project.bpm), project.bpm)
   })
+
+  // Opening the song view silences the pad that was playing.
+  useEffect(() => stopAllPads(), [])
 
   useEffect(() => {
     if (!box.current) return

@@ -1,0 +1,30 @@
+.beat-editor { margin-top: 14px; }
+.beat-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.beat-name { font-size: 14px; }
+.beat-style { font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); }
+.beat-slider { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2, #5a5666); }
+.beat-slider input { width: 90px; }
+.beat-more { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.beat-scroll { overflow-x: auto; margin-top: 12px; }
+.beat-grid { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: max-content; }
+.beat-row { display: flex; align-items: stretch; gap: 3px; height: 30px; }
+.beat-label { width: 110px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: none; border-radius: 6px; background: var(--bg); font: inherit; font-size: 12px; cursor: pointer; text-align: left; overflow: hidden; }
+.beat-label i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+.beat-label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.beat-cell { position: relative; width: 26px; flex: none; border-radius: 4px; background: #ecebe6; cursor: pointer; user-select: none; touch-action: none; }
+.beat-cell.beat { margin-left: 5px; background: #e2e0da; }
+.beat-cell.bar { margin-left: 12px; }
+.beat-row .beat-cell:nth-child(2) { margin-left: 0; }
+.beat-cell:hover { filter: brightness(0.95); }
+.beat-cell.on { background: color-mix(in srgb, var(--c) calc(25% + var(--v) * 75%), #fff); box-shadow: inset 0 calc((1 - var(--v)) * -30px) 0 0 rgba(255, 255, 255, 0.0); }
+.beat-cell.on::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 3px; height: calc(var(--v) * 22px); border-radius: 2px; background: rgba(255, 255, 255, 0.35); pointer-events: none; }
+.beat-roll { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; letter-spacing: -1px; color: #fff; pointer-events: none; }
+.beat-head { position: absolute; top: -3px; bottom: -3px; left: 0; border-radius: 5px; background: rgba(38, 35, 47, 0.12); pointer-events: none; z-index: 2; }
+/* Drum designer */
+.drum-designer { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.drum-head { display: flex; align-items: center; gap: 8px; }
+.drum-head select { font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); }
+.drum-knobs { display: grid; gap: 6px; }
+.drum-knob { display: grid; grid-template-columns: 78px 1fr 36px; align-items: center; gap: 8px; font-size: 12px; }
+.drum-val { text-align: right; color: var(--ink-3, #8f8a9e); }
+.drum-add { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; }

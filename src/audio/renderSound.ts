@@ -22,7 +22,7 @@ const MAX_CACHE = 64
 const cache = new Map<string, Promise<Rendered>>()
 const bufferIds = new WeakMap<AudioBuffer, number>()
 let nextBufferId = 1
-const idOf = (b: AudioBuffer) => {
+export const idOf = (b: AudioBuffer) => {
   let id = bufferIds.get(b)
   if (!id) bufferIds.set(b, (id = nextBufferId++))
   return id

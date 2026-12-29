@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { DrumAdd, DrumDesigner } from './DrumDesigner'
+import { setDrum } from '../project/drums'
 import { copyPad } from '../project/pads'
 import { recordPress, recordRelease } from '../audio/recorder'
 import { KIT_ID, NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore } from '../store'
@@ -21,6 +23,7 @@ export function pressPad(i: number) {
   const song = currentSong(st)
   if (!song) return
   if (!song.pads[i]) {
+    if (song.drums) return st.set({ selectedPad: i, editing: null })
     if (st.options.chopStyle === 'pick') st.set({ picking: i, selectedPad: i })
     return
   }
@@ -65,7 +68,7 @@ export function Pads() {
     [],
   )
   if (!bank) return null
-  const pick = pickMode || kitOpen
+  const pick = pickMode || kitOpen || !!song?.drums
 
   return (
     <div className={`pads ${layout}`}>
@@ -153,6 +156,13 @@ export function PadInspector() {
       </div>
     )
   }
+  if (i !== null && !cut && song.drums) {
+    return (
+      <div className="inspector">
+        <DrumAdd songId={song.id} pad={i} />
+      </div>
+    )
+  }
   if (i === null || !cut) {
     return (
       <div className="inspector empty-state">
@@ -181,10 +191,11 @@ export function PadInspector() {
         <span className="muted mono">{(cut.end - cut.start).toFixed(2)}s</span>
       </div>
 
+      {song.drums?.[i] && <DrumDesigner songId={song.id} pad={i} voice={song.drums[i]!} />}
       <SoundEditor level="cut" pad={i} />
 
       <div className="insp-actions">
-        {pick && (
+        {pick && !song.drums && (
           <button className="btn" onClick={() => set({ picking: i })}>
             Change part
           </button>
@@ -200,11 +211,12 @@ export function PadInspector() {
         >
           Save chop
         </button>
-        {pick && (
+        {(pick || song.drums) && (
           <button
             className="btn ghost"
             onClick={() => {
-              setPad(i, null)
+              if (song.drums) setDrum(song.id, i, null)
+              else setPad(i, null)
               set({ selectedPad: null, editing: null })
             }}
           >

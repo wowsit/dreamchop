@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { kitFromSong, newBeat, newDrumKit } from '../project/drums'
 import { copySong } from '../project/pads'
 import { SONG_COLORS, useStore } from '../store'
 import type { Draft, Song } from '../store'
@@ -122,6 +123,9 @@ export function Library() {
         })}
       <button className="add" onClick={() => set({ adding: true, error: null })}>
         <span className="plus">+</span> Add song
+      </button>
+      <button className="add" onClick={() => newBeat(newDrumKit('boombap'), 'boombap')} title="A drum kit made in DreamChop, with a beat to start from">
+        <span className="plus">+</span> Drums
       </button>
     </nav>
   )
@@ -351,7 +355,20 @@ function SongMenu({
         >
           Song sound
         </button>
-        {!song.stemOf && <button
+        {!song.drums && (
+          <button
+            disabled={!!useStore.getState().busy}
+            title="Find this song's own drum hits (from its drum stem if it has one) and make a kit of them"
+            onClick={async () => {
+              onClose()
+              const id = await kitFromSong(song.id)
+              if (!id) useStore.getState().set({ error: 'No clear drum hits found in this song.' })
+            }}
+          >
+            Drum kit from song
+          </button>
+        )}
+        {!song.stemOf && !song.drums && <button
           disabled={!!useStore.getState().busy}
           title="Split this song into drums, bass, vocals and the rest. Each part becomes its own song you can sample."
           onClick={() => {

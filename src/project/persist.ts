@@ -43,7 +43,7 @@ export async function restore() {
   }
   useStore.setState({ project, media, songId: project.songs[0]?.id ?? null, past: [], future: [], busy: null })
   // Songs from before key detection get their key now.
-  const missing = project.songs.filter((x) => !x.key && media[x.id])
+  const missing = project.songs.filter((x) => !x.key && !x.drums && media[x.id])
   if (missing.length) {
     const { detectKey } = await import('../audio/key')
     for (const song of missing) {
@@ -59,7 +59,7 @@ export function startAutosave() {
     // Audio: save new songs' files, delete removed ones.
     if (s.media !== prev.media || s.project.songs !== prev.project.songs) {
       const ids = new Set(s.project.songs.map((x) => x.id))
-      for (const id of Object.keys(s.media)) if (!prev.media[id]) storage.saveAudio(id, s.media[id].blob)
+      for (const id of Object.keys(s.media)) if (s.media[id].blob !== prev.media[id]?.blob) storage.saveAudio(id, s.media[id].blob)
       for (const song of prev.project.songs) if (!ids.has(song.id)) storage.deleteAudio(song.id)
     }
     if (s.project === prev.project) return

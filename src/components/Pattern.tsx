@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { newBeat } from '../project/drums'
 import { KIT_ID, PAD_COLORS, useStore, type Id } from '../store'
 import * as pat from '../project/patterns'
 import { isPreviewing, runningPatternId, togglePatternPlay } from '../audio/recorder'
@@ -43,6 +44,9 @@ export function PatternStrip() {
           title={previewing ? 'Stop' : 'Play the selected take'}
         >
           {previewing ? <StopIcon /> : <PlayIcon />}
+        </button>
+        <button className="btn small" onClick={() => newBeat(bank)} disabled={recording} title="A new beat: put the pads on steps">
+          + Beat
         </button>
         <div className="takes" role="list" aria-label="Takes">
           {mine.map((x) =>

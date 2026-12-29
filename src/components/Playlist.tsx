@@ -415,18 +415,15 @@ export function Playlist() {
     if (e.button !== 0) return
     const b0 = pl.snap(at(e.clientX, e.clientY).beat)
     const key = `loop-${Date.now()}`
-    let moved = false
     const move = (ev: PointerEvent) => {
       const b1 = pl.snap(at(ev.clientX, ev.clientY).beat)
       if (b1 === b0) return
-      moved = true
       pl.setLoop({ start: Math.min(b0, b1), end: Math.max(b0, b1), on: true }, key)
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       useStore.getState().endGesture()
-      if (!moved) pl.setLoop({ on: !currentArrangement(useStore.getState()).loop.on })
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -489,7 +486,11 @@ export function Playlist() {
           />
           <span className="muted">BPM</span>
         </label>
-        <button className={`btn small ${loop.on ? 'solid' : ''}`} onClick={() => pl.setLoop({ on: !loop.on })} title="Loop the shaded part of the ruler (drag in the ruler's top row to set it)">
+        <button
+          className={`btn small ${loop.on ? 'solid' : ''}`}
+          onClick={() => pl.setLoop(loop.on ? { on: false } : { on: true, start: 0, end: 0 })}
+          title="Loop: turn it on, then drag over the bars to loop in the row above them"
+        >
           Loop
         </button>
         <label className="inline-range" title="What clips snap to when you move them">
@@ -508,7 +509,7 @@ export function Playlist() {
       <div className="pl-scroll" ref={scroller}>
         <div className="pl-inner" style={{ width: width + HEAD_W }}>
           {/* ruler */}
-          <div className="pl-ruler" style={{ width }}>
+          <div className={`pl-ruler ${loop.on ? '' : 'noloop'} ${loop.on && loop.end <= loop.start ? 'picking' : ''}`} style={{ width }}>
             <div className="pl-corner" />
             <div className="pl-markers" onDoubleClick={(e) => pl.addMarker(pl.snap(at(e.clientX, e.clientY).beat))} title="Double-click to add a marker (or Alt+T at the playhead)">
               {arr.markers.map((m) => (
@@ -547,9 +548,13 @@ export function Playlist() {
                 </div>
               ))}
             </div>
-            <div className="pl-loop" onPointerDown={onLoopDown} title="Drag to set the loop · click to turn looping on or off">
-              {loop.end > loop.start && <div className={`pl-loop-range ${loop.on ? 'on' : ''}`} style={{ left: loop.start * ppb, width: (loop.end - loop.start) * ppb }} />}
-            </div>
+            {loop.on ? (
+              <div className="pl-loop" onPointerDown={onLoopDown} title="Drag over the part to loop">
+                {loop.end > loop.start && <div className="pl-loop-range on" style={{ left: loop.start * ppb, width: (loop.end - loop.start) * ppb }} />}
+              </div>
+            ) : (
+              <div />
+            )}
             <div className="pl-bars" onPointerDown={onRulerDown}>
               {bars.map((b) =>
                 b.n % labelEvery === 0 ? (

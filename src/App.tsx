@@ -28,6 +28,7 @@ const typing = (el: EventTarget | null) => {
 
 export default function App() {
   const hasSongs = useStore((s) => s.project.songs.length > 0)
+  const isKit = useStore((s) => !!s.project.songs.find((x) => x.id === s.songId)?.drums)
   const adding = useStore((s) => s.adding)
   const hasSong = useStore((s) => !!s.songId && !!s.media[s.songId])
   const pick = useStore((s) => s.options.chopStyle === 'pick')
@@ -125,7 +126,7 @@ export default function App() {
       ) : (
         <main className="workspace">
           <Library />
-          {hasSong && !pick && !kitOpen && <Waveform />}
+          {hasSong && !pick && !kitOpen && !isKit && <Waveform />}
           {(hasSong || kitOpen) && (
             <section className="panel pad-panel">
               <Pads />

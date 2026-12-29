@@ -70,7 +70,13 @@ export type Song = {
   /** Set on stems: the song this stem was split from, and which part it is. */
   stemOf?: Id
   stem?: 'drums' | 'bass' | 'vocals' | 'other'
+  /** Set on drum kits made in the app: each pad's drum sound (the audio is made from these). */
+  drums?: (DrumVoice | null)[]
 }
+
+export type DrumKind = 'kick' | '808' | 'snare' | 'clap' | 'hat' | 'tom' | 'rim' | 'perc' | 'crash'
+/** A drum made from scratch: its kind and its knobs (0…1, the 808's note in semitones). */
+export type DrumVoice = { kind: DrumKind; p: Record<string, number> }
 
 export type TrackFx = {
   /** dB per band. */
@@ -191,6 +197,23 @@ export type Pattern = {
   /** Length in beats. */
   length: number
   hits: Hit[]
+  /** Set on beats made in the step sequencer. The hits are made from it. */
+  seq?: Seq
+}
+
+/** One step of a beat: how loud (0…1) and a roll (2–4 quick hits in the step). */
+export type SeqCell = { v: number; r?: number }
+export type Seq = {
+  /** Steps per beat: 4 = sixteenths, 3 = triplets, 8 = thirty-seconds. */
+  res: number
+  bars: number
+  /** 0…1: pushes every second step later. */
+  swing: number
+  /** 0…1: small random timing and volume changes, like a person playing. */
+  human: number
+  rows: { pad: number; steps: (SeqCell | null)[] }[]
+  /** The style it started from. */
+  style?: string
 }
 
 /** Audio that belongs to a song. Not part of the saved project data (stored separately). */

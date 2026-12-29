@@ -98,7 +98,7 @@ export function copySong(id: Id): Id | null {
       name: `${song.name} (2)`,
       color: SONG_COLORS[p.songs.length % SONG_COLORS.length],
       sound: {},
-      pads: song.pads.map(() => null),
+      pads: song.drums ? clone(song.pads) : song.pads.map(() => null),
       sectionCuts: [],
     })
   })

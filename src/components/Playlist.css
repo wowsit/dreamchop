@@ -88,3 +88,7 @@
 .pl-drop-here { position: absolute; left: 16px; top: 18px; font-size: 12px; color: var(--ink-3); pointer-events: none; }
 .pl-menu-sub { display: grid; }
 .pl-menu-swatch { width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; display: inline-block; vertical-align: -1px; }
+/* Loop off: no loop row (the bar numbers take its place). Loop on, nothing chosen yet: the row asks for a drag. */
+.pl-ruler.noloop { grid-template-rows: 16px 0 32px; }
+.pl-ruler.picking .pl-loop { animation: loop-pick 1.2s ease-in-out infinite; }
+@keyframes loop-pick { 50% { background: #e6e2f1; } }
