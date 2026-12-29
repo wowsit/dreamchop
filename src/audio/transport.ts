@@ -2,7 +2,8 @@ import * as Tone from 'tone'
 import { FADE_IN, FADE_OUT } from '../project/hits'
 import { currentArrangement, useStore, type Id } from '../store'
 import { beatsToSeconds, secondsToBeats } from '../project/sound'
-import { arrangementEvents } from '../project/events'
+import { clipEvents, type PlayEvent } from '../project/events'
+import type { Arrangement, Project } from '../store'
 import { getMaster, wake } from './engine'
 import { renderSound } from './renderSound'
 import { makeTrackChain, type TrackChain } from './mixer'
@@ -10,7 +11,9 @@ import { makeTrackChain, type TrackChain } from './mixer'
 /** Playlist playback on the Tone.js transport. Clips are players synced to the transport. */
 
 const chains = new Map<Id, TrackChain>()
-let voices: { player: Tone.Player; panner: Tone.Panner }[] = []
+/** One sounding clip event on the transport. sig = everything that needs a new render if it changes. */
+type Voice = { sig: string; player: Tone.Player; panner: Tone.Panner; gain: number; pan: number }
+let voices = new Map<string, Voice>()
 let token = 0
 /** Where playback started, so Stop goes back there. */
 let startedAt = 0
@@ -45,13 +48,55 @@ function syncChains() {
   }
 }
 
+function dropVoice(v: Voice) {
+  v.player.unsync()
+  v.player.dispose()
+  v.panner.dispose()
+}
+
 function clearVoices() {
-  for (const v of voices) {
-    v.player.unsync()
-    v.player.dispose()
-    v.panner.dispose()
-  }
-  voices = []
+  for (const v of voices.values()) dropVoice(v)
+  voices.clear()
+}
+
+/** Fade a voice out quickly, then throw it away (no click when it is swapped or removed). */
+function fadeVoice(v: Voice) {
+  v.player.volume.rampTo(-80, 0.03)
+  setTimeout(() => dropVoice(v), 120)
+}
+
+/** Every clip event with a key that stays the same while you edit (clip id + its n-th event). */
+function keyedEvents(p: Project, arr: Arrangement) {
+  return arr.clips.flatMap((c) => clipEvents(p, arr, c).map((ev, i) => ({ key: `${c.id}#${i}`, ev })))
+}
+
+function renderSig(ev: PlayEvent, bpm: number) {
+  const { gain, pan, mode, ...rest } = ev.sound
+  void gain
+  void pan
+  void mode
+  return JSON.stringify([ev.song.id, ev.cut.start, ev.cut.end, rest, ev.startBeat, ev.lengthBeats, ev.offset, ev.fadeIn, ev.fadeOut, ev.trackId, bpm])
+}
+
+/** Put a rendered event on the transport. crossfade: it comes in softly (it replaces a sound that was playing). */
+function makeVoice(ev: PlayEvent, r: Awaited<ReturnType<typeof renderSound>>, bpm: number, sig: string, crossfade = false): Voice | null {
+  const chain = chains.get(ev.trackId)
+  if (!chain) return null
+  // Offset and duration are in buffer time; the clip's are in played time.
+  const offset = ev.offset * r.rate
+  const dur = Math.min(beatsToSeconds(ev.lengthBeats, bpm), r.seconds - ev.offset) * r.rate
+  if (dur <= 0.001) return null
+  const panner = new Tone.Panner({ pan: ev.sound.pan, channelCount: 2 }).connect(chain.input)
+  const player = new Tone.Player(r.buffer).connect(panner)
+  // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
+  const fadeIn = ev.fadeIn || FADE_IN
+  player.fadeIn = crossfade ? Math.max(0.03, fadeIn) : fadeIn
+  player.fadeOut = ev.fadeOut || FADE_OUT
+  player.playbackRate = r.rate
+  player.volume.value = ev.sound.gain
+  player.sync().start(beatsToSeconds(ev.startBeat, bpm), offset, dur)
+  if (crossfade) setTimeout(() => !player.disposed && (player.fadeIn = fadeIn), 200)
+  return { sig, player, panner, gain: ev.sound.gain, pan: ev.sound.pan }
 }
 
 /** Render every clip's sound and put it on the transport. */
@@ -64,34 +109,17 @@ async function schedule() {
   const p = s.project
   const arr = currentArrangement(s)
   syncChains()
-  const events = silent ? [] : arrangementEvents(p, arr)
-  const jobs = events.map(async (ev) => {
-    const media = s.media[ev.song.id]
-    if (!media) return null
-    const r = await renderSound(media.buffer, ev.cut, ev.sound, ev.song.bpm, p.bpm)
-    return { ev, sound: ev.sound, r }
-  })
-  const ready = await Promise.all(jobs)
+  const events = silent ? [] : keyedEvents(p, arr)
+  const ready = await Promise.all(events.map((x) => renderEvent(x.ev)))
   if (my !== token) return false
   clearVoices()
-  for (const x of ready) {
-    if (!x) continue
-    const chain = chains.get(x.ev.trackId)
-    if (!chain) continue
-    const panner = new Tone.Panner({ pan: x.sound.pan, channelCount: 2 }).connect(chain.input)
-    const player = new Tone.Player(x.r.buffer).connect(panner)
-    // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
-    player.fadeIn = x.ev.fadeIn || FADE_IN
-    player.fadeOut = x.ev.fadeOut || FADE_OUT
-    player.playbackRate = x.r.rate
-    player.volume.value = x.sound.gain
-    // Offset and duration are in buffer time; the clip's are in played time.
-    const offset = x.ev.offset * x.r.rate
-    const dur = Math.min(beatsToSeconds(x.ev.lengthBeats, p.bpm), x.r.seconds - x.ev.offset) * x.r.rate
-    if (dur <= 0.001) continue
-    player.sync().start(beatsToSeconds(x.ev.startBeat, p.bpm), offset, dur)
-    voices.push({ player, panner })
-  }
+  ready.forEach((r, i) => {
+    if (!r) return
+    const { key, ev } = events[i]
+    const sig = renderSig(ev, p.bpm)
+    const v = makeVoice(ev, r, p.bpm, sig)
+    if (v) voices.set(key, v)
+  })
   cleanups.forEach((c) => c())
   cleanups = []
   for (const h of hooks) {
@@ -99,6 +127,54 @@ async function schedule() {
     if (c) cleanups.push(c)
   }
   return true
+}
+
+function renderEvent(ev: PlayEvent) {
+  const s = useStore.getState()
+  const media = s.media[ev.song.id]
+  if (!media) return Promise.resolve(null)
+  return renderSound(media.buffer, ev.cut, ev.sound, ev.song.bpm, s.project.bpm).catch(() => null)
+}
+
+/**
+ * An edit while playing: volume and pan change on the sounds that are playing; a clip whose sound
+ * needs a new render keeps playing the old one until the new one is ready, then crossfades to it
+ * at the current spot. Nothing else stops.
+ */
+let liveToken = 0
+async function liveUpdate() {
+  const my = ++liveToken
+  const run = token
+  const s = useStore.getState()
+  const p = s.project
+  const list = silent ? [] : keyedEvents(p, currentArrangement(s))
+  const keys = new Set(list.map((x) => x.key))
+  const changed: { key: string; ev: PlayEvent; sig: string }[] = []
+  for (const x of list) {
+    const sig = renderSig(x.ev, p.bpm)
+    const v = voices.get(x.key)
+    if (v && v.sig === sig) {
+      if (v.gain !== x.ev.sound.gain) v.player.volume.rampTo((v.gain = x.ev.sound.gain), 0.03)
+      if (v.pan !== x.ev.sound.pan) v.panner.pan.rampTo((v.pan = x.ev.sound.pan), 0.03)
+    } else changed.push({ ...x, sig })
+  }
+  for (const [k, v] of voices) {
+    if (keys.has(k)) continue
+    fadeVoice(v)
+    voices.delete(k)
+  }
+  if (!changed.length) return
+  const ready = await Promise.all(changed.map((x) => renderEvent(x.ev)))
+  // Superseded by a newer edit, or playback was started again meanwhile.
+  if (my !== liveToken || run !== token || !useStore.getState().playing) return
+  ready.forEach((r, i) => {
+    const { key, ev, sig } = changed[i]
+    const old = voices.get(key)
+    if (old) fadeVoice(old)
+    voices.delete(key)
+    const v = r && makeVoice(ev, r, p.bpm, sig, !!old)
+    if (v) voices.set(key, v)
+  })
 }
 
 function applyLoop() {
@@ -203,6 +279,9 @@ export function heardPosition(): number {
 
 // Keep playback in sync with edits.
 let pending: ReturnType<typeof setTimeout> | undefined
+let liveTimer: ReturnType<typeof setTimeout> | undefined
+let liveAgain = false
+const LIVE_EVERY = 120
 useStore.subscribe((s, prev) => {
   if (s.project === prev.project && s.media === prev.media) return
   syncChains()
@@ -216,8 +295,25 @@ useStore.subscribe((s, prev) => {
   const patternsChanged = s.project.patterns !== prev.project.patterns || s.project.kit !== prev.project.kit
   // While a pattern records or loops, the recorder plays it: no restart.
   if ((!changed && !patternsChanged) || s.recording || keepRunning()) return
-  clearTimeout(pending)
-  pending = setTimeout(() => {
-    if (useStore.getState().playing) playPlaylist(livePosition())
-  }, 150)
+  // A new tempo or new audio moves everything: start again from here. Anything else updates live.
+  if (s.project.bpm !== prev.project.bpm || s.media !== prev.media) {
+    clearTimeout(pending)
+    pending = setTimeout(() => {
+      if (useStore.getState().playing) playPlaylist(livePosition())
+    }, 150)
+    return
+  }
+  // Coalesce bursts (slider drags) to a few updates a second; volume and pan still answer at once.
+  if (liveTimer) {
+    liveAgain = true
+    return
+  }
+  void liveUpdate()
+  liveTimer = setTimeout(function again() {
+    liveTimer = undefined
+    if (!liveAgain) return
+    liveAgain = false
+    void liveUpdate()
+    liveTimer = setTimeout(again, LIVE_EVERY)
+  }, LIVE_EVERY)
 })
