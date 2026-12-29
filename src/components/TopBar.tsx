@@ -5,6 +5,7 @@ import { download, wavBlob } from '../audio/render'
 import { renderForExport } from '../audio/renderSound'
 import { padSound } from '../project/sound'
 import { Options } from './Options'
+import { exportProject, openProject } from '../project/projectFile'
 
 export function TopBar() {
   const song = useSong()
@@ -13,6 +14,7 @@ export function TopBar() {
   const canRedo = useStore((s) => s.future.length > 0)
   const advanced = useStore((s) => s.options.advanced)
   const hasClips = useStore((s) => currentArrangement(s).clips.length > 0)
+  const projectInput = useRef<HTMLInputElement>(null)
   const loopOn = useStore((s) => currentArrangement(s).loop.on)
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
@@ -78,6 +80,29 @@ export function TopBar() {
         </>
       )}
       <div className="spacer" />
+      <button className="btn ghost" onClick={() => projectInput.current?.click()} title="Open a project file (.dreamchop) someone sent you">
+        Open
+      </button>
+      <input
+        ref={projectInput}
+        type="file"
+        hidden
+        accept=".dreamchop,.zip"
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          if (hasSongs && !window.confirm('Open this project? It replaces the project you have open now.')) return
+          useStore.getState().set({ busy: 'Opening project…', error: null })
+          try {
+            await openProject(f)
+          } catch (err) {
+            useStore.getState().fail((err as Error).message)
+          } finally {
+            useStore.getState().set({ busy: null })
+          }
+        }}
+      />
       {(song || hasClips) && (
         <div className="menu" ref={menu}>
           <button className="btn" onClick={() => setOpen(!open)}>
@@ -102,6 +127,9 @@ export function TopBar() {
                 </button>
               )}
               {song && <button onClick={exportChops}>This song's pads (.wav)</button>}
+              <button onClick={() => withBusy(exportProject)} title="Everything (songs, pads, drums, beats, playlist) in one file to send to someone">
+                Whole project (.dreamchop)
+              </button>
             </div>
           )}
         </div>
