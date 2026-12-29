@@ -299,3 +299,20 @@ export function suggestZone(buf: AudioBuffer, bpm: number | null): { start: numb
   const end = next ? refine(buf, next.t) : start + len
   return { start, end: Math.min(d, end) }
 }
+
+/** Every clear hit in [from, to] (song seconds), each moved to where its sound really begins. */
+export function allHits(buf: AudioBuffer, from: number, to: number, min = 0.08): number[] {
+  const out: number[] = []
+  for (const p of peaks(onsetCurve(buf, from, to, 1024, 256))) {
+    if (p.s < min) continue
+    const t = refine(buf, p.t)
+    if (t > from && t < to && (!out.length || t - out[out.length - 1] > 0.03)) out.push(t)
+  }
+  return out
+}
+
+/** The nearest zero crossing just before t (within 3 ms), so a cut doesn't click. */
+export function nearZero(buf: AudioBuffer, t: number): number {
+  const sr = buf.sampleRate
+  return zeroCross(mono(buf), Math.round(t * sr), sr) / sr
+}

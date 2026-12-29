@@ -22,7 +22,7 @@ import {
   type Laid,
 } from '../project/chop'
 import { beatsToSeconds, resolvePad, secondsToBeats, uid } from '../project/sound'
-import { detectHits } from '../audio/onsets'
+import { allHits, detectHits, mono, nearZero } from '../audio/onsets'
 import { renderSound } from '../audio/renderSound'
 import { getMaster, wake } from '../audio/engine'
 import { stopPlaylist } from '../audio/transport'
@@ -55,7 +55,7 @@ const SLICES: [string, string][] = [
   ['n8', '8 equal'],
 ]
 const RH = 20 // ruler
-const PH = 170 // pieces
+const PH = 200 // pieces
 const H = RH + PH
 const TOP = RH + 6
 const COL = '#7c6cdc'
@@ -70,19 +70,28 @@ export function ChopWindow() {
   return <ChopEditor key={clipId} clipId={clipId} />
 }
 
-/** Lowest and highest sample between two song times. */
-function peak(d: Float32Array, sr: number, t0: number, t1: number): [number, number] {
-  const i0 = Math.max(0, Math.floor(Math.min(t0, t1) * sr))
-  const i1 = Math.min(d.length, Math.max(i0 + 1, Math.ceil(Math.max(t0, t1) * sr)))
-  const step = Math.max(1, Math.floor((i1 - i0) / 160))
-  let lo = 0
-  let hi = 0
-  for (let i = i0; i < i1; i += step) {
+/** Lowest, highest and RMS of every sample between two song times (zoomed past single samples: the value there). */
+function peak(d: Float32Array, sr: number, t0: number, t1: number): [number, number, number] {
+  const a = Math.min(t0, t1) * sr
+  const b = Math.max(t0, t1) * sr
+  if (b - a < 2) {
+    const i = Math.max(0, Math.min(d.length - 2, Math.floor(a)))
+    const v = d[i] + (d[i + 1] - d[i]) * (a - i)
+    return [v, v, Math.abs(v)]
+  }
+  const i0 = Math.max(0, Math.floor(a))
+  const i1 = Math.min(d.length, Math.ceil(b))
+  let lo = Infinity
+  let hi = -Infinity
+  let sq = 0
+  for (let i = i0; i < i1; i++) {
     const v = d[i]
     if (v < lo) lo = v
-    else if (v > hi) hi = v
+    if (v > hi) hi = v
+    sq += v * v
   }
-  return [lo, hi]
+  if (i1 <= i0) return [0, 0, 0]
+  return [lo, hi, Math.sqrt(sq / (i1 - i0))]
 }
 
 const fmtSigned = (v: number, unit: string) => `${v > 0 ? '+' : ''}${v} ${unit}`
@@ -111,6 +120,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const [hover, setHover] = useState<{ t: number; cur: string; cut: boolean }>({ t: 0, cur: 'default', cut: false })
   const [fit, setFit] = useState<number | null>(null) // beats that fit the view at zoom 1
   const [width, setWidth] = useState(1000)
+  const [scrollX, setScrollX] = useState(0)
   const scroller = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -123,13 +133,31 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const ppb = (width / (fit ?? 16)) * zoom // pixels per beat
   const pps = ppb / spb // pixels per second
   const endBeats = secondsToBeats(total, bpm)
-  const W = Math.min(30000, Math.max(width, Math.ceil((Math.ceil(endBeats / 4) * 4 + 8) * ppb)))
+  const W = Math.min(5e6, Math.max(width, Math.ceil((Math.ceil(endBeats / 4) * 4 + 8) * ppb)))
   const viewEnd = W / pps
 
   const close = () => {
     stopPreview()
     useStore.getState().set({ chopClip: null })
   }
+
+  // Where sounds start in the source (source seconds): cuts snap to them.
+  const srcKey = src ? `${src.len}|${src.rev}|${src.cut.start}|${src.song.id}` : ''
+  const hitsSrc = useMemo(() => {
+    if (!media || !src || src.len < 0.05) return [] as number[]
+    try {
+      const a = Math.min(src.songAt(0), src.songAt(src.len))
+      return allHits(media.buffer, a, a + src.len)
+        .map((t) => (src.rev ? src.len - (t - a) : t - a))
+        .sort((x, y) => x - y)
+    } catch {
+      return []
+    }
+  }, [media, srcKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const wave = useMemo(() => (media ? mono(media.buffer) : null), [media])
+  /** A piece's hits, in played seconds. */
+  const hitsOf = (p: Laid) =>
+    hitsSrc.filter((h) => h > p.from + 0.005 && h < p.to - 0.005).map((h) => (p.reverse ? p.at + (p.to - h) * p.lf : p.at + (h - p.from) * p.lf))
 
   // Opening it: everything goes quiet, and the clip gets its chop.
   useEffect(() => {
@@ -154,23 +182,28 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   // ---------- drawing ----------
   useEffect(() => {
     const c = canvas.current
-    if (!c || !media || !clip || !src) return
+    if (!c || !media || !clip || !src || !wave) return
     const dpr = window.devicePixelRatio || 1
-    c.width = W * dpr
+    const vw = width
+    const ox = scrollX
+    c.width = vw * dpr
     c.height = H * dpr
     const g = c.getContext('2d')!
-    g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    g.clearRect(0, 0, W, H)
-    const d = media.buffer.getChannelData(0)
+    // only what is on screen is drawn, so zooming in deep stays fast
+    g.setTransform(dpr, 0, 0, dpr, -ox * dpr, 0)
+    g.clearRect(ox, 0, vw, H)
+    const d = wave
     const sr = media.buffer.sampleRate
+    const vx0 = ox
+    const vx1 = ox + vw
 
     // ruler and grid
     g.fillStyle = 'rgba(38,35,47,0.045)'
-    g.fillRect(0, 0, W, RH)
+    g.fillRect(vx0, 0, vw, RH)
     const sub = snap > 0 && snap < 1 && ppb * snap >= 8 ? snap : 0
     g.font = '10px Inter, system-ui'
-    const beats = Math.ceil(W / ppb)
-    for (let k = 0; k <= beats; k++) {
+    const k1 = Math.ceil(vx1 / ppb)
+    for (let k = Math.max(0, Math.floor(vx0 / ppb) - 1); k <= k1; k++) {
       const x = Math.round(k * ppb) + 0.5
       const bar = k % 4 === 0
       if (sub) {
@@ -188,15 +221,16 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       }
     }
     g.fillStyle = 'rgba(38,35,47,0.12)'
-    g.fillRect(0, RH - 1, W, 1)
+    g.fillRect(vx0, RH - 1, vw, 1)
     // past the end: a little darker
     g.fillStyle = 'rgba(38,35,47,0.035)'
-    g.fillRect(total * pps, RH, W - total * pps, PH)
+    g.fillRect(Math.max(vx0, total * pps), RH, Math.max(0, vx1 - Math.max(vx0, total * pps)), PH)
 
     const num = new Map(byTime.map((x, i) => [x.id, i + 1]))
     for (const s of lay) {
       const x0 = s.at * pps
       const w = Math.max(2, s.dur * pps)
+      if (x0 > vx1 || x0 + w < vx0) continue
       const col = s.color ?? COL
       const on = sel.includes(s.id)
       const y0 = TOP
@@ -213,21 +247,47 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       g.roundRect(x0, y0, w, 15, [4, 4, 0, 0])
       g.fill()
       // waveform: source time runs from→to, or to→from when reversed
-      g.globalAlpha = s.mute ? 0.25 : 0.9
-      g.fillStyle = on ? '#3d3170' : '#5a4cb8'
-      if (s.color) g.fillStyle = 'rgba(38,35,47,0.62)'
+      const ink = s.color ? 'rgba(38,35,47,0.62)' : on ? '#3d3170' : '#5a4cb8'
       const mid = y0 + 15 + (h - 15) / 2
       const amp = (h - 15) / 2 - 4
       const len = s.to - s.from
-      for (let x = Math.ceil(x0); x < x0 + w; x++) {
+      let pLo = 0
+      let pHi = 0
+      for (let x = Math.max(Math.floor(x0), Math.floor(vx0)); x < Math.min(x0 + w, vx1); x++) {
         const f0 = Math.max(0, (x - x0) / w)
         const f1 = Math.min(1, (x + 1 - x0) / w)
         const s0 = s.reverse ? s.to - f1 * len : s.from + f0 * len
         const s1 = s.reverse ? s.to - f0 * len : s.from + f1 * len
-        const [lo, hi] = peak(d, sr, src.songAt(s0), src.songAt(s1))
-        g.fillRect(x, mid - hi * amp, 1, Math.max(1, (hi - lo) * amp))
+        const [lo, hi, rms] = peak(d, sr, src.songAt(s0), src.songAt(s1))
+        // join with the column before, so a zoomed-in wave is one line
+        const top = x > x0 ? Math.max(hi, pLo) : hi
+        const bot = x > x0 ? Math.min(lo, pHi) : lo
+        pLo = lo
+        pHi = hi
+        g.globalAlpha = s.mute ? 0.2 : 0.55
+        g.fillStyle = ink
+        g.fillRect(x, mid - top * amp, 1, Math.max(1, (top - bot) * amp))
+        if (rms > 0.002 && hi - lo > 0.02 && Math.abs(src.songAt(s1) - src.songAt(s0)) * sr >= 8) {
+          g.globalAlpha = s.mute ? 0.3 : 0.95
+          g.fillRect(x, mid - rms * amp, 1, Math.max(1, 2 * rms * amp))
+        }
       }
       g.globalAlpha = 1
+      // hits: little marks at the bottom (lines in the cut tool)
+      for (const t of hitsOf(s)) {
+        const hx = Math.round(t * pps) + 0.5
+        if (hx < vx0 || hx > vx1) continue
+        if (tool === 'cut') {
+          g.fillStyle = 'rgba(212,84,74,0.28)'
+          g.fillRect(hx - 0.5, y0 + 15, 1, h - 15)
+        }
+        g.fillStyle = 'rgba(38,35,47,0.6)'
+        g.beginPath()
+        g.moveTo(hx, y0 + h - 7)
+        g.lineTo(hx - 3.5, y0 + h - 1)
+        g.lineTo(hx + 3.5, y0 + h - 1)
+        g.fill()
+      }
       // outline
       g.strokeStyle = on ? '#26232f' : 'rgba(38,35,47,0.35)'
       g.lineWidth = on ? 1.5 : 1
@@ -242,7 +302,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
         g.fillText(tags, x0 + 5, y0 + 11, w - 8)
       }
     }
-  }, [lay, byTime, media, W, ppb, pps, total, snap, clip, src, sel])
+  }, [lay, byTime, media, wave, width, scrollX, ppb, pps, total, snap, clip, src, sel, tool, hitsSrc]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- helpers ----------
   const gridStep = snap > 0 ? snap * spb : 0
@@ -266,6 +326,37 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     }
     if (best !== t) return best
     return Math.max(0, gridStep ? Math.round(t / gridStep) * gridStep : t)
+  }
+  /**
+   * Where a cut in piece p lands: its hits pull within 10 px, then edges and the grid (Alt: free),
+   * then the nearest zero crossing so it doesn't click.
+   */
+  function cutAt(p: Laid, t: number, free: boolean) {
+    if (!free) {
+      let best: number | null = null
+      let bd = 10 / pps
+      for (const h of hitsOf(p)) {
+        if (Math.abs(h - t) < bd) {
+          bd = Math.abs(h - t)
+          best = h
+        }
+      }
+      if (best !== null) return best
+      t = snapT(t, false, [p.id])
+    }
+    if (!media || !src) return t
+    const sAt = p.reverse ? p.to - (t - p.at) / p.lf : p.from + (t - p.at) / p.lf
+    const z = nearZero(media.buffer, src.songAt(sAt))
+    const s2 = src.rev ? src.cut.end - z : z - src.cut.start
+    const t2 = p.reverse ? p.at + (p.to - s2) * p.lf : p.at + (s2 - p.from) * p.lf
+    return Math.abs(t2 - t) < 0.004 ? t2 : t
+  }
+  /** Cut piece p at t and listen from the cut. */
+  function cutHere(p: Laid, t: number) {
+    const ids = cutPieces(clipId, [t], [p.id])
+    useStore.getState().endGesture()
+    const q = layNow().find((x) => x.id === ids[0])
+    if (q) run(q.at, Math.min(q.at + q.dur, q.at + 1.5), false, [q.id])
   }
   /** The top piece under a point, and which part of it. */
   function hit(clientX: number, clientY: number): { p: Laid; zone: Zone } | null {
@@ -409,9 +500,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     // cut tool: a click cuts the piece under it
     if (tool === 'cut') {
       if (!h) return
-      const ct = snapT(t, e.altKey, [h.p.id])
-      cutPieces(clipId, [ct], [h.p.id])
-      useStore.getState().endGesture()
+      cutHere(h.p, cutAt(h.p, t, e.altKey))
       return
     }
 
@@ -446,7 +535,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       setSel([p.id])
       drag(
         (ev) => {
-          const target = snapT(edge0 + (ev.clientX - x0) / pps, ev.altKey, [p.id])
+          const target = cutAt(p, edge0 + (ev.clientX - x0) / pps, ev.altKey)
           trimPiece(clipId, from, p.id, zone, target - edge0, key)
         },
         (_ev, moved) => {
@@ -489,7 +578,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     const t = timeAt(e.clientX)
     if (e.clientY - r.top < RH) return setHover({ t, cur: 'pointer', cut: false })
     const h = hit(e.clientX, e.clientY)
-    if (tool === 'cut') return setHover({ t: h ? snapT(t, e.altKey, [h.p.id]) : t, cur: h ? 'none' : 'default', cut: !!h })
+    if (tool === 'cut') return setHover({ t: h ? cutAt(h.p, t, e.altKey) : t, cur: h ? 'none' : 'default', cut: !!h })
     setHover({ t, cur: !h ? 'default' : h.zone === 'body' ? 'grab' : 'ew-resize', cut: false })
   }
 
@@ -497,8 +586,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     if (tool !== 'move') return
     const h = hit(e.clientX, e.clientY)
     if (!h || h.zone !== 'body') return
-    cutPieces(clipId, [snapT(timeAt(e.clientX), e.altKey, [h.p.id])], [h.p.id])
-    useStore.getState().endGesture()
+    cutHere(h.p, cutAt(h.p, timeAt(e.clientX), e.altKey))
   }
 
   // wheel: Ctrl zooms around the mouse, otherwise scrolls sideways
@@ -512,7 +600,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
         const mx = e.clientX - r.left
         const beat = (mx + el.scrollLeft) / ppb
         setZoom((z) => {
-          const nz = Math.max(0.5, Math.min(40, z * (e.deltaY < 0 ? 1.25 : 0.8)))
+          const nz = Math.max(0.5, Math.min(400, z * (e.deltaY < 0 ? 1.25 : 0.8)))
           const nppb = (ppb / z) * nz
           requestAnimationFrame(() => (el.scrollLeft = beat * nppb - mx))
           return nz
@@ -525,6 +613,20 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [ppb])
+
+  /** Zoom by f around the cursor (or the middle when it is off screen). */
+  function zoomBy(f: number) {
+    const el = scroller.current
+    if (!el) return
+    const cx = cursor * pps - el.scrollLeft
+    const mx = cx >= 0 && cx <= el.clientWidth ? cx : el.clientWidth / 2
+    const beat = (mx + el.scrollLeft) / ppb
+    setZoom((z) => {
+      const nz = Math.max(0.5, Math.min(400, z * f))
+      requestAnimationFrame(() => (el.scrollLeft = beat * (ppb / z) * nz - mx))
+      return nz
+    })
+  }
 
   // ---------- actions ----------
   const act = {
@@ -710,16 +812,16 @@ function ChopEditor({ clipId }: { clipId: Id }) {
           </div>
           <div className="spacer" />
           <div className="chop-group">
-            <button className="btn ghost small" onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))} title="Zoom out (Ctrl+wheel)" aria-label="Zoom out">
+            <button className="btn ghost small" onClick={() => zoomBy(1 / 1.5)} title="Zoom out (Ctrl+wheel)" aria-label="Zoom out">
               −
             </button>
-            <button className="btn ghost small" onClick={() => setZoom((z) => Math.min(40, z * 1.5))} title="Zoom in (Ctrl+wheel)" aria-label="Zoom in">
+            <button className="btn ghost small" onClick={() => zoomBy(1.5)} title="Zoom in (Ctrl+wheel)" aria-label="Zoom in">
               +
             </button>
           </div>
         </div>
 
-        <div className="chop-scroll" ref={scroller}>
+        <div className="chop-scroll" ref={scroller} onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}>
           <div
             className="chop-track"
             ref={track}
@@ -729,7 +831,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             onPointerLeave={() => setHover((h) => ({ ...h, cut: false }))}
             onDoubleClick={onDouble}
           >
-            <canvas ref={canvas} style={{ width: W, height: H }} />
+            <canvas ref={canvas} style={{ position: 'absolute', left: scrollX, top: 0, width, height: H }} />
             {band && <div className="chop-band" style={{ left: band.a * pps, width: (band.b - band.a) * pps }} />}
             <div className="chop-cursor" style={{ left: Math.min(cursor, viewEnd) * pps }} />
             {tool === 'cut' && hover.cut && <div className="chop-cutline" style={{ left: hover.t * pps }} />}
