@@ -147,11 +147,11 @@ export function Library() {
         <span className="plus">+</span> Drums
       </button>
       <span className="add-kit">
-        <button className="add" onClick={() => kitFiles.current?.click()} title="Upload a drum kit: sound files or a .zip (or drop a folder or zip here)">
+        <button className="add" onClick={() => kitFolder.current?.click()} title="Upload a drum kit: choose its folder (sounds in it, or in folders like Kick, Snare, Hi Hat)">
           <span className="plus">+</span> Drum kit
         </button>
-        <button className="add add-folder" onClick={() => kitFolder.current?.click()} title="Upload a drum kit folder" aria-label="Upload a drum kit folder">
-          📁
+        <button className="add add-folder" onClick={() => kitFiles.current?.click()} title="Upload a drum kit from sound files or a .zip" aria-label="Upload a drum kit from files or a zip">
+          🗜
         </button>
       </span>
       <input
@@ -169,7 +169,7 @@ export function Library() {
         ref={kitFolder}
         type="file"
         hidden
-        {...({ webkitdirectory: '' } as Record<string, string>)}
+        {...({ webkitdirectory: '', directory: '', mozdirectory: '' } as Record<string, string>)}
         onChange={(e) => {
           void uploadKit([...(e.target.files ?? [])])
           e.target.value = ''

@@ -18,7 +18,15 @@ const MAX_SOUND = 6
 const MAX_SOUNDS = 300
 const AUDIO = /\.(wav|wave|mp3|ogg|oga|flac|m4a|aac|aif|aiff|webm|opus)$/i
 
-export type KitSound = { name: string; start: number; end: number }
+export type KitSound = { name: string; start: number; end: number; group?: string }
+
+/** A sound's folder ("Kick", "Hi Hat" …), when it sits in one below the kit's own folder. */
+const folderOf = (path: string) => {
+  const parts = path.split(/[\/]/).slice(0, -1)
+  return parts.length >= 2 ? parts[parts.length - 1] : parts.length === 1 && !/kit|pack|drum/i.test(parts[0]) ? parts[0] : undefined
+}
+/** The drum part of a sound: from its name, or else from its folder. */
+export const roleOfSound = (s: { name: string; group?: string }) => roleOfName(s.name) ?? roleOfName(s.group)
 
 type Named = { name: string; data: Blob }
 
@@ -142,7 +150,8 @@ export async function importDrumKit(files: File[], name?: string): Promise<Id | 
       // Short fade at a cut end so it doesn't click.
       if (d.data.duration > MAX_SOUND) for (let j = 0; j < 400 && j < m; j++) dst[off + m - 1 - j] *= j / 400
     }
-    sounds.push({ name: cleanName(d.name), start: at, end: at + lens[i] })
+    const group = folderOf(d.name)
+    sounds.push({ name: cleanName(d.name), start: at, end: at + lens[i], ...(group ? { group } : {}) })
     at += lens[i] + GAP
   })
   // Pads: one sound per drum part first (kick, snare, clap, hats …), then the rest in order.
@@ -150,7 +159,7 @@ export async function importDrumKit(files: File[], name?: string): Promise<Id | 
   const used = new Set<number>()
   let slot = 0
   for (const r of ROLES) {
-    const k = sounds.findIndex((s, i) => !used.has(i) && roleOfName(s.name) === r.role)
+    const k = sounds.findIndex((s, i) => !used.has(i) && roleOfSound(s) === r.role)
     if (k >= 0 && slot < pads.length) {
       used.add(k)
       pads[slot++] = cutOf(sounds[k])
@@ -181,7 +190,8 @@ export async function importDrumKit(files: File[], name?: string): Promise<Id | 
   return id
 }
 
-const cutOf = (s: KitSound): Cut => ({ start: s.start, end: s.end, name: s.name, sound: {} })
+/** A pad from a sound; "Sound 01" in the Kick folder is called "Kick Sound 01". */
+const cutOf = (s: KitSound): Cut => ({ start: s.start, end: s.end, name: !roleOfName(s.name) && s.group ? `${s.group} ${s.name}` : s.name, sound: {} })
 
 function commonFolder(paths: string[]): string {
   const dirs = paths.map((p) => p.split(/[\\/]/).slice(0, -1))

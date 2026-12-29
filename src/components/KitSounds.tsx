@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react'
 import * as Tone from 'tone'
 import { currentSong, useStore, type Id } from '../store'
 import { getMaster, wake } from '../audio/engine'
-import { roleOfName } from '../project/drums'
-import { SOUND_MIME } from '../project/sampleKit'
+import { SOUND_MIME, roleOfSound } from '../project/sampleKit'
 
 /** Hear one sound of an uploaded kit. */
 let last: Tone.Player | null = null
@@ -44,7 +43,7 @@ export function KitSounds() {
   const kit = kitOpen ? (kits.find((k) => k.id === chosen) ?? kits[0]) : song?.sounds?.length ? song : undefined
   if (!kit?.sounds) return null
   const shown = kit.sounds
-    .map((s, i) => ({ ...s, i, role: roleOfName(s.name) }))
+    .map((s, i) => ({ ...s, i, role: roleOfSound(s) }))
     .filter((s) => {
       if (q && !s.name.toLowerCase().includes(q.toLowerCase())) return false
       if (!filter) return true
@@ -84,7 +83,7 @@ export function KitSounds() {
             draggable
             role="button"
             tabIndex={0}
-            title={`${s.name} · drag onto a pad`}
+            title={`${s.group ? `${s.group} / ` : ''}${s.name} · drag onto a pad`}
             onClick={() => preview(kit.id, s.start, s.end)}
             onKeyDown={(e) => e.key === 'Enter' && preview(kit.id, s.start, s.end)}
             onDragStart={(e) => {
