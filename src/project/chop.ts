@@ -273,34 +273,3 @@ export function setSlices(clipId: Id, ids: Id[], fn: (x: ChopSlice) => Partial<C
     key,
   )
 }
-
-/** Glue pieces that sit back to back and continue each other in the source. */
-export function joinSlices(clipId: Id, ids: Id[]): Id[] {
-  const c = current(clipId)
-  if (!c) return ids
-  const lay = c.lay()
-  const pick = lay.filter((x) => ids.includes(x.id)).sort((x, y) => x.at - y.at)
-  const others = lay.filter((x) => !ids.includes(x.id))
-  const same = (a: Laid, b: Laid) =>
-    !!a.reverse === !!b.reverse && (a.pitch ?? 0) === (b.pitch ?? 0) && (a.gain ?? 0) === (b.gain ?? 0) && !!a.mute === !!b.mute && Math.abs(a.at + a.dur - b.at) < 2e-3
-  const out: Laid[] = []
-  for (const x of pick) {
-    const p = out[out.length - 1]
-    if (p && same(p, x)) {
-      if (!x.reverse && Math.abs(p.to - x.from) < 1e-3) {
-        out[out.length - 1] = { ...p, to: x.to, dur: p.dur + x.dur }
-        continue
-      }
-      if (x.reverse && Math.abs(p.from - x.to) < 1e-3) {
-        out[out.length - 1] = { ...p, from: x.from, dur: p.dur + x.dur }
-        continue
-      }
-    }
-    out.push(x)
-  }
-  write(
-    clipId,
-    [...others, ...out].map(strip),
-  )
-  return out.map((x) => x.id)
-}
