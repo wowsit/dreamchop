@@ -17,6 +17,14 @@ export const DEFAULT_SOUND: SoundSettings = {
   fx: [],
 }
 
+/**
+ * lowCut/highCut value that switches off, at this level, a cut set by a level above (song → pad →
+ * clip). 0 (or no value) keeps meaning "this level adds no cut": every place that stores 0 (sliders
+ * at their end, reset) means that, so 0 can't also mean "off" without changing how projects sound.
+ * A level below can set a cut again.
+ */
+export const CUT_OFF = -1
+
 /** Combine levels (song → cut → clip) into the sound that actually plays. */
 export function combine(...levels: (SoundPatch | undefined)[]): SoundSettings {
   const out = { ...DEFAULT_SOUND }
@@ -31,8 +39,10 @@ export function combine(...levels: (SoundPatch | undefined)[]): SoundSettings {
     if (l.repitch !== undefined) out.repitch = l.repitch
     if (l.fadeIn !== undefined) out.fadeIn = l.fadeIn
     if (l.fadeOut !== undefined) out.fadeOut = l.fadeOut
-    if (l.lowCut) out.lowCut = Math.max(out.lowCut, l.lowCut)
-    if (l.highCut) out.highCut = out.highCut ? Math.min(out.highCut, l.highCut) : l.highCut
+    if (l.lowCut !== undefined && l.lowCut < 0) out.lowCut = 0
+    else if (l.lowCut) out.lowCut = Math.max(out.lowCut, l.lowCut)
+    if (l.highCut !== undefined && l.highCut < 0) out.highCut = 0
+    else if (l.highCut) out.highCut = out.highCut ? Math.min(out.highCut, l.highCut) : l.highCut
     if (l.mode !== undefined) out.mode = l.mode
     if (l.matchTempo !== undefined) out.matchTempo = l.matchTempo
     if (l.fx?.length) out.fx = [...out.fx, ...l.fx.filter((f) => f.on)]

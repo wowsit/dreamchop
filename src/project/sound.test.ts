@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CUT_OFF,
   DEFAULT_SOUND,
   barToBeat,
   bankPads,
@@ -68,9 +69,25 @@ describe('combine (song → pad → clip sound levels)', () => {
     expect(combine({ lowCut: 80 }, { lowCut: 200 }).lowCut).toBe(200)
     expect(combine({ highCut: 5000 }, { highCut: 8000 }).highCut).toBe(5000)
     expect(combine({ highCut: 0 }, { highCut: 8000 }).highCut).toBe(8000)
-    // a lower level can't switch a cut off again by setting 0
+    // 0 at a lower level means "this level adds no cut" (what sliders and reset store), so the
+    // cut from above stays: projects saved before CUT_OFF keep sounding the same
     expect(combine({ lowCut: 200 }, { lowCut: 0 }).lowCut).toBe(200)
     expect(combine({ highCut: 5000 }, { highCut: 0 }).highCut).toBe(5000)
+  })
+
+  it('a lower level can switch off a cut set higher up with CUT_OFF', () => {
+    expect(CUT_OFF).toBeLessThan(0)
+    expect(combine({ lowCut: 200 }, { lowCut: CUT_OFF })).toMatchObject({ lowCut: 0 })
+    expect(combine({ highCut: 5000 }, { highCut: CUT_OFF })).toMatchObject({ highCut: 0 })
+    // song → pad (off) → clip: the clip can set a cut again, and isn't held to the song's
+    expect(combine({ lowCut: 200 }, { lowCut: CUT_OFF }, { lowCut: 80 }).lowCut).toBe(80)
+    expect(combine({ highCut: 5000 }, { highCut: CUT_OFF }, { highCut: 8000 }).highCut).toBe(8000)
+    // off at the song level, then a pad cut: the pad's cut plays
+    expect(combine({ lowCut: CUT_OFF }, { lowCut: 120 }).lowCut).toBe(120)
+    // only the cut that was switched off changes
+    expect(combine({ lowCut: 200, highCut: 5000 }, { lowCut: CUT_OFF })).toMatchObject({ lowCut: 0, highCut: 5000 })
+    // the result is never negative (renderers read > 0 as "on")
+    expect(combine({ lowCut: CUT_OFF, highCut: CUT_OFF })).toMatchObject({ lowCut: 0, highCut: 0 })
   })
 
   it('appends each level’s effects in order and drops the ones that are off', () => {
