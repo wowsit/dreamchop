@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { COLS, GAP, MIN_H, WINDOWS, useDeck, winDef, type Group, type Spot, type WinDef } from '../ui/deck'
 
 export function Icon({ d, size = 16 }: { d: string; size?: number }) {
@@ -244,10 +245,19 @@ function Window({ def, spot, children, fixed, onClose }: { def: WinDef; spot: Sp
         onPointerDown={(e) => !(e.target as HTMLElement).closest('button') && grab(e)}
         onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && !fixed && useDeck.getState().toggleFull(def.id)}
       >
-        {fixed && onClose && <button className="dd-light" onClick={onClose} aria-label={`Close ${def.title}`} title="Close" />}
-        {!fixed && !locked && <button className="dd-light" onClick={() => useDeck.getState().close(def.id)} aria-label={`Close ${def.title}`} title="Close" />}
+        {fixed && onClose && <button className="dd-light" onClick={onClose} aria-label={`Close ${def.title}`} title="Close">
+            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </button>
+        }
+        {!fixed && !locked && (
+          <button className="dd-light" onClick={() => useDeck.getState().close(def.id)} aria-label={`Close ${def.title}`} title="Close">
+            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </button>
+        )}
         {!fixed && (
-          <button className="dd-light fill" onClick={() => useDeck.getState().toggleFull(def.id)} aria-pressed={full} aria-label={`Fill the screen with ${def.title}`} title={full ? 'Back to the layout' : 'Fill the screen'} />
+          <button className="dd-light fill" onClick={() => useDeck.getState().toggleFull(def.id)} aria-pressed={full} aria-label={`Fill the screen with ${def.title}`} title={full ? 'Back to the layout' : 'Fill the screen'}>
+            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4V2h2M6 2h2v2M8 6v2H6M4 8H2V6" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
         )}
         {!fixed && !locked && (
           <span className="dd-grip" title={`Drag to move ${def.title}`} aria-hidden>
@@ -255,6 +265,7 @@ function Window({ def, spot, children, fixed, onClose }: { def: WinDef; spot: Sp
           </span>
         )}
         <h2>{def.title}</h2>
+        <span className="dd-title-extra" data-title={def.id} />
         <span className="dd-space" />
         <span className="dd-tools" data-tools={def.id} />
       </div>
@@ -353,4 +364,20 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
       )}
     </main>
   )
+}
+
+/**
+ * Put controls into a window's header: `slot="tools"` (right side) or `slot="title"` (right after the name).
+ * Renders nothing when that window isn't open.
+ */
+export function WinTools({ win, slot = 'tools', children }: { win: string; slot?: 'tools' | 'title'; children: ReactNode }) {
+  const [el, setEl] = useState<Element | null>(null)
+  useLayoutEffect(() => {
+    const find = () => setEl(document.querySelector(`[data-${slot}="${win}"]`))
+    find()
+    const mo = new MutationObserver(find)
+    mo.observe(document.body, { childList: true, subtree: true })
+    return () => mo.disconnect()
+  }, [win, slot])
+  return el ? createPortal(children, el) : null
 }

@@ -30,14 +30,14 @@
   --grid-beat: #E2D2F1;
   --grid-fine: #F0E5F8;
   --dot: #A88FD0;
-  --font: 'M PLUS Rounded 1c', system-ui, sans-serif;
-  --font-lcd: 'DotGothic16', ui-monospace, monospace;
+  --font: 'Orbitron', 'M PLUS Rounded 1c', system-ui, sans-serif;
+  --font-lcd: 'Orbitron', 'M PLUS Rounded 1c', ui-monospace, monospace;
   --r-clip: 4px;
   --r-control: 6px;
   --r-card: 8px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
-  font: 500 14px/1.45 var(--font);
+  font: 500 13px/1.45 var(--font);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
@@ -282,7 +282,7 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 }
 .picker-stage { position: relative; padding: 24px 0 12px; min-width: 0; }
 .picker-flags { position: absolute; inset: 0 0 auto 0; height: 24px; overflow: hidden; pointer-events: none; }
-.flag { position: absolute; top: 2px; height: 18px; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 4px; font: 600 11px/1 var(--mono, ui-monospace, monospace); color: var(--paper); white-space: nowrap; }
+.flag { position: absolute; top: 2px; height: 18px; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 4px; font: 600 11px/1 var(--font); color: var(--paper); white-space: nowrap; }
 .flag::after { content: ''; position: absolute; top: 18px; width: 1px; height: 6px; }
 .flag.start { background: #1d9e75; border-bottom-left-radius: 0; }
 .flag.start::after { left: 0; background: #1d9e75; }
@@ -325,7 +325,7 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .edge-strip.top:hover { background: linear-gradient(transparent 20px, rgba(29, 158, 117, 0.25) 20px); }
 .edge-strip.bottom:hover { background: linear-gradient(rgba(216, 90, 48, 0.25) 0 3px, transparent 3px); }
 /* Numbers on the fine grid. */
-.fine-line i { position: absolute; top: 1px; left: 3px; font: 600 9.5px/1 ui-monospace, monospace; font-style: normal; color: #5a5666; white-space: nowrap; background: rgba(244, 242, 238, 0.85); padding: 1px 2px; border-radius: 2px; }
+.fine-line i { position: absolute; top: 1px; left: 3px; font: 600 9.5px/1 var(--font); font-style: normal; color: #5a5666; white-space: nowrap; background: rgba(244, 242, 238, 0.85); padding: 1px 2px; border-radius: 2px; }
 .fine-line.beat i { color: var(--ink); }
 /* The part as it will play, under the song view. */
 .stretch-view { display: block; height: 34px; margin-top: 4px; border-radius: 6px; background: var(--bg); }

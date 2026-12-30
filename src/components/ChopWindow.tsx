@@ -72,7 +72,7 @@ const TOP = RH + 2
 const STRIP = 18
 const PIECE_H = PH - 4
 const C = DREAM_CANVAS
-const FONT = '"M PLUS Rounded 1c", system-ui, sans-serif'
+const FONT = 'Orbitron, "M PLUS Rounded 1c", system-ui, sans-serif'
 let clipboard: Copied = []
 
 type Zone = 'start' | 'end' | 'head' | 'body'

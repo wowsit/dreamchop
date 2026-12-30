@@ -734,7 +734,7 @@ function StretchView({ buffer, range, seconds, bpm, pps, scroll, width, color }:
     const beat = 60 / bpm
     const beatPx = beat * pps
     const showBeats = beatPx >= 6
-    g.font = '600 10px ui-monospace, monospace'
+    g.font = "600 10px Orbitron, 'M PLUS Rounded 1c', sans-serif"
     for (let n = 0; n * beat <= seconds + 1e-6; n++) {
       const x = x0 + n * beatPx
       if (x < -1 || x > width + 1) continue

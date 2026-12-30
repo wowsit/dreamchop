@@ -174,18 +174,20 @@ function Tabs() {
   const set = useStore((s) => s.set)
   const pick = (id: string) => set({ songId: id, kitOpen: false, selectedPad: null, editing: null, picking: null })
   return (
-    <nav className="tb-tabs" aria-label="Songs">
+    <>
       {hasKit && (
-        <button className={`tb-tab ${kitOpen ? 'on' : ''}`} onClick={() => set({ kitOpen: true, selectedPad: null, editing: null, picking: null })} title="Your own pad bank: pads from any song">
+        <button className={`tb-tab kit ${kitOpen ? 'on' : ''}`} onClick={() => set({ kitOpen: true, selectedPad: null, editing: null, picking: null })} title="Your own pad bank: pads from any song">
           Kit
         </button>
       )}
+    <nav className="tb-tabs" aria-label="Songs">
       {songs.map((s) => (
         <button key={s.id} className={`tb-tab ${!kitOpen && s.id === songId ? 'on' : ''}`} onClick={() => pick(s.id)} title={s.name}>
           {s.name.split(' - ')[0]}
         </button>
       ))}
     </nav>
+    </>
   )
 }
 
