@@ -3,6 +3,7 @@ import * as Tone from 'tone'
 import { currentSong, useStore, type Id } from '../store'
 import { getMaster, wake } from '../audio/engine'
 import { SOUND_MIME, roleOfSound } from '../project/sampleKit'
+import './KitSounds.css'
 
 /** Hear one sound of an uploaded kit. */
 let last: Tone.Player | null = null
@@ -74,7 +75,7 @@ export function KitSounds() {
             </button>
           ))}
         </div>
-        <input className="kit-sounds-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍" aria-label="Search sounds" />
+        <input className="kit-sounds-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search sounds" title="Search sounds" />
       </div>
       <div className="kit-sounds-list">
         {shown.map((s) => (

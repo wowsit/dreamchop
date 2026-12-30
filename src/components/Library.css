@@ -1,5 +1,5 @@
 .library { position: relative; }
-.library.drop { outline: 2px dashed var(--line-strong); outline-offset: 4px; border-radius: 8px; }
+.library.drop { outline: 2px dashed var(--ink); outline-offset: 4px; border-radius: var(--r-card); }
 .lib-item { position: relative; display: inline-flex; align-items: center; }
 .lib-item.on .song-tab { padding-right: 34px; }
 .lib-more {
@@ -8,39 +8,39 @@
 }
 .lib-more:hover, .lib-more.open { background: var(--quiet); color: var(--ink); }
 .lib-rename {
-  height: 34px; width: 200px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 8px;
-  background: var(--surface); outline: none; font-weight: 500;
+  height: 34px; width: 200px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: var(--r-card);
+  background: var(--paper); outline: none; font-weight: 500;
 }
 .lib-menu {
   position: absolute; z-index: 30; top: 40px; left: 0; width: 280px; padding: 12px; display: grid; gap: 12px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(30, 25, 45, 0.14);
+  background: var(--paper); border: 2px solid var(--ink); border-radius: var(--r-card);
+  box-shadow: 0 12px 28px #3A2A5E40;
 }
 .lib-row { display: grid; gap: 6px; }
-.lib-label { font-size: 11px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.lib-label { font-size: 12px; font-weight: 500; color: var(--ink-2); }
 .lib-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .lib-field { display: grid; gap: 4px; }
 .lib-field input, .lib-field select, .lib-row select {
-  height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface);
+  height: 30px; padding: 0 8px; border: 1.5px solid var(--ink); border-radius: var(--r-control); background: var(--paper); font-weight: 500;
   min-width: 0; width: 100%; box-sizing: border-box;
 }
-.lib-match-btn { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); }
+.lib-match-btn { height: 30px; padding: 0 10px; border-radius: var(--r-control); border: 0; background: var(--quiet); font-weight: 700; }
 .lib-swatches { display: flex; gap: 6px; flex-wrap: wrap; }
-.lib-swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--c); box-shadow: 0 0 0 1px var(--line-strong); }
-.lib-swatch.on { box-shadow: 0 0 0 2px var(--ink); }
+.lib-swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--c); }
+.lib-swatch.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); }
 .lib-actions { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
 .lib-actions button {
-  height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; text-align: left; color: var(--ink);
+  height: 30px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: transparent; text-align: left; color: var(--ink); font-weight: 700;
 }
-.lib-actions button:not(:disabled):hover { background: var(--quiet); }
-.lib-actions button.danger { color: #b3402f; }
+.lib-actions button:not(:disabled):hover { background: var(--tint); }
+.lib-actions button.danger { color: var(--danger); }
 .lib-confirm { display: grid; gap: 8px; font-size: 13px; color: var(--ink-2); }
 .lib-confirm-btns { display: flex; gap: 8px; }
-.lib-confirm-btns button { height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); }
-.lib-confirm-btns button.danger { background: #b3402f; border-color: #b3402f; color: var(--paper); }
+.lib-confirm-btns button { height: 30px; padding: 0 12px; border-radius: var(--r-control); border: 0; background: var(--quiet); font-weight: 700; }
+.lib-confirm-btns button.danger { background: var(--danger); color: var(--paper); }
 
 /* Stems sit in a group under the song they came from. */
-.lib-group { display: inline-flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 11px; vertical-align: top; }
+.lib-group { display: inline-flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-card); vertical-align: top; }
 .lib-group.on { border-color: var(--line-strong); }
 .lib-stems { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 14px; position: relative; }
 .lib-stems::before { content: ''; position: absolute; left: 6px; top: 0; bottom: 12px; border-left: 1px solid var(--line-strong); }
@@ -49,35 +49,36 @@
 .lib-item.stem .lib-more { top: 0; width: 24px; height: 26px; }
 .lib-item.stem .dot { width: 6px; height: 6px; }
 .kit-tab { gap: 6px; }
-.kit-tab .kit-icon { font-size: 13px; line-height: 1; color: var(--ink-3); }
+.kit-tab .kit-icon { font-size: 13px; line-height: 1; color: var(--ink-2); }
 .kit-tab.on .kit-icon { color: inherit; }
 
-.add-kit { display: inline-flex; gap: 4px; }
-.add-kit .add-folder { padding-inline: 8px; }
 
 /* ---------- tight list in sections ---------- */
 .library.list { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 1px; align-items: stretch; }
 .library.list .lib-item { display: flex; width: 100%; }
-.library.list .song-tab { width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 12.5px; gap: 7px; justify-content: flex-start; box-shadow: none; }
-.library.list .song-tab:hover { background: rgba(60, 52, 80, 0.06); }
-.library.list .song-tab.on { background: color-mix(in srgb, var(--c, var(--accent)) 16%, transparent); }
+.library.list .song-tab { width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: transparent; font-size: 12.5px; gap: 7px; justify-content: flex-start; box-shadow: none; }
+.library.list .song-tab:hover { background: var(--tint); }
+.library.list .song-tab.on { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--ink); }
+.library.list .song-tab { font-weight: 700; color: var(--ink); }
+.library.list .song-tab .dot { width: 9px; height: 9px; border: 1px solid var(--ink); box-sizing: border-box; }
 .library.list .song-tab .muted { margin-left: auto; font-size: 10.5px; }
 .library.list .lib-item.on .song-tab { padding-right: 30px; }
 .library.list .lib-more { height: 26px; top: 0; }
 .library.list .kit-tab { margin-bottom: 4px; }
-.library.list .kit-tab.on { background: rgba(60, 52, 80, 0.1); }
+.library.list .kit-tab.on { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .library.list .lib-group { display: flex; border: 0; padding: 0; gap: 1px; border-radius: 0; }
 .library.list .lib-stems { flex-direction: column; flex-wrap: nowrap; gap: 0; padding-left: 16px; }
 .library.list .lib-stems::before { left: 11px; bottom: 10px; }
 .library.list .lib-item.stem .song-tab { height: 22px; font-size: 11.5px; padding: 0 8px; }
 .library.list .lib-item.stem .lib-more { height: 22px; }
 .lib-section { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; }
-.lib-section-head { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px; border: 0; background: none; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3, #999); cursor: pointer; text-align: left; }
-.lib-section-head:hover { color: var(--ink-2, #555); }
+.lib-section-head { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px; border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--ink-2); cursor: pointer; text-align: left; }
+.lib-section-head:hover { color: var(--ink); }
 .lib-caret { width: 10px; font-size: 9px; }
 .lib-count { margin-left: auto; font-weight: 500; }
 .lib-add { position: relative; margin-top: 8px; }
-.lib-add .add { width: 100%; height: 28px; justify-content: center; }
-.lib-add-menu { position: absolute; left: 0; right: 0; top: 32px; z-index: 5; display: flex; flex-direction: column; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px rgba(30, 24, 45, 0.15); }
-.lib-add-menu button { text-align: left; height: 28px; padding: 0 10px; border: 0; background: none; border-radius: 6px; font-size: 12.5px; cursor: pointer; }
-.lib-add-menu button:hover { background: rgba(60, 52, 80, 0.07); }
+.lib-add .add { width: 100%; height: 28px; justify-content: center; border: 0; border-radius: var(--r-control); background: var(--quiet); color: var(--ink); font-weight: 700; }
+.lib-add .add:hover { background: var(--tint); }
+.lib-add-menu { position: absolute; left: 0; right: 0; top: 32px; z-index: 5; display: flex; flex-direction: column; padding: 4px; background: var(--paper); border: 2px solid var(--ink); border-radius: var(--r-card); box-shadow: 0 12px 28px #3A2A5E40; }
+.lib-add-menu button { text-align: left; height: 28px; padding: 0 10px; border: 0; background: none; border-radius: var(--r-control); font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.lib-add-menu button:hover { background: var(--tint); }

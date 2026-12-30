@@ -1,24 +1,23 @@
-.au { border-top: 1px solid var(--line); background: var(--surface); }
-.au-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.au-bar h3 { margin: 0; font-size: 12px; font-weight: 700; color: var(--ink); }
-.au-bar select { height: 26px; font-size: 12px; }
-.au-bar button { height: 26px; padding: 0 10px; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
-.au-bar button:disabled { color: var(--ink-3); cursor: default; }
+.au { background: var(--paper); }
+.au-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.au-bar h3 { margin: 0; font-size: 13px; font-weight: 800; color: var(--ink); }
+.au-bar select { height: 28px; padding: 0 6px; font-size: 12px; font-weight: 700; border: 0; border-radius: var(--r-control); background: var(--quiet); color: var(--ink); }
+.au-bar button { height: 28px; padding: 0 10px; font-size: 12px; font-weight: 700; border: 0; border-radius: var(--r-control); background: var(--quiet); color: var(--ink); cursor: pointer; }
+.au-bar button:disabled { opacity: 0.4; cursor: default; }
 .au-params { display: flex; flex-wrap: wrap; gap: 4px; }
-.au-params button.on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.au-params button.on { background: var(--ink); color: var(--paper); }
 .au-dot { display: inline-block; width: 5px; height: 5px; margin-left: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 .au-spacer { flex: 1; }
 .au-scroll { overflow-x: auto; overflow-y: hidden; }
 .au-inner { position: relative; }
 .au-ruler { position: relative; height: 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.au-bar-label { position: absolute; top: 3px; height: 14px; padding-left: 4px; font-size: 11px; color: var(--ink-2); border-left: 1px solid var(--line); user-select: none; }
-.au-body { position: relative; background: var(--bg); cursor: crosshair; touch-action: none; overflow: hidden; }
+.au-bar-label { position: absolute; top: 3px; height: 14px; padding-left: 4px; font-size: 11px; font-weight: 700; color: var(--ink); border-left: 1px solid var(--grid-bar); user-select: none; }
+.au-body { position: relative; background: var(--paper); cursor: crosshair; touch-action: none; overflow: hidden; }
 .au-body.off { cursor: default; }
-.au-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-strong); pointer-events: none; }
-.au-grid.beat { background: var(--line); }
+.au-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid-bar); pointer-events: none; }
+.au-grid.beat { background: var(--grid-beat); }
 .au-svg { position: absolute; left: 0; top: 0; pointer-events: none; }
-.au-pt { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--surface); border: 2px solid var(--ink); box-sizing: border-box; cursor: grab; }
-.au-pt:hover { background: var(--ink); }
-.au-tip { position: absolute; padding: 2px 6px; font-size: 11px; color: var(--surface); background: var(--ink); border-radius: 4px; pointer-events: none; white-space: nowrap; }
-.au-empty { position: sticky; left: 0; padding: 16px; font-size: 12px; color: var(--ink-3); }
-.au-playhead { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--ink); pointer-events: none; will-change: transform; }
+.au-pt { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--paper); border: 2px solid var(--ink); box-sizing: border-box; cursor: grab; }
+.au-pt:hover { background: var(--accent); }
+.au-tip { position: absolute; padding: 2px 6px; font-size: 11px; font-weight: 700; color: var(--paper); background: var(--ink); border-radius: var(--r-clip); pointer-events: none; white-space: nowrap; }
+.au-playhead { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--ink); pointer-events: none; will-change: transform; }

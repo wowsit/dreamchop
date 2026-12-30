@@ -237,7 +237,7 @@ function Panel() {
               ) : null,
             )}
           </div>
-          <div className={`au-body ${lane ? '' : 'off'}`} style={{ height: LANE_H }} onPointerDown={addPoint} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
+          <div className={`au-body ${lane ? '' : 'off'}`} style={{ height: LANE_H }} title={lane ? undefined : `Add a lane to automate ${PARAMS[param].label.toLowerCase()} on ${track.name}`} onPointerDown={addPoint} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
             {bars.map((b) => (
               <div key={b.n} className="au-grid" style={{ left: b.beat * ppb }} />
             ))}
@@ -267,9 +267,7 @@ function Panel() {
                   />
                 ))}
               </>
-            ) : (
-              <div className="au-empty">Add a lane to automate {PARAMS[param].label.toLowerCase()} on {track.name}.</div>
-            )}
+            ) : null}
             {hover && lane && (
               <div className="au-tip" style={{ left: hover.x + 10, top: Math.max(0, hover.y - 24) }}>
                 {hover.text}

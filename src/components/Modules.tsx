@@ -10,7 +10,7 @@ const setMaster = (patch: Partial<MasterFx>, key?: string) =>
     Object.assign(p.master, patch)
   }, key)
 
-/** A round knob: drag up/down (Shift = fine), mouse wheel, arrow keys; double-click resets. */
+/** Output level meter, with a light that warns when it clips. */
 function Meter() {
   const bars = useRef<(HTMLDivElement | null)[]>([])
   const light = useRef<HTMLSpanElement>(null)
@@ -46,13 +46,12 @@ function Meter() {
   )
 }
 
-/** Master: volume, level meter and the effects on everything you hear and export. */
 /** Output: level meter and the overall volume. Effects live on pads and clips now. */
 export function MasterPanel() {
   const master = useStore((s) => s.project.master)
   const [vlo, vhi] = useRange(-24, 6)
   return (
-    <div className="master compact">
+    <div className="master">
       <div className="master-out">
         <Meter />
         <Knob

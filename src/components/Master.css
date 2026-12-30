@@ -1,35 +1,13 @@
 .master { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 28px; }
 .master-out { display: flex; align-items: center; gap: 14px; }
-.master-knobs { display: flex; flex-wrap: wrap; gap: 6px 14px; flex: 1; min-width: 0; }
-.master-side { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
-
-.knob { display: grid; justify-items: center; gap: 2px; width: 72px; }
-.knob-dial { width: 48px; height: 48px; border-radius: 50%; cursor: ns-resize; touch-action: none; outline: none; }
-.knob-dial:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
-.knob svg { display: block; }
-.knob-track { fill: none; stroke: #e6e3dc; stroke-width: 4; stroke-linecap: round; }
-.knob-value { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
-.knob-cap { fill: var(--surface); stroke: #d6d3cc; stroke-width: 1; }
-.knob-dial:hover .knob-cap { stroke: var(--ink-3); }
-.knob-pointer { stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; }
-.knob-label { font-size: 12px; font-weight: 600; color: var(--ink); }
-.knob-val { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-.knob.active .knob-val { color: var(--ink-2); }
-
-.master-vol { display: grid; justify-items: center; gap: 2px; width: 84px; cursor: pointer; }
-.master-vol input { width: 84px; margin: 14px 0 12px; }
 
 .meter { display: grid; justify-items: center; gap: 6px; }
-.meter-light { width: 8px; height: 8px; border-radius: 50%; background: #dcd9d2; transition: background 0.1s; }
+.meter-light { width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid var(--ink); border-radius: 50%; background: transparent; transition: background-color 180ms ease; }
 .meter-light.on { background: var(--danger); }
 .meter-bars { display: flex; gap: 3px; height: 64px; }
-.meter-bar { position: relative; width: 7px; height: 100%; border-radius: 3px; background: #ecebe6; overflow: hidden; }
-.meter-fill { position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(0); border-radius: 3px; background: #6aa37a; transition: transform 60ms linear; }
+.meter-bar { position: relative; width: 10px; height: 100%; border-radius: 2px; background: var(--well); overflow: hidden; }
+.meter-fill { position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(0); background: var(--live); transition: transform 60ms linear; }
 
 /* Narrow places (the mixer's master strip). */
 .mx-master .master { flex-direction: column; align-items: stretch; gap: 12px; }
 .mx-master .master-out { justify-content: center; }
-.mx-master .master-knobs { justify-content: center; gap: 6px 4px; }
-.mx-master .knob { width: 68px; }
-.mx-master .master-side { flex-direction: row; justify-content: center; }
-

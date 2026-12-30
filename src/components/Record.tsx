@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { toggleRecording } from '../audio/recorder'
 import './Record.css'
+import { Knob } from './Knob'
 
 /** Record button + a small gear with the recording settings, next to the pads. */
 export function RecordControls() {
@@ -104,14 +105,12 @@ function RecordSettings() {
           { v: 0, l: 'Off' },
         ], (v) => setOption({ recGrid: v }))}
       </div>
-      <label className="rec-row" title="Left: every hit lands exactly on the grid. Right: keeps your own timing.">
+      <div className="rec-row" title="Exact: every hit lands exactly on the grid. Loose: keeps your own timing.">
         <span>Timing</span>
         <span className="rec-feel">
-          <span className="muted">Exact</span>
-          <input type="range" min={0} max={1} step={0.05} value={o.recFeel} onChange={(e) => setOption({ recFeel: Number(e.target.value) })} onDoubleClick={() => setOption({ recFeel: 0 })} />
-          <span className="muted">Loose</span>
+          <Knob label="Feel" size={30} min={0} max={1} step={0.05} def={0} value={o.recFeel} format={(v) => (v <= 0 ? 'Exact' : v >= 1 ? 'Loose' : `${Math.round(v * 100)}%`)} onChange={(v) => setOption({ recFeel: v })} />
         </span>
-      </label>
+      </div>
       <label className="rec-row" title="Hold a pad longer for a longer hit. Off: every hit plays its whole part.">
         <span>Hold for length</span>
         <input type="checkbox" className="rec-check" checked={o.recHold} onChange={() => setOption({ recHold: !o.recHold })} />

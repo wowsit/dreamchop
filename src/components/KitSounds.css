@@ -1,0 +1,18 @@
+/* Sounds of an uploaded drum kit (Dream Deck colors). */
+.kit-sounds .kit-sounds-bar strong { font-weight: 800; }
+.kit-sounds .kit-sounds-bar select { height: 26px; padding: 0 6px; border: 0; border-radius: var(--r-control); background: var(--quiet); font-weight: 700; color: var(--ink); }
+.kit-sounds .ks-chip { height: 22px; border-radius: var(--r-control); font-weight: 700; color: var(--ink-2); }
+.kit-sounds .ks-chip:hover { background: var(--quiet); color: var(--ink); }
+.kit-sounds .ks-chip.on { background: var(--ink); color: var(--paper); }
+.kit-sounds .kit-sounds-q { padding: 0 8px; border: 1.5px solid var(--ink); border-radius: var(--r-control); background: var(--paper); font-weight: 500; }
+.kit-sounds .kit-sounds-list { border-top-color: var(--line); }
+.kit-sounds .kit-sound { font-weight: 700; color: var(--ink); }
+.kit-sounds .kit-sound:nth-child(even) { background: #FFF7FB80; }
+.kit-sounds .kit-sound:hover { background: var(--tint); }
+.kit-sounds .kit-sound-group, .kit-sounds .kit-sound-len { color: var(--ink-2); font-weight: 500; }
+.kit-sounds .kit-sound i { width: 9px; height: 9px; box-sizing: border-box; border: 1px solid var(--ink); background: var(--empty); }
+.kit-sounds .kit-sound i[data-role='kick'] { background: #F7A99B; }
+.kit-sounds .kit-sound i[data-role='snare'], .kit-sounds .kit-sound i[data-role='clap'] { background: #F9CDB0; }
+.kit-sounds .kit-sound i[data-role='hat'], .kit-sounds .kit-sound i[data-role='openhat'] { background: #F6E3A1; }
+.kit-sounds .kit-sound i[data-role='808'] { background: #C6B5F3; }
+.kit-sounds .kit-sound i[data-role='perc'], .kit-sounds .kit-sound i[data-role='tom'], .kit-sounds .kit-sound i[data-role='rim'] { background: #B3CBF6; }

@@ -79,8 +79,10 @@ export function KitChooser() {
       <div className="kit-chooser" role="dialog" aria-label={`Choose a sound for Kit pad ${slot + 1}`}>
         <div className="kit-chooser-head">
           <b>Kit pad {slot + 1}</b>
-          <button className="btn ghost" onClick={() => set({ kitPick: null })} aria-label="Close">
-            ✕
+          <button className="icon-btn kit-close" onClick={() => set({ kitPick: null })} aria-label="Close" title="Close">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+            </svg>
           </button>
         </div>
         {withPads.length === 0 ? (
