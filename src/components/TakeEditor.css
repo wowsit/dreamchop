@@ -14,7 +14,7 @@
 .te-help { font-size: 11px; margin-left: auto; }
 
 .te-main { display: grid; grid-template-columns: 140px 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
-.te-heads { display: grid; align-content: start; border-right: 1px solid var(--line); background: #faf9f7; }
+.te-heads { display: grid; align-content: start; border-right: 1px solid var(--line); background: var(--paper); }
 .te-ruler-pad { height: 24px; border-bottom: 1px solid var(--line); }
 .te-head {
   display: flex; align-items: center; gap: 8px; padding: 0 10px; border: none; border-bottom: 1px solid #eeece8; background: transparent;
@@ -27,7 +27,7 @@
 
 .te-scroll { overflow-x: auto; overflow-y: hidden; min-width: 0; }
 .te-content { position: relative; min-height: 100%; }
-.te-ruler { position: relative; height: 24px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; background: #faf9f7; }
+.te-ruler { position: relative; height: 24px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; background: var(--paper); }
 .te-ruler:hover { background: #f3f1ed; }
 .te-mark { position: absolute; top: 0; bottom: 0; padding: 4px 0 0 4px; font-size: 10px; color: var(--ink-3); border-left: 1px solid rgba(38, 35, 47, 0.12); font-variant-numeric: tabular-nums; }
 .te-mark.bar { color: var(--ink); font-weight: 600; border-left-color: rgba(38, 35, 47, 0.35); }

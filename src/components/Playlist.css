@@ -14,7 +14,7 @@
 .pl-markers { cursor: copy; }
 .pl-marker {
   position: absolute; top: 1px; height: 14px; padding: 0 6px; border-radius: 0 4px 4px 0; border-left: 2px solid var(--ink);
-  background: #ebe9e4; font-size: 10px; font-weight: 600; line-height: 14px; white-space: nowrap; cursor: grab; user-select: none;
+  background: var(--quiet); font-size: 10px; font-weight: 600; line-height: 14px; white-space: nowrap; cursor: grab; user-select: none;
 }
 .pl-marker input { width: 90px; height: 12px; border: none; font: inherit; padding: 0; background: var(--surface); }
 .pl-loop { cursor: ew-resize; background: #f8f7f4; }
@@ -32,7 +32,7 @@
 .pl-head-btns { grid-column: 2; display: flex; align-items: center; gap: 4px; }
 .pl-head-btns input[type='range'] { width: 64px; }
 .tiny { width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 10px; font-weight: 700; color: var(--ink-2); }
-.tiny.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.tiny.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .tiny.ghost { border-color: transparent; font-size: 14px; color: var(--ink-3); }
 .tiny.ghost:hover { color: var(--ink); }
 .pl-add-track { margin: 8px 10px; height: 28px; font-size: 12px; }
@@ -41,7 +41,7 @@
 .pl-lane { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--line); }
 .pl-grid { position: absolute; inset: 0; pointer-events: none; }
 .pl-grid line.bar { stroke: #dedbd4; }
-.pl-grid line.beat { stroke: #efede8; }
+.pl-grid line.beat { stroke: var(--tint); }
 .pl-loop-shade { position: absolute; top: 0; bottom: 0; background: rgba(38, 35, 47, 0.04); pointer-events: none; }
 .pl-marker-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--ink-3); pointer-events: none; }
 .pl-band { position: absolute; border: 1px solid var(--ink-2); background: rgba(38, 35, 47, 0.06); pointer-events: none; }
@@ -75,7 +75,7 @@
 .pl-gain-line { position: absolute; left: 8px; right: 8px; height: 9px; margin-top: -4px; cursor: ns-resize; opacity: 0; z-index: 1; }
 .pl-gain-line::after { content: ''; position: absolute; left: 0; right: 0; top: 4px; border-top: 1px solid var(--ink-2); }
 .pl-clip:hover .pl-gain-line, .pl-clip.sel .pl-gain-line, .pl-clip.dragging .pl-gain-line { opacity: 0.8; }
-.pl-clip-label { position: absolute; right: 14px; bottom: 3px; padding: 1px 5px; border-radius: 4px; background: var(--ink); color: #fff; font-size: 10px; font-weight: 600; pointer-events: none; white-space: nowrap; z-index: 3; }
+.pl-clip-label { position: absolute; right: 14px; bottom: 3px; padding: 1px 5px; border-radius: 4px; background: var(--ink); color: var(--paper); font-size: 10px; font-weight: 600; pointer-events: none; white-space: nowrap; z-index: 3; }
 .pl-clip-rename { position: relative; z-index: 3; width: calc(100% - 12px); height: 16px; margin: 2px 6px 0; padding: 0 3px; box-sizing: border-box; border: 1px solid var(--ink-2); border-radius: 3px; background: var(--surface); color: var(--ink); font: inherit; font-size: 11px; font-weight: 600; }
 
 /* right-click menu */

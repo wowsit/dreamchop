@@ -15,12 +15,24 @@ export const PAD_KEYS = ['1', '2', '3', '4', 'q', 'w', 'e', 'r', 'a', 's', 'd', 
 export const NUMPAD_ORDER = [6, 7, 8, 3, 4, 5, 0, 1, 2]
 
 export const PAD_COLORS = [
-  '#f4b6c2', '#f6c9a9', '#f3dd9b', '#cfe6a8',
-  '#a9dccb', '#a9cfe9', '#b9bdf0', '#d3b9ec',
-  '#efb7dd', '#f2b2b2', '#f4d2a8', '#e3ecaa',
-  '#b3e3c2', '#a8dbe4', '#c2b8f0', '#e9b7cf',
+  '#C6B5F3', '#F3AFD2', '#F9CDB0', '#B3CBF6',
+  '#F6E3A1', '#E0B8F0', '#F7A99B', '#B9BEF5',
+  '#E8D5BC', '#BFE0F7', '#F5B5B5', '#D8E4A0',
+  '#D9BCD0', '#F7C08F', '#BFC9DC', '#CFA5D8',
 ]
-export const SONG_COLORS = ['#7c6cdc', '#d9779a', '#4fa58c', '#d79a4a', '#5b8fd6', '#b56cc8', '#c9604f', '#6aa84f']
+/** The title strip of each pad color: same hue, a bit darker (clip names sit on it). */
+export const PAD_STRIPS = [
+  '#AC97E8', '#E88FBE', '#F0B08A', '#8FB2EF',
+  '#E6CB6E', '#CC97E3', '#EA8877', '#979EEC',
+  '#D2B994', '#93C6EC', '#E99595', '#BFD071',
+  '#C29BB6', '#EBA468', '#9FADC7', '#C494CE',
+]
+/** What canvas drawing uses (it can't read CSS variables). */
+export const DREAM_CANVAS = {
+  ink: '#3A2A5E', wave: '#3A2A5E', waveQuiet: '#A58FCB', background: '#EBDDF5', lane: '#FFF7FB',
+  bar: '#B9A2DB', beat: '#E2D2F1', fine: '#F0E5F8', select: '#6B4FB0', live: '#6FE3C8',
+} as const
+export const SONG_COLORS = ['#AC97E8', '#E88FBE', '#F0B08A', '#8FB2EF', '#E6CB6E', '#CC97E3', '#EA8877', '#979EEC']
 
 // ---------- options (preferences, kept across projects) ----------
 
