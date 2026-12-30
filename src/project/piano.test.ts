@@ -55,3 +55,35 @@ describe('piano helpers', () => {
     expect(r[0].gain).toBeCloseTo(2)
   })
 })
+
+describe('piano tools added later', async () => {
+  const p = await import('./piano')
+  it('pentatonic and blues borrow the chords of their 7-note scale', () => {
+    expect(p.chordNotes(0, 'scale', 0, 'blues')).toEqual([0, 3, 7])
+    expect(p.progressionHits(0, [1], 0, 'pentaMinor', 0, 4).map((x) => x.pitch)).toEqual([-12, -9, -5])
+  })
+  it('groups humanized chords and strums them from the earliest note', () => {
+    const hs = [h(0.02, 0), h(-0.01 + 0.01, 4), h(0.03, 7)]
+    expect(p.chordsOf(hs)).toHaveLength(1)
+    const s = p.strum(hs, 0.1).sort((a, b) => a.pitch! - b.pitch!)
+    expect(s.map((x) => +x.beat.toFixed(2))).toEqual([0, 0.1, 0.2])
+  })
+  it('fits to scale, inverts, and clamps', () => {
+    expect(p.fitToScale([h(0, 1), h(0, 6)], 0, 'major').map((x) => x.pitch)).toEqual([0, 5])
+    expect(p.invert([h(0, 0), h(0, 4), h(0, 7)], true).map((x) => x.pitch).sort((a, b) => a! - b!)).toEqual([4, 7, 12])
+    expect(p.invert([h(0, 0), h(0, 4), h(0, 7)], false).map((x) => x.pitch).sort((a, b) => a! - b!)).toEqual([-5, 0, 4])
+    expect(p.clampPitch([h(0, 50)], -36, 36)[0].pitch).toBe(36)
+  })
+  it('puts chords into a rhythm for their length', () => {
+    const r = p.rhythmize([h(0, 0, 2), h(0, 4, 2)], p.RHYTHMS.find((x) => x.name === 'Eighths')!)
+    expect(r.filter((x) => x.pitch === 0).map((x) => x.beat)).toEqual([0, 0.5, 1, 1.5])
+    expect(r.find((x) => x.beat === 0.5)!.gain).toBe(-3)
+  })
+  it('makes the same melody for the same idea number, in the scale, inside the range', () => {
+    const a = p.melodyIdea(1, 0, 'major', 0, 8, 0.25, [], 7)
+    const b = p.melodyIdea(1, 0, 'major', 0, 8, 0.25, [], 7)
+    expect(a.map((x) => [x.beat, x.pitch])).toEqual(b.map((x) => [x.beat, x.pitch]))
+    expect(a.length).toBeGreaterThan(2)
+    expect(a.every((x) => p.inScale(x.pitch!, 0, 'major') && x.beat >= 0 && x.beat + x.length! <= 8 + 1e-9)).toBe(true)
+  })
+})
