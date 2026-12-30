@@ -55,7 +55,7 @@ export function padSound(song: Song, pad: number): SoundSettings {
 }
 
 /** What a pad plays: the song whose audio it uses, the part, and its sound levels. */
-export type ResolvedPad = { song: Song; cut: Cut; patches: (SoundPatch | undefined)[] }
+type ResolvedPad = { song: Song; cut: Cut; patches: (SoundPatch | undefined)[] }
 
 /** Find a pad's sound, also for Kit pads (songId = KIT_ID). */
 export function resolvePad(project: Project, songId: Id, pad: number): ResolvedPad | null {

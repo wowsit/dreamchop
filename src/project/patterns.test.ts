@@ -4,7 +4,6 @@ import {
   clearKitPad,
   deletePattern,
   duplicatePattern,
-  isKit,
   newPattern,
   patternById,
   removeHits,
@@ -53,11 +52,6 @@ describe('Kit pads', () => {
     const before = project()
     setKitLinked(5, false)
     expect(project()).toBe(before)
-  })
-
-  it('isKit', () => {
-    expect(isKit(KIT_ID)).toBe(true)
-    expect(isKit('s1')).toBe(false)
   })
 })
 

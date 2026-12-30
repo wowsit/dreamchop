@@ -1,4 +1,4 @@
-import { useStore, PAD_COLORS, KIT_ID, type Hit, type Id, type Pattern } from '../store'
+import { useStore, PAD_COLORS, type Hit, type Id, type Pattern } from '../store'
 import { uid } from './sound'
 
 const st = () => useStore.getState()
@@ -109,5 +109,3 @@ export function deletePattern(id: Id) {
   })
   if (st().patternId === id) st().set({ patternId: st().project.patterns[0]?.id ?? null })
 }
-
-export const isKit = (bank: Id) => bank === KIT_ID
