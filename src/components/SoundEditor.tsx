@@ -83,8 +83,20 @@ function describe(s: ReturnType<typeof combine>): string[] {
   return out
 }
 
-/** Sound controls for one level. Advanced controls appear when the advanced option is on. */
-export function SoundEditor(props: SoundLevel & { songId?: Id }) {
+/** Clear every sound change stored at one level. */
+export function resetSound(songId: Id | null, at: SoundLevel) {
+  useStore.getState().update((d) => {
+    const target = draftPatch(d, songId, at)
+    if (!target) return
+    for (const k of Object.keys(target)) delete (target as Record<string, unknown>)[k]
+  })
+}
+
+/**
+ * Sound controls for one level. Advanced controls appear when the advanced option is on.
+ * `bare`: the window header already shows the title and Reset (Pad settings).
+ */
+export function SoundEditor(props: SoundLevel & { songId?: Id; bare?: boolean }) {
   const project = useStore((s) => s.project)
   const currentSongId = useStore((s) => s.songId)
   const advanced = useStore((s) => s.options.advanced)
@@ -111,123 +123,58 @@ export function SoundEditor(props: SoundLevel & { songId?: Id }) {
       if (target) Object.assign(target, p)
     }, key)
   }
-  function reset() {
-    useStore.getState().update((d) => {
-      const target = draftPatch(d, songId, at)
-      if (!target) return
-      for (const k of Object.keys(target)) delete (target as Record<string, unknown>)[k]
-    })
-  }
   const preview = () => at.level === 'cut' && songId && hit(songId, at.pad)
   const hasPatch = Object.keys(patch).length > 0
+  const toggle = (p: SoundPatch) => {
+    change(p)
+    useStore.getState().endGesture()
+    setTimeout(preview, 30)
+  }
 
   return (
     <div className="sound-editor">
-      <div className="se-head">
-        <div className="se-title">
-          <b title={HINTS[at.level]}>{TITLES[at.level]}</b>
-          <button className="btn ghost se-reset" disabled={!hasPatch} onClick={reset} title="Clear every sound change made here and go back to how it was.">
-            Reset
-          </button>
+      {!props.bare && (
+        <div className="se-head">
+          <div className="se-title">
+            <b title={HINTS[at.level]}>{TITLES[at.level]}</b>
+            <button className="btn ghost se-reset" disabled={!hasPatch} onClick={() => resetSound(songId, at)} title="Clear every sound change made here and go back to how it was.">
+              Reset
+            </button>
+          </div>
         </div>
-        {at.level !== 'song' && inherited.length > 0 && (
-          <span className="se-inherit">
-            From {inheritFrom}: {inherited.join(', ')}
-          </span>
-        )}
-      </div>
+      )}
+      {at.level !== 'song' && inherited.length > 0 && (
+        <span className="se-inherit" title={HINTS[at.level]}>
+          From {inheritFrom}: {inherited.join(', ')}
+        </span>
+      )}
 
-      <Slider label="Volume" title="How loud this sound is. Below 0 is quieter, above 0 is louder." min={-24} max={12} step={1} value={v.gain} unit=" dB" onChange={(gain) => change({ gain })} reset={() => change({ gain: 0 })} />
-      <Slider label="Pitch" title="Makes the sound higher or lower. Each step is one piano key; 12 is a whole octave." min={-12} max={12} step={1} value={v.pitch} onChange={(pitch) => change({ pitch })} onEnd={preview} reset={() => change({ pitch: 0 })} />
-      <Slider label="Fade in" title="How long the sound takes to fade in from silence at the start." min={0} max={2} step={0.01} value={v.fadeIn} unit="s" onChange={(fadeIn) => change({ fadeIn })} onEnd={preview} reset={() => change({ fadeIn: 0 })} />
-      <Slider label="Fade out" title="How long the sound takes to fade out to silence at the end." min={0} max={2} step={0.01} value={v.fadeOut} unit="s" onChange={(fadeOut) => change({ fadeOut })} onEnd={preview} reset={() => change({ fadeOut: 0 })} />
-
-      <label className="check" title="Plays the sound backwards.">
-        <input
-          type="checkbox"
-          checked={!!patch.reverse}
-          onChange={() => {
-            change({ reverse: !patch.reverse })
-            setTimeout(preview, 30)
-          }}
-        />
-        Reverse
-      </label>
-
-      <FxRack fx={patch.fx ?? []} onChange={(fx) => change({ fx })} onEnd={preview} />
-
-      {advanced && (
-        <div className="se-advanced">
-          <Slider label="Pan" title="Moves the sound between the left and right speaker." min={-1} max={1} step={0.01} value={v.pan} format={fmtPan} onChange={(pan) => change({ pan })} onEnd={preview} reset={() => change({ pan: 0 })} />
-          <Slider
-            label="Stretch"
-            title="Makes the sound longer or shorter. 2× is twice as long, 0.5× is half as long."
-            min={-2}
-            max={2}
-            step={0.01}
-            value={Math.log2(v.stretch)}
-            format={(x) => fmtStretch(Math.pow(2, x))}
-            onChange={(x) => change({ stretch: Math.abs(x) < 0.03 ? 1 : Math.pow(2, x) })}
-            onEnd={preview}
-            reset={() => change({ stretch: 1 })}
-          />
-
-          <label className="check" title="On: pitch changes also change speed, like a tape or record. Off: pitch changes keep the original speed.">
-            <input type="checkbox" checked={v.repitch} onChange={() => change({ repitch: !v.repitch })} />
-            Tape style
-          </label>
-          <Slider
-            label="Formant"
-            title="Changes the character of a voice (deeper or squeakier) without changing the pitch."
-            min={-12}
-            max={12}
-            step={1}
-            value={v.formant}
-            disabled={effRepitch}
-            onChange={(formant) => change({ formant })}
-            onEnd={preview}
-            reset={() => change({ formant: 0 })}
-          />
-          {effRepitch && <span className="se-note">Turn off Tape style to use Formant.</span>}
-
-          <Slider
-            label="Low cut"
-            title="Removes deep bass below this pitch. Drag right to thin the sound out; all the way left is off."
-            min={0}
-            max={CUT_STEPS}
-            step={1}
-            value={v.lowCut ? hzToPos(v.lowCut) : 0}
-            format={(pos) => (pos <= 0 ? 'off' : fmtHz(niceHz(posToHz(pos))))}
-            onChange={(pos) => change({ lowCut: pos <= 0 ? 0 : niceHz(posToHz(pos)) })}
-            onEnd={preview}
-            reset={() => change({ lowCut: 0 })}
-          />
-          <Slider
-            label="High cut"
-            title="Removes bright treble above this pitch. Drag left to make the sound duller; all the way right is off."
-            min={0}
-            max={CUT_STEPS}
-            step={1}
-            value={v.highCut ? hzToPos(v.highCut) : CUT_STEPS}
-            format={(pos) => (pos >= CUT_STEPS ? 'off' : fmtHz(niceHz(posToHz(pos))))}
-            onChange={(pos) => change({ highCut: pos >= CUT_STEPS ? 0 : niceHz(posToHz(pos)) })}
-            onEnd={preview}
-            reset={() => change({ highCut: 0 })}
-          />
-
-          <div className="field-row se-mode" title="One-shot plays to the end. Gate stops as soon as you let go of the pad.">
-            <span>Play mode</span>
-            <div className="segmented small">
-              <button className={v.mode === 'oneshot' ? 'on' : ''} title="Plays to the end, even if you let go." onClick={() => change({ mode: 'oneshot' })}>
+      <div className="se-main">
+        <div className="se-modes">
+          {advanced && (
+            <div className="segmented se-mode" role="group" aria-label="Play mode" title="One-shot plays to the end. Gate stops as soon as you let go of the pad.">
+              <button className={v.mode === 'oneshot' ? 'on' : ''} aria-pressed={v.mode === 'oneshot'} title="Plays to the end, even if you let go." onClick={() => change({ mode: 'oneshot' })}>
                 One-shot
               </button>
-              <button className={v.mode === 'gate' ? 'on' : ''} title="Stops when you let go of the pad." onClick={() => change({ mode: 'gate' })}>
+              <button className={v.mode === 'gate' ? 'on' : ''} aria-pressed={v.mode === 'gate'} title="Stops when you let go of the pad." onClick={() => change({ mode: 'gate' })}>
                 Gate
               </button>
             </div>
-          </div>
-
-          {at.level === 'song' && (
+          )}
+          <button className={`btn se-toggle ${patch.reverse ? 'on' : ''}`} aria-pressed={!!patch.reverse} title="Plays the sound backwards." onClick={() => toggle({ reverse: !patch.reverse })}>
+            Reverse
+          </button>
+          {advanced && (
+            <button
+              className={`btn se-toggle ${v.repitch ? 'on' : ''}`}
+              aria-pressed={v.repitch}
+              title="On: pitch changes also change speed, like a tape or record. Off: pitch changes keep the original speed."
+              onClick={() => toggle({ repitch: !v.repitch })}
+            >
+              Tape style
+            </button>
+          )}
+          {advanced && at.level === 'song' && (
             <label className="check se-tempo" title={song?.bpm ? 'Speeds the song up or slows it down so it matches the project tempo.' : 'This song has no known tempo, so it cannot be matched.'}>
               <input type="checkbox" checked={v.matchTempo} disabled={!song?.bpm} onChange={() => change({ matchTempo: !v.matchTempo })} />
               <span>
@@ -237,7 +184,80 @@ export function SoundEditor(props: SoundLevel & { songId?: Id }) {
             </label>
           )}
         </div>
-      )}
+
+        <div className="se-group">
+          <Slider label="Volume" title="How loud this sound is. Below 0 is quieter, above 0 is louder." min={-24} max={12} step={1} value={v.gain} unit=" dB" onChange={(gain) => change({ gain })} reset={() => change({ gain: 0 })} />
+          {advanced && <Slider label="Pan" title="Moves the sound between the left and right speaker." min={-1} max={1} step={0.01} value={v.pan} format={fmtPan} onChange={(pan) => change({ pan })} onEnd={preview} reset={() => change({ pan: 0 })} />}
+        </div>
+
+        <div className="se-group">
+          <Slider label="Pitch" title="Makes the sound higher or lower. Each step is one piano key; 12 is a whole octave." min={-12} max={12} step={1} value={v.pitch} unit=" st" onChange={(pitch) => change({ pitch })} onEnd={preview} reset={() => change({ pitch: 0 })} />
+          {advanced && (
+            <Slider
+              label="Stretch"
+              title="Makes the sound longer or shorter. 2× is twice as long, 0.5× is half as long."
+              min={-2}
+              max={2}
+              step={0.01}
+              value={Math.log2(v.stretch)}
+              format={(x) => fmtStretch(Math.pow(2, x))}
+              onChange={(x) => change({ stretch: Math.abs(x) < 0.03 ? 1 : Math.pow(2, x) })}
+              onEnd={preview}
+              reset={() => change({ stretch: 1 })}
+            />
+          )}
+          {advanced && (
+            <Slider
+              label="Formant"
+              title={`Changes the character of a voice (deeper or squeakier) without changing the pitch.${effRepitch ? ' Turn off Tape style to use Formant.' : ''}`}
+              min={-12}
+              max={12}
+              step={1}
+              value={v.formant}
+              disabled={effRepitch}
+              onChange={(formant) => change({ formant })}
+              onEnd={preview}
+              reset={() => change({ formant: 0 })}
+            />
+          )}
+        </div>
+
+        <div className="se-group">
+          <Slider label="Fade in" title="How long the sound takes to fade in from silence at the start." min={0} max={2} step={0.01} value={v.fadeIn} unit=" s" onChange={(fadeIn) => change({ fadeIn })} onEnd={preview} reset={() => change({ fadeIn: 0 })} />
+          <Slider label="Fade out" title="How long the sound takes to fade out to silence at the end." min={0} max={2} step={0.01} value={v.fadeOut} unit=" s" onChange={(fadeOut) => change({ fadeOut })} onEnd={preview} reset={() => change({ fadeOut: 0 })} />
+        </div>
+
+        {advanced && (
+          <div className="se-group">
+            <Slider
+              label="Low cut"
+              title="Removes deep bass below this pitch. Turn right to thin the sound out; all the way left is off."
+              min={0}
+              max={CUT_STEPS}
+              step={1}
+              value={v.lowCut ? hzToPos(v.lowCut) : 0}
+              format={(pos) => (pos <= 0 ? 'Off' : fmtHz(niceHz(posToHz(pos))))}
+              onChange={(pos) => change({ lowCut: pos <= 0 ? 0 : niceHz(posToHz(pos)) })}
+              onEnd={preview}
+              reset={() => change({ lowCut: 0 })}
+            />
+            <Slider
+              label="High cut"
+              title="Removes bright treble above this pitch. Turn left to make the sound duller; all the way right is off."
+              min={0}
+              max={CUT_STEPS}
+              step={1}
+              value={v.highCut ? hzToPos(v.highCut) : CUT_STEPS}
+              format={(pos) => (pos >= CUT_STEPS ? 'Off' : fmtHz(niceHz(posToHz(pos))))}
+              onChange={(pos) => change({ highCut: pos >= CUT_STEPS ? 0 : niceHz(posToHz(pos)) })}
+              onEnd={preview}
+              reset={() => change({ highCut: 0 })}
+            />
+          </div>
+        )}
+      </div>
+
+      <FxRack fx={patch.fx ?? []} onChange={(fx) => change({ fx })} onEnd={preview} />
     </div>
   )
 }
@@ -256,6 +276,7 @@ export function Slider(p: {
   /** Custom text for the value shown on the right. */
   format?: (v: number) => string
   disabled?: boolean
+  size?: 30 | 40 | 56
 }) {
   const [lo, hi] = useRange(p.min, p.max)
   const shown = (v: number) => (p.format ? p.format(v) : (p.step < 1 ? v.toFixed(2) : v > 0 && p.min < 0 ? `+${v}` : String(v)) + (p.unit ?? ''))
@@ -268,6 +289,7 @@ export function Slider(p: {
       value={p.value}
       def={p.min < 0 && p.max > 0 ? 0 : undefined}
       disabled={p.disabled}
+      size={p.size}
       title={p.title}
       format={shown}
       onChange={p.onChange}

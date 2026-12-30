@@ -34,8 +34,82 @@ export function PatternStrip() {
   if (!bank) return null
   const previewing = playing && !recording && isPreviewing() && runningPatternId() === current?.id
 
+  const bars = (len: number) => (len > 0 ? `${+(len / BPB).toFixed(2)} bar${len === BPB ? '' : 's'}` : 'empty')
+
   return (
     <div className="pattern">
+      <div className="takes" role="list" aria-label="Takes">
+        {mine.map((x) =>
+          renaming === x.id ? (
+            <input
+              key={x.id}
+              className="pat-rename"
+              autoFocus
+              defaultValue={x.name}
+              aria-label="Take name"
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => {
+                const v = e.currentTarget.value.trim()
+                if (v) pat.updatePattern(x.id, (y) => void (y.name = v))
+                setRenaming(null)
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key === 'Enter') e.currentTarget.blur()
+                if (e.key === 'Escape') setRenaming(null)
+              }}
+            />
+          ) : (
+            <div
+              key={x.id}
+              role="listitem"
+              tabIndex={0}
+              aria-current={x.id === current?.id || undefined}
+              aria-label={`${x.name}, ${bars(x.length)}`}
+              className={`take ${x.id === current?.id ? 'on' : ''}`}
+              style={{ '--c': x.color } as React.CSSProperties}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(PATTERN_MIME, x.id)
+                e.dataTransfer.effectAllowed = 'copy'
+              }}
+              onClick={() => set({ patternId: x.id, takeEditor: true })}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  set({ patternId: x.id, takeEditor: true })
+                } else if (e.key === 'F2') {
+                  e.preventDefault()
+                  setRenaming(x.id)
+                }
+              }}
+              onDoubleClick={() => setRenaming(x.id)}
+              title={`${x.name} · ${bars(x.length)} · click to edit · drag into the playlist · double-click to rename`}
+            >
+              <span className="take-name">{x.name}</span>
+              <span className="take-hits" aria-hidden>
+                {x.length > 0 &&
+                  x.hits.map((h) => <i key={h.id} style={{ left: `${(h.beat / x.length) * 100}%`, top: `${((h.pad % 4) / 4) * 100}%`, background: PAD_COLORS[h.pad] }} />)}
+              </span>
+              {x.id === current?.id && !recording && (
+                <button
+                  className="take-x"
+                  aria-label={`Delete ${x.name}`}
+                  title="Delete this take (and its blocks in the playlist)"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    pat.deletePattern(x.id)
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ),
+        )}
+      </div>
       <div className="pat-bar">
         <RecordControls />
         <button
@@ -52,65 +126,6 @@ export function PatternStrip() {
             + Beat
           </button>
         )}
-        <div className="takes" role="list" aria-label="Takes">
-          {mine.map((x) =>
-            renaming === x.id ? (
-              <input
-                key={x.id}
-                className="pat-rename"
-                autoFocus
-                defaultValue={x.name}
-                aria-label="Take name"
-                onFocus={(e) => e.currentTarget.select()}
-                onBlur={(e) => {
-                  const v = e.currentTarget.value.trim()
-                  if (v) pat.updatePattern(x.id, (y) => void (y.name = v))
-                  setRenaming(null)
-                }}
-                onKeyDown={(e) => {
-                  e.stopPropagation()
-                  if (e.key === 'Enter') e.currentTarget.blur()
-                  if (e.key === 'Escape') setRenaming(null)
-                }}
-              />
-            ) : (
-              <div
-                key={x.id}
-                role="listitem"
-                className={`take ${x.id === current?.id ? 'on' : ''}`}
-                style={{ '--c': x.color } as React.CSSProperties}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(PATTERN_MIME, x.id)
-                  e.dataTransfer.effectAllowed = 'copy'
-                }}
-                onClick={() => set({ patternId: x.id, takeEditor: true })}
-                onDoubleClick={() => setRenaming(x.id)}
-                title="Click to edit · drag into the playlist · double-click to rename"
-              >
-                <span className="take-name">{x.name}</span>
-                <span className="take-hits" aria-hidden>
-                  {x.length > 0 &&
-                    x.hits.map((h) => <i key={h.id} style={{ left: `${(h.beat / x.length) * 100}%`, top: `${((h.pad % 4) / 4) * 100}%`, background: PAD_COLORS[h.pad] }} />)}
-                </span>
-                <span className="take-len mono">{x.length > 0 ? `${+(x.length / BPB).toFixed(2)} bar${x.length === BPB ? '' : 's'}` : '…'}</span>
-                {x.id === current?.id && !recording && (
-                  <button
-                    className="take-x"
-                    aria-label={`Delete ${x.name}`}
-                    title="Delete this take (and its blocks in the playlist)"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      pat.deletePattern(x.id)
-                    }}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ),
-          )}
-        </div>
       </div>
     </div>
   )

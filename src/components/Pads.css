@@ -1,0 +1,65 @@
+/* Pads window and Pad settings window (Dream Deck). */
+
+.pads-song { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink); }
+
+/* ---------- pads ---------- */
+.pads-win .pads { max-width: 720px; gap: 8px; margin: 0 auto; }
+.pads-win .pads.numpad { max-width: 520px; }
+.pads .pad {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; aspect-ratio: 1.4; padding: 4px 7px 3px;
+  border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: var(--r-card); background: var(--c);
+}
+.pads .pad.sel { border-width: 3px; border-bottom-width: 5px; padding: 3px 6px 2px; transform: translateY(-1px); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent), 0 4px 0 #3A2A5E1F; }
+.pads .pad.sel.hit, .pads .pad.sel:not(.off):active { transform: translateY(1px); }
+.pads .pad:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pads .pad.empty { border: 1px solid #BBA5DB; background: var(--empty); padding: 5px 8px 4px; }
+.pads .pad.empty:not(.off):hover { border-color: var(--line-strong); }
+.pads .pad.empty.sel { border: 1px solid var(--ink-2); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); transform: none; }
+
+.pad-top { display: flex; align-items: center; gap: 6px; height: 16px; flex: none; }
+.pads .pad-n { position: static; font-size: 13px; line-height: 16px; font-weight: 800; color: var(--ink); }
+.pads .pad.empty .pad-n { color: var(--ink); }
+.pads .pad-k { position: static; font-size: 10px; line-height: 16px; font-weight: 500; color: var(--ink-2); }
+.pad-led { width: 9px; height: 9px; margin-left: auto; flex: none; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--paper); transition: background-color 180ms ease; }
+.pad-led.on { background: var(--live); transition: none; }
+
+.pad-wave { display: block; flex: 1 1 0; min-height: 8px; max-height: 30px; width: 100%; margin: auto 0; }
+.pad-gap { flex: 1; }
+
+.pad-foot { display: flex; align-items: baseline; gap: 6px; flex: none; min-width: 0; height: 14px; }
+.pad-len { flex: none; font-size: 10px; line-height: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+.pads .pad-name { position: static; flex: 1; min-width: 0; font-size: 10px; line-height: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.pads .pad-from { position: static; flex: 1; min-width: 0; font-size: 10px; line-height: 14px; color: var(--ink-2); }
+.pads .pad-plus { position: static; display: block; font-size: 18px; line-height: 14px; font-weight: 500; color: var(--ink); }
+
+/* ---------- Pad settings ---------- */
+.dd-body > .padset-win { padding: 10px 12px 12px; }
+.padset-win > .inspector { padding: 0; border: 0; gap: 10px; justify-content: flex-start; }
+.padset-win > .inspector.empty-state { min-height: 100%; justify-content: center; align-items: center; }
+.padset-swatch { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--ink); border-radius: 3px; }
+.dd-title-extra .padset-name {
+  flex: 0 1 auto; width: auto; min-width: 48px; height: 24px; padding: 0 4px; margin: 0 -2px;
+  font-size: 14px; font-weight: 800; color: var(--ink);
+}
+.dd-title-extra .padset-name::placeholder { color: var(--ink); opacity: 1; }
+.padset-len { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.dd-tools .btn.danger { background: none; color: var(--danger); }
+.dd-tools .btn.danger:not(:disabled):hover { background: var(--quiet); filter: none; }
+
+.part-wave { position: relative; height: 104px; flex: none; border-radius: var(--r-card); background: var(--tint); overflow: hidden; }
+.part-wave canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+.part-handle { position: absolute; top: 16px; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; touch-action: none; }
+.part-handle::before { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.part-handle::after {
+  content: ''; position: absolute; left: 3px; top: -4px; width: 8px; height: 8px; box-sizing: border-box;
+  border: 1.5px solid var(--ink); border-radius: 2px; background: var(--paper);
+}
+.part-handle.fixed { cursor: default; pointer-events: none; }
+.part-handle:focus-visible { outline: none; }
+.part-handle:focus-visible::after { background: var(--accent); }
+.part-handle:not(.fixed):hover::after { background: var(--tint); }
+.part-handle > i {
+  position: absolute; left: 3px; bottom: -4px; width: 8px; height: 8px; box-sizing: border-box;
+  border: 1.5px solid var(--ink); border-radius: 2px; background: var(--paper);
+}
+.part-handle:focus-visible > i { background: var(--accent); }
