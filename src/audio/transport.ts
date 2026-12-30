@@ -211,10 +211,11 @@ export async function playPlaylist(fromBeat?: number, opts: { countIn?: number; 
   t.stop()
   clearInterval(countTimer)
   t.bpm.value = s.project.bpm
-  // With a loop (time selection), playing starts inside it, like FL Studio.
+  // Playing starts where the playhead is. Before a loop (time selection) it plays into the loop and
+  // then repeats it; only from past the loop's end does it jump back to the loop's start.
   const lp = currentArrangement(s).loop
   const want = fromBeat ?? s.playhead
-  const from = !opts.silent && lp.on && lp.end > lp.start && (want < lp.start || want >= lp.end) ? lp.start : want
+  const from = !opts.silent && lp.on && lp.end > lp.start && want >= lp.end ? lp.start : want
   // A silent run (a take playing alone) leaves the playlist's own position alone.
   startedAt = silent ? s.playhead : from
   if (!(await schedule())) return
