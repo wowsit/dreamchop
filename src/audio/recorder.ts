@@ -1,6 +1,6 @@
 import * as Tone from 'tone'
 import { KIT_ID, songById, useStore, type Id } from '../store'
-import { beatsToSeconds, combine, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
+import { combine, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
 import * as pat from '../project/patterns'
 import { getMaster, playHit, prepareHits, stopAllPads, wake } from './engine'
 import { hitBeats } from '../project/hits'
@@ -208,7 +208,6 @@ export async function togglePatternPlay(from = 0, alone = false) {
 }
 
 export const previewAlone = () => alonePlay
-export const patternRunning = () => running()
 export const isPreviewing = () => previewing && running()
 
 /** Where the pattern's playhead is now, in beats inside the pattern (null when not running). */
@@ -259,5 +258,3 @@ export function recordRelease(bank: Id, pad: number) {
   pat.setHit(recId, h.hit, { length: len }, takeKey)
 }
 
-/** Seconds for the UI (e.g. pattern length labels). */
-export const beatsToSec = (b: number) => beatsToSeconds(b, useStore.getState().project.bpm)

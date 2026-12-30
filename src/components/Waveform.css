@@ -1,5 +1,5 @@
 /* Song waveform: a filled, mirrored wave on the light well; chop markers in pad colors. */
-.wave-panel .wave { padding-top: 0; border-radius: var(--r-card); background: var(--tint); overflow: hidden; }
+.wave-panel .wave { position: relative; padding-top: 0; border-radius: var(--r-card); background: var(--tint); overflow: hidden; }
 .wave-panel .wave ::part(scroll) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .wave-panel .wave ::part(region-handle) { border-color: var(--ink) !important; }
 .wave-panel .wave ::part(region-handle-left) { border-left: 2px solid var(--ink) !important; }

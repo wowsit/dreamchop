@@ -53,7 +53,6 @@ h2 { font-size: 13px; }
 .muted { color: var(--ink-2); }
 .mono { font-variant-numeric: tabular-nums; }
 .spacer { flex: 1; }
-.hint { margin: 10px 0 0; color: var(--ink-3); font-size: 12px; }
 .error { margin: 14px 0 0; color: var(--danger); }
 
 /* ---------- Controls ---------- */
@@ -93,21 +92,12 @@ h2 { font-size: 13px; }
 .segmented button.on { background: var(--ink); color: var(--paper); }
 .segmented.small button { padding: 0 10px; }
 input[type='range'] { accent-color: var(--accent); cursor: pointer; }
-.inline-range { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
-.inline-range input { width: 120px; }
 .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .check input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
-.num { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-.num input {
-  width: 58px; height: 28px; padding: 0 8px; border-radius: var(--r-control); border: 1.5px solid var(--ink);
-  background: var(--paper); font-variant-numeric: tabular-nums; font-weight: 700;
-}
 
 /* ---------- Layout ---------- */
 .app { max-width: 1040px; margin: 0 auto; padding: 0 24px 48px; }
-.topbar { display: flex; align-items: center; gap: 12px; height: 60px; }
 .wordmark { font-size: 24px; font-weight: 800; }
-.divider { width: 1px; height: 16px; background: var(--line-strong); }
 .song { font-weight: 500; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu { position: relative; }
 .menu-list {
@@ -117,10 +107,7 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .menu-list button { display: block; width: 100%; padding: 8px 10px; border: none; border-radius: var(--r-control); background: none; text-align: left; font-weight: 700; }
 .menu-list button:not(:disabled):hover { background: var(--tint); }
 
-.workspace { display: flex; flex-direction: column; gap: 12px; }
 .panel { background: var(--surface); border: 2px solid var(--ink); border-radius: var(--r); padding: 12px; }
-.panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-height: 32px; flex-wrap: wrap; }
-.panel-head h2 { font-size: 14px; font-weight: 800; }
 .toolbar { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 .count { min-width: 64px; text-align: right; font-size: 12px; }
 
@@ -134,18 +121,8 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .import-form .btn { height: 40px; min-width: 76px; }
 .import-box .muted { margin: 12px 0 0; font-size: 13px; }
 
-/* ---------- Waveform ---------- */
-.wave { position: relative; padding-top: 16px; }
-.cut-label {
-  position: absolute; top: -16px; left: -1px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 3px;
-  font-size: 10px; font-weight: 600; line-height: 15px; text-align: center; color: var(--ink);
-}
-.cut-label:empty { display: none; }
-.cut-label.sel { outline: 1.5px solid var(--ink); }
 
 /* ---------- Pads ---------- */
-.pad-panel { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
-@media (max-width: 760px) { .pad-panel { grid-template-columns: 1fr; } }
 .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 560px; }
 .pad {
   position: relative; display: block; cursor: pointer; outline: none; aspect-ratio: 1.25; border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: var(--r-card); background: var(--c);
@@ -166,30 +143,8 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .insp-head { display: flex; align-items: center; gap: 8px; }
 .insp-head .muted { margin-left: auto; font-size: 12px; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; }
-.field-row { display: grid; grid-template-columns: 64px 1fr 52px; align-items: center; gap: 10px; font-size: 13px; }
-.field-row .val { text-align: right; color: var(--ink-2); font-size: 12px; }
 .insp-actions { display: flex; align-items: center; justify-content: space-between; }
 
-/* ---------- Sequencer ---------- */
-.seq { display: flex; flex-direction: column; gap: 4px; overflow-x: auto; }
-.seq-row { display: grid; grid-template-columns: 52px repeat(16, minmax(22px, 1fr)); gap: 3px; align-items: center; }
-.seq-name {
-  height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: none; border-radius: 5px;
-  background: none; font-size: 12px; font-weight: 500; color: var(--ink-2); text-align: left;
-}
-.seq-name::before { content: ''; width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; }
-.seq-name:hover { background: var(--bg); color: var(--ink); }
-.cell { height: 24px; border: none; border-radius: 4px; background: #efeee9; }
-.cell.beat { background: #e5e3dd; }
-.cell:hover { background: #dad7cf; }
-.cell.on { background: var(--c); }
-.cell.now { box-shadow: inset 0 0 0 1.5px var(--ink); }
-
-/* ---------- Effects ---------- */
-.fx { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 28px; }
-
-/* ---------- Add bar ---------- */
-.addbar { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
 .add {
   height: 34px; padding: 0 14px; border-radius: 8px; border: 1px dashed var(--line-strong);
   background: transparent; color: var(--ink-2); font-weight: 500;
@@ -200,13 +155,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 /* numpad layout: 3x3 */
 .pads.numpad { grid-template-columns: repeat(3, 1fr); max-width: 420px; }
 
-/* options menu */
-.menu-list.options { width: 260px; padding: 12px; display: grid; gap: 12px; }
-.opt { display: grid; gap: 6px; font-size: 13px; }
-.opt.check { display: flex; }
-.opt p { margin: 0; font-size: 12px; }
-.menu-list.options .segmented button { display: inline-block; width: auto; padding: 0 10px; text-align: center; }
-.menu-list.options .segmented button.on { background: var(--surface); }
 
 /* pick mode: empty pads invite a press */
 .pad.empty:not(:disabled) { cursor: pointer; border: 1.5px dashed var(--line); }
@@ -220,7 +168,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .picker-head .song { max-width: 480px; }
 .picker-wave { min-width: 0; overflow: hidden; border-radius: 8px; background: var(--bg); cursor: grab; }
 .picker-wave:active { cursor: grabbing; }
-.pick-label { display: inline-block; margin: 4px; padding: 0 5px; border-radius: 4px; background: var(--surface); font-size: 11px; font-weight: 600; }
 
 /* song library: one tab per song */
 .library { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
@@ -245,16 +192,7 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .se-head .muted { font-size: 12px; }
 .insp-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
-@media (max-width: 480px) {
-  .topbar { flex-wrap: wrap; row-gap: 6px; }
-}
 
-/* Pad panel: pads centered in their space, editor sized to fit. */
-.pad-panel { grid-template-columns: minmax(0, 1fr) 320px; align-items: center; }
-.pad-panel > .pads { justify-self: center; width: 100%; }
-@media (max-width: 760px) { .pad-panel { grid-template-columns: minmax(0, 1fr); } }
-.field-row > * { min-width: 0; }
-.field-row input[type='range'] { width: 100%; margin: 0; }
 .insp-actions { justify-content: flex-start; }
 .inspector { align-self: stretch; justify-content: center; }
 
@@ -299,7 +237,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .len-ctl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .len-val { min-width: 64px; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--bg); }
 .len-val.set { background: var(--ink); color: var(--paper); }
-.icon-btn.small { width: 26px; height: 26px; font-size: 15px; }
 .flag.start.out { transform: translateX(-100%); border-bottom-left-radius: 4px; border-bottom-right-radius: 0; }
 .flag.start.out::after { left: auto; right: 0; }
 .flag.end.out { transform: none; border-bottom-right-radius: 4px; border-bottom-left-radius: 0; }
@@ -331,8 +268,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .stretch-view { display: block; height: 34px; margin-top: 4px; border-radius: 6px; background: var(--bg); }
 /* Picker toolbar: things keep their place. */
 .speed-ctl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-.speed-ctl input { width: 90px; }
-.speed-ctl span { min-width: 4ch; text-align: right; }
 .range-read { min-width: 25ch; font-variant-numeric: tabular-nums; }
 .len-ctl.off { opacity: 0.4; pointer-events: none; }
 
@@ -364,6 +299,5 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .wave ::part(region-handle) { z-index: 6; width: 8px !important; }
 .wave ::part(region-handle-left) { border-left-width: 2px !important; }
 .wave ::part(region-handle-right) { border-right-width: 2px !important; }
-.cut-label.picked { outline: 2px solid var(--accent); outline-offset: 1px; transform: scale(1.15); }
 .wave-panel:focus { outline: none; }
 .wave-panel:focus-within .wave, .wave-panel:focus .wave { box-shadow: 0 0 0 1px rgba(124, 108, 220, 0.35); border-radius: 8px; }

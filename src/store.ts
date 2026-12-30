@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { produce, type Draft } from 'immer'
-import type { Arrangement, Clip, Cut, Id, MasterFx, Media, Project, Song, SoundSettings, Track } from './project/types'
-import { NO_FX, clipSound, combine, resolvePad, uid } from './project/sound'
+import type { Arrangement, Cut, Id, MasterFx, Media, Project, Song, SoundSettings, Track } from './project/types'
+import { NO_FX, combine, resolvePad, uid } from './project/sound'
 
 export * from './project/types'
 export type { Draft } from 'immer'
@@ -75,7 +75,7 @@ export type Options = {
   teAdvanced: boolean
 }
 const OPTIONS_KEY = 'dreamchop-options'
-export const DEFAULT_MASTER: MasterFx = { volume: 0, room: 0, tape: 0, tone: 0, glue: 0, width: 1 }
+export const DEFAULT_MASTER: MasterFx = { volume: 0 }
 
 export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, overdrive: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: false, recAlong: 'playlist', recBars: 0, recGrid: 0.25, teAlong: false, teAdvanced: false }
 const loadOptions = (): Options => {
@@ -391,9 +391,6 @@ export function usePadChops(): (Cut | null)[] {
 export function soundOfPad(s: Pick<S, 'project'>, songId: Id, pad: number): SoundSettings | null {
   const r = resolvePad(s.project, songId, pad)
   return r ? combine(...r.patches) : null
-}
-export function soundOfClip(s: Pick<S, 'project'>, clip: Clip): SoundSettings {
-  return clipSound(s.project, currentArrangement(s), clip)
 }
 
 export const fmtTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`

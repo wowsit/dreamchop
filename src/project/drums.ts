@@ -116,8 +116,6 @@ function styleSound(preset: DrumPreset, role: Role, gain: number): SoundPatch {
 
 // ---------- kits ----------
 
-export const isDrumKit = (song: Song | null | undefined) => !!song?.drums
-
 /** A new drum kit with a preset's sounds. Returns its id. */
 export function newDrumKit(style = 'kanyesoul', name?: string): Id {
   const preset = DRUM_PRESETS[style] ?? DRUM_PRESETS.kanyesoul
@@ -168,11 +166,6 @@ export function setDrum(songId: Id, slot: number, v: DrumVoice | null, key?: str
       if (defaultName) cut.name = DRUM_KINDS[v.kind].label
     } else song.pads[slot] = cutFor(slot, v)
   }, key)
-}
-
-export const drumOf = (songId: Id | null, slot: number | null) => {
-  if (!songId || slot === null) return null
-  return st().project.songs.find((x) => x.id === songId)?.drums?.[slot] ?? null
 }
 
 // ---------- beats ----------

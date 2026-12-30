@@ -22,7 +22,6 @@ let startedAt = 0
 export const trackChain = (id: Id) => chains.get(id)
 /** The beat the last playback started from. */
 export const startBeat = () => startedAt
-export const allTrackChains = () => chains
 
 /**
  * Extra things to put on the transport each time the playlist is (re)scheduled,

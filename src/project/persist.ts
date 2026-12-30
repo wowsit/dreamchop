@@ -27,10 +27,9 @@ export async function restore() {
   linkOldStems(project)
   project.kit ??= { pads: Array(16).fill(null) }
   project.patterns ??= []
-  // Older projects: Muffle became the Tone knob, and new master controls start neutral.
-  const old = project.master as Partial<MasterFx> & { muffle?: number }
-  project.master = { ...DEFAULT_MASTER, ...old, tone: old.tone ?? -(old.muffle ?? 0) }
-  delete (project.master as { muffle?: number }).muffle
+  // Older projects carry retired master effects (and Muffle); only the volume is still used.
+  const old = (project.master ?? {}) as Partial<MasterFx>
+  project.master = { ...DEFAULT_MASTER, volume: old.volume ?? 0 }
   const media: Record<string, { blob: Blob; buffer: AudioBuffer }> = {}
   for (const song of project.songs) {
     const blob = await storage.loadAudio(song.id)

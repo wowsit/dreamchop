@@ -19,8 +19,6 @@ export function makeMaster(fx: Effects) {
   return {
     input: volume,
     apply,
-    /** Kept for callers: there are no master effects left to bypass. */
-    setBypass: (_b: boolean) => {},
     /** Output level in dB per channel. */
     level: () => {
       const v = meter.getValue()

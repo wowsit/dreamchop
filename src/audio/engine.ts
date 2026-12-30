@@ -2,10 +2,10 @@ import * as Tone from 'tone'
 import { idOf } from './renderSound'
 import { FADE_IN, FADE_OUT, extendCut } from '../project/hits'
 import type { Hit } from '../project/types'
-import { soundOfPad, useStore, type Id, type SoundSettings } from '../store'
+import { soundOfPad, useStore, type Id } from '../store'
 import { combine, resolvePad } from '../project/sound'
 import type { SoundPatch } from '../project/types'
-import { makeMaster, sliceBuffer } from './sounds'
+import { makeMaster } from './sounds'
 import { renderSound, type Rendered } from './renderSound'
 
 /**
@@ -44,20 +44,6 @@ export async function wake() {
 type Voice = { sig: string; panner: Tone.Panner; player: { buffer: Tone.ToneAudioBuffer; rate: number; vol: Tone.Volume; last: { src: Tone.ToneBufferSource; end: number } | null } | null; pitched: Map<string, Promise<Take>>; ready2: Map<string, Take>; ready: Promise<void>; token: number; dead: boolean }
 type Take = { buffer: Tone.ToneAudioBuffer; rate: number }
 const voices = new Map<string, Voice>()
-
-/** Quick slice + fades, no stretching (sync). Kept for callers that need an instant buffer. */
-export function buildBuffer(buf: AudioBuffer, start: number, end: number, s: SoundSettings): AudioBuffer {
-  const out = sliceBuffer(buf, start, end, s.reverse)
-  const sr = out.sampleRate
-  const fi = Math.min(out.length, Math.floor(s.fadeIn * sr))
-  const fo = Math.min(out.length, Math.floor(s.fadeOut * sr))
-  for (let c = 0; c < out.numberOfChannels; c++) {
-    const d = out.getChannelData(c)
-    for (let i = 0; i < fi; i++) d[i] *= i / fi
-    for (let i = 0; i < fo; i++) d[d.length - 1 - i] *= i / fo
-  }
-  return out
-}
 
 /** The rendered sound of a pad (song + cut, plus an optional clip-level patch). */
 export function getSound(songId: Id, pad: number, extra?: SoundPatch, ext = 0): Promise<Rendered> {

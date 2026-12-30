@@ -157,16 +157,15 @@ export type Arrangement = {
 export type MasterFx = {
   /** Output level in dB (-24..+6). */
   volume: number
-  /** 0..1 reverb amount. */
-  room: number
-  /** 0..1 warm, wobbly tape sound. */
-  tape: number
-  /** -1 (dark, muffled) .. 0 (as is) .. +1 (bright). */
-  tone: number
-  /** 0..1 gentle compression that holds the mix together. */
-  glue: number
-  /** 0 (mono) .. 1 (as is) .. 2 (extra wide). */
-  width: number
+  /**
+   * Retired master effects (effects live on pads and clips now). Older project files still carry
+   * them, so they stay readable here; nothing reads or writes them anymore.
+   */
+  room?: number
+  tape?: number
+  tone?: number
+  glue?: number
+  width?: number
 }
 
 export type Project = {
