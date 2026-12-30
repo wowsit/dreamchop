@@ -42,6 +42,8 @@ export function WindowList({ onPick, available }: { onPick: (id: string) => void
 function Slot({ spot, available }: { spot: Spot; available: (id: string) => boolean }) {
   const [choosing, setChoosing] = useState(false)
   const locked = useDeck((s) => s.locked)
+  // A click that lands here right after closing the window was meant for that window, not for this space.
+  const [born] = useState(() => performance.now())
   const ref = useRef<HTMLDivElement>(null)
   return (
     <div className={`dd-slot ${choosing ? 'choosing' : ''}`} ref={ref} style={{ height: spot.h }}>
@@ -70,7 +72,7 @@ function Slot({ spot, available }: { spot: Spot; available: (id: string) => bool
           }}
         />
       ) : (
-        <button className="add" onClick={() => setChoosing(true)} aria-label="Choose what goes here" title="Choose what goes here">
+        <button className="add" onClick={() => performance.now() - born > 700 && setChoosing(true)} aria-label="Choose what goes here" title="Choose what goes here">
           <svg width="30" height="30" viewBox="0 0 30 30" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
             <path d="M15 5v20M5 15h20" />
           </svg>
@@ -105,13 +107,16 @@ function Window({ def, spot, children, fixed, onClose }: { def: WinDef; spot: Sp
     const frame = (e.currentTarget as HTMLElement).closest('[data-spot]') as HTMLElement
     const x0 = e.clientX
     const y0 = e.clientY
+    const t0 = performance.now()
     let started = false
     let target: HTMLElement | null = null
     let mode: 'swap' | 'before' | 'after' = 'swap'
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - x0
       const dy = ev.clientY - y0
-      if (!started && Math.abs(dx) + Math.abs(dy) < 5) return
+      // A wobble while clicking isn't a drag: move at least 14px, and either hold a moment or move far.
+      const dist = Math.hypot(dx, dy)
+      if (!started && (dist < 14 || (performance.now() - t0 < 160 && dist < 48))) return
       if (!started) {
         started = true
         frame.classList.add('lifted')

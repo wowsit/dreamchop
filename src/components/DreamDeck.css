@@ -106,8 +106,12 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 
 /* ---------- outline of a closed window ---------- */
 .dd-slot { position: relative; border: 2px dashed var(--ink); border-radius: var(--r); background: #FFF7FB33; overflow: auto; }
-.dd-slot > button.add { position: absolute; inset: 0; width: 100%; display: grid; place-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; }
-.dd-slot > button.add:hover { background: #FFF7FB66; }
+.dd-slot > button.add {
+  position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; display: grid; place-items: center;
+  border: 2px solid var(--ink); border-radius: 50%; background: #FFF7FB99; color: var(--ink); cursor: pointer;
+}
+.dd-slot > button.add:hover { background: var(--paper); }
+.dd-slot > button.add svg { width: 22px; height: 22px; }
 .dd-slot.choosing { background: #F1E4F9; }
 .dd-slot > .dd-light { position: absolute; left: 8px; top: 8px; z-index: 2; }
 .dd-list { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 14px 12px 38px; }
