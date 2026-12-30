@@ -213,10 +213,25 @@ export const chopsFor = (amount: number) => Math.round(4 + amount * (PAD_MAX - 4
 /**
  * Cut points inside [from, to]. amount 0 = a few big chops, 1 = up to 16 small ones.
  */
+/** The hits of one section don't change while you turn the Chops knob: keep the last few per song. */
+const peakMemo = new WeakMap<AudioBuffer, Map<string, Peak[]>>()
+function sectionPeaks(buf: AudioBuffer, from: number, to: number): Peak[] {
+  let m = peakMemo.get(buf)
+  if (!m) peakMemo.set(buf, (m = new Map()))
+  const key = `${from}|${to}`
+  let p = m.get(key)
+  if (!p) {
+    p = peaks(onsetCurve(buf, from, to))
+    m.set(key, p)
+    if (m.size > 8) m.delete(m.keys().next().value as string)
+  }
+  return p
+}
+
 export function detectHits(buf: AudioBuffer, from: number, to: number, amount: number): number[] {
   const want = chopsFor(amount)
   const len = to - from
-  const all = peaks(onsetCurve(buf, from, to))
+  const all = sectionPeaks(buf, from, to)
   // Spread them out: shorter chops than this rarely make a playable sound.
   const gap = Math.max(0.1, Math.min(0.25, len / (want * 3)))
   const chosen: Peak[] = []
