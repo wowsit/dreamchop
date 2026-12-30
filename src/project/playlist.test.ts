@@ -219,17 +219,18 @@ describe('deleting, duplicating, copy and paste', () => {
     expect(arr().clips[0].trackId).toBe(track(0))
   })
 
-  // BUG (known, not fixed): makeUnique calls structuredClone on an immer draft (a Proxy), which
-  // throws DataCloneError, so "Make unique" never works. it.fails flips to red once it is fixed.
-  it('makeUnique throws today instead of changing anything', () => {
+  it('after makeUnique, editing the copy leaves the original alone', () => {
     const a = addClip('s1', 0, track(0), 0, 2)
+    setClipSound([a], { pitch: 2 })
     duplicateClips([a])
-    const before = project()
-    expect(() => makeUnique([arr().clips[1].id])).toThrow(/could not be cloned/)
-    expect(project()).toBe(before)
+    const b = arr().clips[1].id
+    makeUnique([b])
+    setClipSound([b], { pitch: 5 })
+    expect(arr().clipSounds[clip(a).soundRef]).toEqual({ pitch: 2 })
+    expect(arr().clipSounds[clip(b).soundRef]).toEqual({ pitch: 5 })
   })
 
-  it.fails('makeUnique gives shared clips their own copy of the sound', () => {
+  it('makeUnique gives shared clips their own copy of the sound', () => {
     const a = addClip('s1', 0, track(0), 0, 2)
     setClipSound([a], { pitch: 2 })
     duplicateClips([a])

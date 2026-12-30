@@ -1,3 +1,4 @@
+import { current } from 'immer'
 import { currentArrangement, newTrack, useStore, type Arrangement, type Clip, type Draft, type FxSlot, type Id, type Project, type SoundPatch } from '../store'
 import { secondsToBeats, snapBeat, uid } from './sound'
 
@@ -126,7 +127,9 @@ export function makeUnique(ids: Id[]) {
       const shared = a.clips.filter((x) => x.soundRef === c.soundRef).length > 1
       if (!shared) continue
       const ref = uid()
-      a.clipSounds[ref] = structuredClone(a.clipSounds[c.soundRef] ?? {})
+      // A draft can't go through structuredClone; take a plain snapshot first.
+      const sound = a.clipSounds[c.soundRef]
+      a.clipSounds[ref] = sound ? structuredClone(current(sound)) : {}
       c.soundRef = ref
     }
   })
