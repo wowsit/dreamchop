@@ -1,3 +1,4 @@
+import { Knob } from './Knob'
 import { KIT_ID, currentArrangement, useStore, type Draft, type Id, type Project, type SoundPatch } from '../store'
 import { useRange } from './overdrive'
 import { combine, DEFAULT_SOUND } from '../project/sound'
@@ -257,28 +258,24 @@ export function Slider(p: {
   disabled?: boolean
 }) {
   const [lo, hi] = useRange(p.min, p.max)
-  const shown = p.format ? p.format(p.value) : p.step < 1 ? p.value.toFixed(2) : p.value > 0 && p.min < 0 ? `+${p.value}` : String(p.value)
+  const shown = (v: number) => (p.format ? p.format(v) : (p.step < 1 ? v.toFixed(2) : v > 0 && p.min < 0 ? `+${v}` : String(v)) + (p.unit ?? ''))
   return (
-    <label className={`field-row${p.disabled ? ' disabled' : ''}`} title={p.title}>
-      <span>{p.label}</span>
-      <input
-        type="range"
-        min={lo}
-        max={hi}
-        step={p.step}
-        value={p.value}
-        disabled={p.disabled}
-        onChange={(e) => p.onChange(Number(e.target.value))}
-        onPointerUp={() => {
-          useStore.getState().endGesture()
-          p.onEnd?.()
-        }}
-        onDoubleClick={p.reset}
-      />
-      <span className="mono val">
-        {shown}
-        {p.format ? '' : (p.unit ?? '')}
-      </span>
-    </label>
+    <Knob
+      label={p.label}
+      min={lo}
+      max={hi}
+      step={p.step}
+      value={p.value}
+      def={p.min < 0 && p.max > 0 ? 0 : undefined}
+      disabled={p.disabled}
+      title={p.title}
+      format={shown}
+      onChange={p.onChange}
+      onCommit={() => {
+        useStore.getState().endGesture()
+        p.onEnd?.()
+      }}
+      onReset={p.reset}
+    />
   )
 }

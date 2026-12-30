@@ -888,7 +888,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     const rh = Hh / Math.max(1, rows.length)
     const off = secondsToBeats(clip.offset, project.bpm)
     const pxb = W / clip.length
-    g.fillStyle = 'rgba(38, 35, 47, 0.55)'
+    g.fillStyle = '#3A2A5E'
     for (let k = 0; k * pattern.length < clip.length + off; k++) {
       // faint line where the pattern starts again
       if (k > 0) g.fillRect((k * pattern.length - off) * pxb, 0, 1, Hh)
@@ -910,7 +910,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     c.height = H
     const g = c.getContext('2d')!
     g.clearRect(0, 0, W, H)
-    g.fillStyle = 'rgba(38, 35, 47, 0.45)'
+    g.fillStyle = '#3A2A5EE6'
     const pk = peaksOf(media.buffer)
     const sr = media.buffer.sampleRate
     if (clip.chop) {
@@ -926,7 +926,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
           g.fillRect(x0, 0, x1 - x0, H)
         }
         g.globalAlpha = s.mute ? 0.12 : 1
-        g.fillStyle = 'rgba(38, 35, 47, 0.45)'
+        g.fillStyle = '#3A2A5EE6'
         const sc = sliceCut(project, arr, clip, s)!
         const fwd = sc.start === cut.start + s.from ? !s.reverse : !!s.reverse
         const len = sc.end - sc.start
@@ -939,7 +939,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
           g.fillRect(x, (H - h) / 2, 1, h)
         }
         g.globalAlpha = 1
-        g.fillStyle = 'rgba(38, 35, 47, 0.35)'
+        g.fillStyle = '#3A2A5EB3'
         if (x0 > 0) g.fillRect(Math.round(x0), 0, 1, H)
       }
       return

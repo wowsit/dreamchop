@@ -27,18 +27,21 @@ export type KnobProps = {
   size?: 30 | 40 | 56
   title?: string
   disabled?: boolean
+  /** Custom double-click reset (instead of def). */
+  onReset?: () => void
 }
 
 /**
  * The one control for a value: a knob (drag up or down over 200px, Shift for fine, arrow keys,
  * double-click resets) or, with the "Sliders" setting, a slider. Both use the same props.
  */
-export function Knob({ label, value, min, max, step = 0.01, def, onChange, onCommit, format, size = 40, title, disabled }: KnobProps) {
+export function Knob({ label, value, min, max, step = 0.01, def, onChange, onCommit, format, size = 40, title, disabled, onReset }: KnobProps) {
   const sliders = useStore((s) => s.options.controls === 'sliders')
   const text = format ? format(value) : String(Math.round(value * 100) / 100)
   const drag = useRef<{ y: number; v: number } | null>(null)
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v / step) * step))
   const reset = () => {
+    if (onReset) return onReset()
     if (def === undefined) return
     onChange(def)
     onCommit?.()

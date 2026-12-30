@@ -40,7 +40,8 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 .tb-play:active { transform: scale(0.97); }
 .tb-play.on { background: var(--live); padding-left: 0; }
 .btn.tb-loop { height: 44px; padding: 0 18px; font-size: 14px; }
-.tb-output { display: flex; align-items: center; gap: 10px; }
+.tb-output { display: flex; align-items: center; gap: 10px; flex: none; }
+.tb-output .dd-cell > span:last-child { min-width: 64px; }
 .tb-output .dd-cell { flex-direction: row-reverse; align-items: center; gap: 8px; min-width: 0; text-align: left; }
 .tb-output .dd-cell > span:first-child { display: none; }
 .tb-meters { display: flex; gap: 4px; }
@@ -138,3 +139,7 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 @media (prefers-reduced-motion: reduce) {
   .deck-spot, .dd-window, .tb-play, .btn { transition: none !important; animation: none !important; }
 }
+
+/* A group of knobs sits in one wrapping row; anything else in that group takes a full line. */
+#root :is(div, section, fieldset):not(.tb-output):has(> .dd-cell) { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 8px; }
+#root :is(div, section, fieldset):not(.tb-output):has(> .dd-cell) > :not(.dd-cell) { flex: 1 0 100%; }
