@@ -173,6 +173,45 @@ function Window({ def, spot, children, fixed, onClose }: { def: WinDef; spot: Sp
     window.addEventListener('pointerup', up)
   }
 
+  /** Resizing a floating window: drag any edge or the corner. */
+  function floatSize(e: React.PointerEvent, side: 'l' | 'r' | 'b' | 'rb' | 'lb') {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const el = (e.currentTarget as HTMLElement).closest('.deck-float') as HTMLElement
+    const win = el.firstElementChild as HTMLElement
+    const r = el.getBoundingClientRect()
+    el.style.left = `${r.left}px`
+    el.style.top = `${r.top}px`
+    el.style.right = 'auto'
+    el.style.bottom = 'auto'
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0
+      const dy = ev.clientY - y0
+      if (side.includes('r')) el.style.width = `${Math.max(320, Math.min(window.innerWidth - r.left, r.width + dx))}px`
+      if (side.includes('l')) {
+        const w = Math.max(320, Math.min(r.right, r.width - dx))
+        el.style.width = `${w}px`
+        el.style.left = `${r.right - w}px`
+      }
+      if (side.includes('b')) {
+        const h = Math.max(160, Math.min(window.innerHeight - r.top, r.height + dy))
+        win.style.height = `${h}px`
+        win.style.maxHeight = 'none'
+      }
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.classList.remove('deck-dragging')
+    }
+    document.body.classList.add('deck-dragging')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
   function size(e: React.PointerEvent, side: 'r' | 'b' | 'rb') {
     if (e.button !== 0 || locked) return
     e.preventDefault()
@@ -226,6 +265,15 @@ function Window({ def, spot, children, fixed, onClose }: { def: WinDef; spot: Sp
         <div className="dd-empty" aria-hidden>
           <Icon d={def.icon} size={44} />
         </div>
+      )}
+      {fixed && (
+        <>
+          <span className="dd-rs l" onPointerDown={(e) => floatSize(e, 'l')} />
+          <span className="dd-rs r" onPointerDown={(e) => floatSize(e, 'r')} />
+          <span className="dd-rs b" onPointerDown={(e) => floatSize(e, 'b')} />
+          <span className="dd-rs lb" onPointerDown={(e) => floatSize(e, 'lb')} />
+          <span className="dd-rs rb" onPointerDown={(e) => floatSize(e, 'rb')} />
+        </>
       )}
       {!locked && !full && !fixed && (
         <>

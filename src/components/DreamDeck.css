@@ -155,3 +155,5 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 .deck-spot.drop-r::before { right: -7px; }
 /* The deck fits the screen, so the page itself never scrolls away from the top deck. */
 html:has(.deck), html:has(.deck) body { overflow: hidden; }
+.dd-rs.l { top: 36px; bottom: 12px; left: -2px; width: 8px; cursor: ew-resize; }
+.dd-rs.lb { left: -2px; bottom: -2px; width: 16px; height: 16px; cursor: nesw-resize; }
