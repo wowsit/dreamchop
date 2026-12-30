@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
 import RegionsPlugin, { type Region } from 'wavesurfer.js/plugins/regions'
-import { PAD_COLORS, currentSong, fmtTime, useMedia, useSong, useStore } from '../store'
+import { DREAM_CANVAS, PAD_COLORS, currentSong, fmtTime, useMedia, useSong, useStore } from '../store'
 
 type Chop = { start: number; end: number }
 import { detectHits, snapCut } from '../audio/onsets'
@@ -12,6 +12,9 @@ import * as Tone from 'tone'
 import { combine, secondsToBeats, soundSeconds } from '../project/sound'
 import { renderSound } from '../audio/renderSound'
 import { getMaster, stopAllPads, wake } from '../audio/engine'
+import { zoneWave } from '../ui/wave'
+import { Knob } from './Knob'
+import './Picker.css'
 
 /** Lengths the − / + buttons step through, in beats. */
 const LENGTHS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]
@@ -21,9 +24,9 @@ const fmtBeats = (b: number) => {
 }
 
 const BAR_CSS = `.bar-grid { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
-.bar-grid.beats { background: repeating-linear-gradient(to right, rgba(38, 35, 47, 0.07) 0 1px, transparent 1px var(--beat)); background-position-x: var(--phase); }
-.bar-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid rgba(38, 35, 47, 0.14); font-size: 0; }
-.bar-line.labeled { border-left-color: rgba(38, 35, 47, 0.32); font-size: 10px; font-weight: 600; color: #5a5666; padding-left: 3px; line-height: 16px; }`
+.bar-grid.beats { background: repeating-linear-gradient(to right, #3A2A5E12 0 1px, transparent 1px var(--beat)); background-position-x: var(--phase); }
+.bar-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid #3A2A5E24; font-size: 0; }
+.bar-line.labeled { border-left-color: #B9A2DB; font: 700 10px/16px Orbitron, 'M PLUS Rounded 1c', sans-serif; color: #3A2A5E; padding-left: 3px; }`
 
 /** Bar lines (with numbers) over the waveform, lined up with the song's first hit. */
 /** Where the song's first hit is (looked up once per song, it takes a moment). */
@@ -122,6 +125,14 @@ export function Picker() {
     return secondsToBeats(soundSeconds(c.end - c.start, combine(song.sound, c.sound), song.bpm, project.bpm), project.bpm)
   })
 
+  // The part's piece of the wave turns ink on the pad's color.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      if (ws.current?.getDuration()) ws.current.setOptions({})
+    })
+    return () => cancelAnimationFrame(id)
+  }, [range])
+
   // Opening the song view silences the pad that was playing.
   useEffect(() => stopAllPads(), [])
 
@@ -131,10 +142,12 @@ export function Picker() {
     const w = WaveSurfer.create({
       container: box.current,
       height: 220,
-      waveColor: '#c9c6d3',
-      progressColor: '#8f8a9e',
-      cursorColor: '#26232f',
-      cursorWidth: 1,
+      waveColor: DREAM_CANVAS.waveQuiet,
+      progressColor: 'transparent',
+      cursorColor: DREAM_CANVAS.ink,
+      cursorWidth: 2,
+      // Filled and mirrored: ink on the pad's color inside the part, quiet lavender outside.
+      renderFunction: zoneWave(() => source.buffer, () => rangeRef.current, () => PAD_COLORS[pad]),
       barWidth: 2,
       barGap: 1,
       barRadius: 2,
@@ -169,7 +182,6 @@ export function Picker() {
     const spotlight = (r: Region) => {
       const e = r.element
       if (!e) return
-      e.style.boxShadow = '0 0 0 100000px rgba(244, 242, 238, 0.55)'
       e.style.outline = 'none'
       e.style.zIndex = '2'
     }
@@ -201,12 +213,12 @@ export function Picker() {
         const label = document.createElement('span')
         label.className = 'pick-label'
         label.textContent = String(j + 1)
-        const r = reg.addRegion({ id: `other-${j}`, start: p.start, end: p.end, color: `${PAD_COLORS[j]}66`, drag: false, resize: false, content: label })
+        const r = reg.addRegion({ id: `other-${j}`, start: p.start, end: p.end, color: `${PAD_COLORS[j]}40`, drag: false, resize: false, content: label })
         if (r.element) r.element.style.pointerEvents = 'none'
       })
       const mine = picks[pad]
       if (mine) {
-        sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: `${PAD_COLORS[pad]}26`, drag: false })
+        sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: 'transparent', drag: false })
         spotlight(sel.current)
         // The whole part in view, big enough to edit without zooming first.
         zm.fitRange(mine.start, mine.end)
@@ -257,7 +269,7 @@ export function Picker() {
     const channels = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c))
     setEdges.current = (start, end) => {
       if (end - start < 0.02) return
-      if (!sel.current) sel.current = reg.addRegion({ id: 'sel', start, end, color: `${PAD_COLORS[pad]}26`, drag: false })
+      if (!sel.current) sel.current = reg.addRegion({ id: 'sel', start, end, color: 'transparent', drag: false })
       else sel.current.setOptions({ start, end })
       spotlight(sel.current)
       setRange({ start, end })
@@ -529,8 +541,8 @@ export function Picker() {
     <div className="picker-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="picker panel" role="dialog" aria-label={`Choose a part for pad ${pad + 1}`}>
         <div className="picker-head">
-          <span className="swatch" style={{ background: PAD_COLORS[pad] }} />
-          <b>Pad {pad + 1}</b>
+          <span className="swatch picker-swatch" style={{ background: PAD_COLORS[pad] }} />
+          <b className="picker-title">Pad {pad + 1}</b>
           <span className="muted song">{song.name}</span>
           <div className="spacer" />
           <div className="segmented small" aria-label="Zoom">
@@ -594,29 +606,49 @@ export function Picker() {
           <button className="icon-btn" onClick={listen} aria-label={playing ? 'Pause' : 'Play'} title="Space">
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
-          <label className="speed-ctl" title="Listen slower (only here, the pad stays the same). Double click: normal speed">
-            <input type="range" min={od ? 0.1 : 0.25} max={od ? 2.5 : 1} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} onDoubleClick={() => setSpeed(1)} aria-label="Listening speed" />
-            <span className="mono">{Math.round(speed * 100)}%</span>
-          </label>
-          <span className="mono muted range-read">
-            {range ? `${fmtTime(range.start)} – ${fmtTime(range.end)} · ${(range.end - range.start).toFixed(2)}s` : '–'}
-          </span>
+          <div className="speed-ctl">
+            <Knob
+              label="Speed"
+              min={od ? 0.1 : 0.25}
+              max={od ? 2.5 : 1}
+              step={0.05}
+              def={1}
+              value={speed}
+              title="Listen slower (only here, the pad stays the same). Double click: normal speed"
+              format={(v) => `${Math.round(v * 100)}%`}
+              onChange={setSpeed}
+            />
+          </div>
+          <div className="dd-lcd range-read" aria-live="polite">
+            <div>
+              <small>Start</small>
+              {range ? fmtTime(range.start) : '–'}
+            </div>
+            <div>
+              <small>End</small>
+              {range ? fmtTime(range.end) : '–'}
+            </div>
+            <div>
+              <small>Part</small>
+              {range ? `${(range.end - range.start).toFixed(2)} s` : '–'}
+            </div>
+          </div>
           {(
             <div className={`len-ctl ${range ? '' : 'off'}`} title="How long the part plays. Longer stretches it out, shorter squeezes it; the pitch stays the same.">
               <span className="muted">Length</span>
-              <button className="icon-btn small" onClick={() => stepLength(-1)} aria-label="Shorter">
+              <button className="btn len-step" onClick={() => stepLength(-1)} aria-label="Shorter">
                 −
               </button>
               <span className={`len-val mono ${lengthTo !== null ? 'set' : ''}`}>{range ? fmtBeats(lengthTo ?? naturalBeats(range)) : '–'}</span>
-              <button className="icon-btn small" onClick={() => stepLength(1)} aria-label="Longer">
+              <button className="btn len-step" onClick={() => stepLength(1)} aria-label="Longer">
                 +
               </button>
               {(
                 <>
-                  <button className="icon-btn small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={hearLength} aria-label={lenPlaying ? 'Stop' : 'Hear it at this length'} title="Hear it at this length">
+                  <button className="btn len-step" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={hearLength} aria-label={lenPlaying ? 'Stop' : 'Hear it at this length'} title="Hear it at this length">
                     {lenPlaying ? <PauseIcon /> : <PlayIcon />}
                   </button>
-                  <button className="btn ghost small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={() => setLengthTo(null)} title="Back to its own length">
+                  <button className="btn small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={() => setLengthTo(null)} title="Back to its own length">
                     As is
                   </button>
                 </>
@@ -626,15 +658,15 @@ export function Picker() {
           <div className="spacer" />
           {advanced && (
             <>
-              <button className="btn ghost" onClick={snapToBeats} disabled={!range || !song.bpm} title={song.bpm ? 'Move the start and end to the nearest beat' : 'The tempo of this song is not known'}>
+              <button className="btn" onClick={snapToBeats} disabled={!range || !song.bpm} title={song.bpm ? 'Move the start and end to the nearest beat' : 'The tempo of this song is not known'}>
                 Snap to beats
               </button>
-              <button className="btn ghost" onClick={fitToSounds} disabled={!range} title="Move the start and end to the nearest sound starts">
+              <button className="btn" onClick={fitToSounds} disabled={!range} title="Move the start and end to the nearest sound starts">
                 Fit to sounds
               </button>
             </>
           )}
-          <button className="btn ghost" onClick={close}>
+          <button className="btn" onClick={close}>
             Cancel
           </button>
           <button className="btn solid" onClick={confirm} disabled={!range} title="Enter">
@@ -707,14 +739,14 @@ function StretchView({ buffer, range, seconds, bpm, pps, scroll, width, color }:
     const left = Math.max(0, Math.floor(x0))
     const right = Math.min(width, Math.ceil(x1))
     if (right <= left) return
-    g.fillStyle = `${color}33`
+    g.fillStyle = color
     g.fillRect(left, 0, right - left, H)
     // Waveform: each pixel of the result shows the matching bit of the part.
     const data = buffer.getChannelData(0)
     const sr = buffer.sampleRate
     const len = range.end - range.start
     const k = len / seconds
-    g.fillStyle = color
+    g.fillStyle = DREAM_CANVAS.wave
     for (let x = left; x < right; x++) {
       const u0 = (x - x0) / pps
       const a = Math.floor((range.start + u0 * k) * sr)
@@ -740,14 +772,14 @@ function StretchView({ buffer, range, seconds, bpm, pps, scroll, width, color }:
       if (x < -1 || x > width + 1) continue
       const bar = n % 4 === 0
       if (!bar && !showBeats) continue
-      g.fillStyle = bar ? 'rgba(38,35,47,0.55)' : 'rgba(38,35,47,0.18)'
+      g.fillStyle = bar ? DREAM_CANVAS.bar : DREAM_CANVAS.beat
       g.fillRect(Math.round(x), 0, 1, H)
       if (bar && (beatPx * 4 >= 22 || n % 16 === 0)) {
-        g.fillStyle = 'rgba(38,35,47,0.75)'
+        g.fillStyle = DREAM_CANVAS.ink
         g.fillText(String(n / 4 + 1), Math.round(x) + 3, 10)
       }
     }
-    g.fillStyle = color
+    g.fillStyle = DREAM_CANVAS.ink
     if (x1 >= 0 && x1 <= width) g.fillRect(Math.round(x1) - 1, 0, 2, H)
   }, [buffer, range, seconds, bpm, pps, scroll, width, color])
   return <canvas ref={ref} className="stretch-view" style={{ width }} aria-hidden />
