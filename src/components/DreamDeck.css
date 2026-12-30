@@ -102,8 +102,6 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
   border: 0; border-radius: 0; box-shadow: none; margin: 0; background: transparent; min-height: 100%; box-sizing: border-box; padding: 12px;
 }
 .dd-body > .playlist-panel { padding: 0; display: flex; flex-direction: column; height: 100%; }
-.dd-body > .playlist-panel > .pl-toolbar { padding: 8px 12px 0; }
-.dd-body > .playlist-panel > .pl-toolbar > h2 { display: none; }
 .dd-body > .playlist-panel > .pl-scroll { flex: 1 1 0; max-height: none; min-height: 80px; }
 
 /* ---------- outline of a closed window ---------- */
@@ -191,3 +189,7 @@ html:has(.deck), html:has(.deck) body { overflow: hidden; }
 .tb-output .dd-cell > span:first-child { display: block; grid-column: 2; grid-row: 1; align-self: end; font-size: 12px; font-weight: 600; }
 .tb-output .dd-cell > span:last-child { grid-column: 2; grid-row: 2; align-self: start; font-size: 13px; font-weight: 800; min-width: 72px; }
 .tb-meters .dd-meter { height: 56px; width: 10px; }
+/* A window that names what it shows (Pad settings: "■ Pad 8") hides its general title; the title part never gets squeezed away. */
+.dd-head:has(.dd-title-extra:not(:empty)) h2 { display: none; }
+.dd-title-extra { flex: 0 0 auto; }
+.dd-tools { min-width: 0; flex-shrink: 1; overflow-x: auto; scrollbar-width: none; }

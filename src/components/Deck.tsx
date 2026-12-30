@@ -242,8 +242,8 @@ function Window({ def, spot, children, fixed, onClose }: { def: WinDef; spot: Sp
     <section className={`dd-window bg-${def.bg} ${full ? 'full' : ''}`} style={fixed ? undefined : { height: spot.h }} data-win={def.id} aria-label={def.title}>
       <div
         className="dd-head"
-        onPointerDown={(e) => !(e.target as HTMLElement).closest('button') && grab(e)}
-        onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && !fixed && useDeck.getState().toggleFull(def.id)}
+        onPointerDown={(e) => !(e.target as HTMLElement).closest('button, input, select, textarea, [contenteditable]') && grab(e)}
+        onDoubleClick={(e) => !(e.target as HTMLElement).closest('button, input, select, textarea, [contenteditable]') && !fixed && useDeck.getState().toggleFull(def.id)}
       >
         {fixed && onClose && <button className="dd-light" onClick={onClose} aria-label={`Close ${def.title}`} title="Close">
             <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
