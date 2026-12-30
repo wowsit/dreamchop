@@ -77,11 +77,13 @@ function stopVoice(v: Voice, at?: number) {
  * Every hit gets its own source: a shared player would move the stop of the previous hit when the
  * next one is scheduled, so hits would ring over each other. A new hit cuts the previous one.
  */
-type HitOpts = { take?: Take; offset?: number; gain?: number; fadeIn?: number; fadeOut?: number }
-function startVoice(v: Voice, at: number, duration?: number, o: HitOpts = {}) {
+type HitOpts = { take?: Take; offset?: number; gain?: number; fadeIn?: number; fadeOut?: number; poly?: boolean }
+/** Piano notes: they ring together instead of cutting each other, so they are tracked here. */
+const polySources = new Set<Tone.ToneBufferSource>()
+function startVoice(v: Voice, at: number, duration?: number, o: HitOpts = {}): Tone.ToneBufferSource {
   const pl = v.player!
   const take = o.take ?? pl
-  stopVoice(v, at)
+  if (!o.poly) stopVoice(v, at)
   // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
   const src = new Tone.ToneBufferSource({ url: take.buffer, playbackRate: take.rate, fadeIn: o.fadeIn || FADE_IN, fadeOut: o.fadeOut || FADE_OUT })
   let gain: Tone.Gain | null = null
@@ -90,6 +92,7 @@ function startVoice(v: Voice, at: number, duration?: number, o: HitOpts = {}) {
     src.connect(gain)
   } else src.connect(pl.vol)
   src.onended = () => {
+    polySources.delete(src)
     src.dispose()
     gain?.dispose()
   }
@@ -98,7 +101,9 @@ function startVoice(v: Voice, at: number, duration?: number, o: HitOpts = {}) {
   const natural = at + take.buffer.duration / take.rate - off
   const end = duration !== undefined && isFinite(duration) ? Math.min(natural, at + Math.max(0.01, duration)) : natural
   if (end < natural) src.stop(end)
-  pl.last = { src, end }
+  if (o.poly) polySources.add(src)
+  else pl.last = { src, end }
+  return src
 }
 
 function voiceFor(songId: Id, pad: number): Voice | null {
@@ -198,6 +203,8 @@ export function stopAllPads() {
     v.token++
     stopVoice(v)
   }
+  for (const s of polySources) if (s.state === 'started') s.stop()
+  polySources.clear()
 }
 
 /** The pad's sound at a hit's pitch (rendered once, then reused). */
@@ -232,13 +239,14 @@ export async function prepareHits(songId: Id, hits: Hit[]) {
 }
 
 /** Play one hit of a take at a time, for a duration (seconds), with its volume, pitch, trim and fades. */
-export function playHit(songId: Id, h: Hit, time: number, duration: number) {
+/** poly: a piano note, it rings on under the next note instead of being cut by it. */
+export function playHit(songId: Id, h: Hit, time: number, duration: number, poly = false) {
   const v = voiceFor(songId, h.pad)
   if (!v) return
-  const token = ++v.token
+  const token = poly ? v.token : ++v.token
   const go = (take?: Take) => {
     if (!v.player || v.dead || token !== v.token) return
-    startVoice(v, Math.max(time, Tone.now()), duration, { take, offset: h.trim, gain: h.gain, fadeIn: h.fadeIn, fadeOut: h.fadeOut })
+    startVoice(v, Math.max(time, Tone.now()), duration, { take, offset: h.trim, gain: h.gain, fadeIn: h.fadeIn, fadeOut: h.fadeOut, poly })
   }
   if (h.pitch || h.ext) {
     const ready = v.ready2.get(takeKey(h))
@@ -246,4 +254,52 @@ export function playHit(songId: Id, h: Hit, time: number, duration: number) {
     else void v.ready.then(() => pitchedTake(v, songId, h.pad, h)).then(go, () => {})
   } else if (v.player) go()
   else v.ready.then(() => go(), () => {})
+}
+
+// ---------- piano ----------
+
+/**
+ * Play a pad at a pitch now, for as long as it is held: call the returned function to let go.
+ * Uses the properly pitched render when it is ready; until then the sound is sped up or slowed down
+ * (tape style), so a key never waits for a render.
+ */
+export function playNote(bank: Id, pad: number, semitones: number): () => void {
+  const v = voiceFor(bank, pad)
+  if (!v) return () => {}
+  let src: Tone.ToneBufferSource | null = null
+  let gone = false
+  const go = () => {
+    if (gone || !v.player || v.dead) return
+    const take = semitones ? v.ready2.get(takeKey({ pitch: semitones })) ?? { buffer: v.player.buffer, rate: v.player.rate * Math.pow(2, semitones / 12) } : undefined
+    src = startVoice(v, Tone.now(), undefined, { take, poly: true })
+    if (semitones) void pitchedTake(v, bank, pad, { pitch: semitones }).catch(() => {})
+  }
+  void wake().then(() => (v.player ? go() : v.ready.then(go, () => {})))
+  emit(padKey(bank, pad))
+  return () => {
+    gone = true
+    const s = src as Tone.ToneBufferSource | null
+    if (s && s.state === 'started') {
+      const t = Tone.now()
+      s.fadeOut = 0.06
+      s.stop(t)
+    }
+  }
+}
+
+/** Render a pad's notes ahead of time (one at a time, nearest to the pad's own note first). */
+export async function prepareNotes(bank: Id, pad: number, low: number, high: number) {
+  await wake()
+  const v = voiceFor(bank, pad)
+  if (!v) return
+  await v.ready.catch(() => {})
+  const order: number[] = []
+  for (let d = 1; d <= Math.max(-low, high); d++) {
+    if (d <= high) order.push(d)
+    if (-d >= low) order.push(-d)
+  }
+  for (const n of order) {
+    if (v.dead) return
+    await pitchedTake(v, bank, pad, { pitch: n }).catch(() => {})
+  }
 }

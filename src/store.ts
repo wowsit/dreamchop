@@ -187,6 +187,8 @@ type State = {
   patternId: Id | null
   /** The take editor is open (for the pattern above). */
   takeEditor: boolean
+  /** The piano take open in the piano window (null = closed). */
+  piano: Id | null
   /** The clip open in the chop window. */
   chopClip: Id | null
   /** Beats left in the count-in (0 = none). */
@@ -238,6 +240,7 @@ export const useStore = create<State>((set, get) => ({
   kitPick: null,
   patternId: null,
   takeEditor: false,
+  piano: null,
   chopClip: null,
   countIn: 0,
   playhead: 0,

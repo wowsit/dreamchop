@@ -39,6 +39,7 @@ export function gapToNext(p: Pattern, h: Hit): number {
   let best = Infinity
   for (const x of p.hits) {
     if (x.pad !== h.pad || x.id === h.id) continue
+    if (p.piano && (x.pitch ?? 0) !== (h.pitch ?? 0)) continue // piano notes only cut the same note
     const d = p.length > 0 ? ((x.beat - h.beat + p.length) % p.length) || p.length : x.beat - h.beat
     if (d > 1e-6 && d < best) best = d
   }

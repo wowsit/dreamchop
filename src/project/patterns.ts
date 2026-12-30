@@ -43,6 +43,17 @@ export function newPattern(bank: Id, bars = 1, beatsPerBar = 4, kind = 'Take'): 
   return id
 }
 
+/** A new piano take that plays one pad as notes, and opens it. */
+export function newPianoTake(bank: Id, pad: number, bars = 2, beatsPerBar = 4): Id {
+  const id = uid()
+  st().update((p) => {
+    const n = p.patterns.filter((x) => x.piano).length + 1
+    p.patterns.push({ id, name: `Piano ${n}`, color: PAD_COLORS[pad % PAD_COLORS.length], bank, length: bars * beatsPerBar, hits: [], piano: { pad } })
+  })
+  st().set({ patternId: id, piano: id })
+  return id
+}
+
 export function patternById(id: Id | null): Pattern | undefined {
   return id ? st().project.patterns.find((x) => x.id === id) : undefined
 }

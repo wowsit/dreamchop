@@ -22,7 +22,9 @@ export const WINDOWS: WinDef[] = [
 ]
 /** Shown only while you work on one clip; it takes no spot and leaves no outline. */
 export const CLIP_WIN: WinDef = { id: 'clip', title: 'Clip', group: 'Arrange', bg: 'surface', icon: 'M2 4h12v8H2zM5 4v8' }
-export const winDef = (id: string) => WINDOWS.find((w) => w.id === id) ?? (id === 'clip' ? CLIP_WIN : undefined)
+/** The piano roll: opens over the deck like the clip window. */
+export const PIANO_WIN: WinDef = { id: 'piano', title: 'Piano', group: 'Play', bg: 'surface', icon: 'M2 3h12v10H2zM5 3v6M8 3v6M11 3v6M5 9v4M8 9v4M11 9v4' }
+export const winDef = (id: string) => WINDOWS.find((w) => w.id === id) ?? (id === 'clip' ? CLIP_WIN : id === 'piano' ? PIANO_WIN : undefined)
 
 /** A spot: a window, or the outline a closed window left (slot). w in columns (1..12), h in px. */
 export type Spot = { id: string; w: number; h: number; slot?: boolean }

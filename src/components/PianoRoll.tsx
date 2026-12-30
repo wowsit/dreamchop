@@ -1,0 +1,575 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { PAD_COLORS, useStore, type Hit, type Id } from '../store'
+import { resolvePad } from '../project/sound'
+import * as pat from '../project/patterns'
+import * as pn from '../project/piano'
+import { playNote, prepareNotes } from '../audio/engine'
+import { patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
+import { stopPlaylist } from '../audio/transport'
+import { PlayIcon, StopIcon } from './Waveform'
+import { WinTools } from './Deck'
+import './PianoRoll.css'
+
+const ROW = 14
+const LOW = -36
+const HIGH = 36
+const BPB = 4
+const GRIDS: { v: number; name: string }[] = [
+  { v: 4, name: 'Bar' },
+  { v: 1, name: '1/4' },
+  { v: 0.5, name: '1/8' },
+  { v: 1 / 3, name: '1/8 T' },
+  { v: 0.25, name: '1/16' },
+  { v: 1 / 6, name: '1/16 T' },
+  { v: 0.125, name: '1/32' },
+]
+
+/** Computer keys as two piano rows (by key position, so it works on QWERTZ too): Z… is the lower octave, Q… the upper. */
+const KEYMAP: Record<string, number> = {
+  KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6, KeyB: 7, KeyH: 8, KeyN: 9, KeyJ: 10, KeyM: 11, Comma: 12, KeyL: 13, Period: 14,
+  KeyQ: 12, Digit2: 13, KeyW: 14, Digit3: 15, KeyE: 16, KeyR: 17, Digit5: 18, KeyT: 19, Digit6: 20, KeyY: 21, Digit7: 22, KeyU: 23, KeyI: 24, Digit9: 25, KeyO: 26, Digit0: 27, KeyP: 28,
+}
+
+const typing = (el: EventTarget | null) => {
+  const e = el as HTMLElement | null
+  return !!e && (e.isContentEditable || (e.tagName === 'INPUT' && (e as HTMLInputElement).type !== 'range' && (e as HTMLInputElement).type !== 'checkbox') || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT')
+}
+
+type Drag =
+  | { kind: 'move' | 'size'; x0: number; n0: number; base: Hit[]; key: string; lastN: number }
+  | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; add: Set<Id> }
+  | { kind: 'erase'; key: string }
+
+export function PianoRoll() {
+  const id = useStore((s) => s.piano)
+  const take = useStore((s) => s.project.patterns.find((x) => x.id === s.piano))
+  const project = useStore((s) => s.project)
+  const playing = useStore((s) => s.playing)
+  const [chord, setChord] = useState('single')
+  const [grid, setGrid] = useState(0.25)
+  const [ppb, setPpb] = useState(56) // pixels per beat
+  const [sel, setSel] = useState<Set<Id>>(new Set())
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  const [held, setHeld] = useState<Set<number>>(new Set())
+  const [octave, setOctave] = useState(-12)
+  const [rec, setRec] = useState(false)
+  const lastLen = useRef(1)
+  const drag = useRef<Drag | null>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const gridEl = useRef<HTMLDivElement>(null)
+  const headEl = useRef<HTMLDivElement>(null)
+
+  const bank = take?.bank
+  const pad = take?.piano?.pad ?? 0
+  const root = take?.piano?.root ?? 0
+  const scale = take?.piano?.scale ?? 'off'
+  const length = take?.length ?? BPB
+  const hits = useMemo(() => take?.hits ?? [], [take])
+  const running = playing && runningPatternId() === id
+
+  // The take's sound: render the nearby notes ahead of time, so keys play the real pitch quickly.
+  const padSig = bank ? JSON.stringify(resolvePad(project, bank, pad)?.patches ?? null) : ''
+  useEffect(() => {
+    if (bank) void prepareNotes(bank, pad, -12, 12)
+  }, [bank, pad, padSig])
+
+  // Start with the pad's own note in the middle of the view.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el) el.scrollTop = (HIGH - 6) * ROW - el.clientHeight / 2
+  }, [id])
+
+  // Playhead.
+  useEffect(() => {
+    if (!running) return
+    let raf = 0
+    const tick = () => {
+      const b = patternPosition()
+      if (headEl.current) {
+        headEl.current.style.display = b === null ? 'none' : 'block'
+        if (b !== null) headEl.current.style.transform = `translateX(${b * ppb}px)`
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      if (headEl.current) headEl.current.style.display = 'none'
+    }
+  }, [running, ppb])
+
+  const edit = (recipe: (p: NonNullable<typeof take>) => void, key?: string) => id && pat.updatePattern(id, recipe, key)
+  const setPiano = (patch: Partial<{ pad: number; root: number; scale: string }>) =>
+    edit((p) => {
+      p.piano = { ...(p.piano ?? { pad: 0 }), ...patch }
+      if (patch.pad !== undefined) for (const h of p.hits) h.pad = patch.pad
+    })
+  /** The selected notes, or every note when none is selected. */
+  const target = () => (sel.size ? hits.filter((h) => sel.has(h.id)) : hits)
+  /** Replace some notes with changed ones (same ids) and add new ones. */
+  const apply = (changed: Hit[], removeIds: Id[] = [], key?: string) =>
+    edit((p) => {
+      const byId = new Map(changed.map((h) => [h.id, h]))
+      p.hits = p.hits.filter((h) => !removeIds.includes(h.id)).map((h) => byId.get(h.id) ?? h)
+      for (const h of changed) if (!p.hits.some((x) => x.id === h.id)) p.hits.push(h)
+      for (const h of p.hits) h.beat = Math.max(0, h.beat)
+      p.hits.sort((a, b) => a.beat - b.beat)
+      const end = Math.max(0, ...p.hits.map((h) => h.beat + (h.length ?? 0)))
+      if (end > p.length + 1e-6) p.length = Math.ceil(end / BPB) * BPB
+    }, key)
+
+  const audition = (n: number, beats = 0.5) => {
+    if (!bank) return
+    const stop = playNote(bank, pad, n)
+    setTimeout(stop, Math.max(120, Math.min(1500, (beats * 60000) / project.bpm)))
+  }
+
+  // Live playing (and recording while the take plays) from the computer keyboard. While the piano is
+  // open its keys come first: you don't play pads and piano at the same time.
+  const live = useRef(new Map<string, { stops: (() => void)[]; recIds: Id[]; beat: number }>())
+  const state = useRef({ hits, sel, grid, octave, chord, root, scale, bank, pad, rec, running, length })
+  state.current = { hits, sel, grid, octave, chord, root, scale, bank, pad, rec, running, length }
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (typing(e.target)) return
+      const s = state.current
+      const ctrl = e.ctrlKey || e.metaKey
+      const k = e.key
+      if (ctrl && k.toLowerCase() === 'a') {
+        e.preventDefault()
+        e.stopPropagation()
+        return setSel(new Set(s.hits.map((h) => h.id)))
+      }
+      if (ctrl && k.toLowerCase() === 'b') {
+        e.preventDefault()
+        e.stopPropagation()
+        const copies = pn.duplicate(s.hits.filter((h) => s.sel.has(h.id)), s.grid)
+        if (copies.length) {
+          apply(copies)
+          setSel(new Set(copies.map((h) => h.id)))
+        }
+        return
+      }
+      if (ctrl || e.altKey) return
+      if ((k === 'Delete' || k === 'Backspace') && s.sel.size) {
+        e.preventDefault()
+        e.stopPropagation()
+        apply([], [...s.sel])
+        return setSel(new Set())
+      }
+      if ((k === 'ArrowUp' || k === 'ArrowDown') && s.sel.size) {
+        e.preventDefault()
+        e.stopPropagation()
+        return apply(pn.transpose(s.hits.filter((h) => s.sel.has(h.id)), (k === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1)), [], 'piano-arrows')
+      }
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && s.sel.size) {
+        e.preventDefault()
+        e.stopPropagation()
+        const d = (k === 'ArrowRight' ? 1 : -1) * s.grid
+        return apply(s.hits.filter((h) => s.sel.has(h.id)).map((h) => ({ ...h, beat: h.beat + d })), [], 'piano-arrows')
+      }
+      if (k === 'Escape' && s.sel.size) {
+        e.stopPropagation()
+        return setSel(new Set())
+      }
+      if (e.code === 'Minus' || e.code === 'Equal') {
+        e.preventDefault()
+        e.stopPropagation()
+        return setOctave((o) => Math.max(-36, Math.min(24, o + (e.code === 'Equal' ? 12 : -12))))
+      }
+      const off = KEYMAP[e.code]
+      if (off === undefined || !s.bank) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.repeat || live.current.has(e.code)) return
+      const notes = pn.chordNotes(s.scale !== 'off' ? pn.snapToScale(s.octave + off, s.root, s.scale) : s.octave + off, s.chord, s.root, s.scale)
+      const stops = notes.map((n) => playNote(s.bank!, s.pad, n))
+      setHeld((h) => new Set([...h, ...notes]))
+      let recIds: Id[] = []
+      const pos = s.rec && s.running ? patternPosition() : null
+      if (pos !== null) {
+        const beat = Math.round(pos / s.grid) * s.grid % s.length
+        const added = notes.map((n) => ({ id: crypto.randomUUID(), pad: s.pad, beat, pitch: n, length: s.grid }))
+        recIds = added.map((h) => h.id)
+        apply(added, [], `piano-rec-${e.code}`)
+        live.current.set(e.code, { stops, recIds, beat })
+        return
+      }
+      live.current.set(e.code, { stops, recIds, beat: 0 })
+    }
+    const up = (e: KeyboardEvent) => {
+      const l = live.current.get(e.code)
+      if (!l) return
+      e.stopPropagation()
+      live.current.delete(e.code)
+      l.stops.forEach((f) => f())
+      const s = state.current
+      const off = KEYMAP[e.code]
+      if (off !== undefined) {
+        const notes = pn.chordNotes(s.scale !== 'off' ? pn.snapToScale(s.octave + off, s.root, s.scale) : s.octave + off, s.chord, s.root, s.scale)
+        setHeld((h) => new Set([...h].filter((n) => !notes.includes(n))))
+      }
+      const pos = l.recIds.length ? patternPosition() : null
+      if (pos !== null && id) {
+        let len = pos - l.beat
+        if (len < 0) len += s.length
+        len = Math.max(s.grid, Math.round(len / s.grid) * s.grid)
+        pat.updatePattern(id, (p) => {
+          for (const h of p.hits) if (l.recIds.includes(h.id)) h.length = len
+        }, `piano-rec-${e.code}`)
+        useStore.getState().endGesture()
+      }
+    }
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
+    return () => {
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
+      for (const l of live.current.values()) l.stops.forEach((f) => f())
+      live.current.clear()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+
+  if (!take || !take.piano || !bank) return null
+
+  const pads = Array.from({ length: 16 }, (_, i) => ({ i, r: resolvePad(project, bank, i) })).filter((x) => x.r)
+  const width = Math.max(length, BPB) * ppb
+  const rows = HIGH - LOW + 1
+  const color = PAD_COLORS[pad % PAD_COLORS.length]
+
+  const at = (e: { clientX: number; clientY: number }) => {
+    const r = gridEl.current!.getBoundingClientRect()
+    const x = e.clientX - r.left
+    const y = e.clientY - r.top
+    return { x, y, beat: Math.max(0, x / ppb), n: HIGH - Math.floor(y / ROW) }
+  }
+
+  const onDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.button !== 2) return
+    const p = at(e)
+    const noteEl = (e.target as HTMLElement).closest('[data-note]') as HTMLElement | null
+    const hid = noteEl?.dataset.note
+    gridEl.current!.setPointerCapture(e.pointerId)
+    if (e.button === 2) {
+      if (hid) apply([], [hid], 'piano-erase')
+      drag.current = { kind: 'erase', key: 'piano-erase' }
+      return
+    }
+    if (hid) {
+      const h = hits.find((x) => x.id === hid)!
+      let next = sel
+      if (e.shiftKey) {
+        next = new Set(sel)
+        if (next.has(hid)) next.delete(hid)
+        else next.add(hid)
+      } else if (!sel.has(hid)) next = new Set([hid])
+      setSel(next)
+      const r = noteEl!.getBoundingClientRect()
+      const kind = e.clientX > r.right - 7 ? 'size' : 'move'
+      drag.current = { kind, x0: p.beat, n0: p.n, base: hits.filter((x) => next.has(x.id)), key: `piano-${kind}-${Date.now()}`, lastN: 0 }
+      if (kind === 'move') audition(h.pitch ?? 0, h.length)
+      return
+    }
+    if (e.shiftKey || e.ctrlKey) {
+      drag.current = { kind: 'box', x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey ? new Set(sel) : new Set() }
+      return
+    }
+    // Place a note (or a whole chord) where you click.
+    const beat = Math.floor(p.beat / grid + 1e-6) * grid
+    const n = scale !== 'off' ? pn.snapToScale(p.n, root, scale) : p.n
+    const notes = pn.chordNotes(n, chord, root, scale).filter((x) => x >= LOW && x <= HIGH)
+    const added: Hit[] = notes.map((x) => ({ id: crypto.randomUUID(), pad, beat, pitch: x, length: lastLen.current }))
+    const key = `piano-add-${Date.now()}`
+    apply(added, [], key)
+    setSel(new Set(added.map((h) => h.id)))
+    drag.current = { kind: 'move', x0: p.beat, n0: p.n, base: added, key, lastN: 0 }
+    if (bank) {
+      const stops = notes.map((x) => playNote(bank, pad, x))
+      setTimeout(() => stops.forEach((f) => f()), Math.max(150, Math.min(1200, (lastLen.current * 60000) / project.bpm)))
+    }
+  }
+
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    const p = at(e)
+    if (d.kind === 'erase') {
+      const hid = ((document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('[data-note]') as HTMLElement | null)?.dataset.note
+      if (hid) apply([], [hid], d.key)
+      return
+    }
+    if (d.kind === 'box') {
+      d.x1 = p.x
+      d.y1 = p.y
+      const x = Math.min(d.x0, d.x1)
+      const y = Math.min(d.y0, d.y1)
+      const w = Math.abs(d.x1 - d.x0)
+      const h = Math.abs(d.y1 - d.y0)
+      setBox({ x, y, w, h })
+      const inside = hits.filter((n) => {
+        const nx = n.beat * ppb
+        const nw = (n.length ?? grid) * ppb
+        const ny = (HIGH - (n.pitch ?? 0)) * ROW
+        return nx + nw > x && nx < x + w && ny + ROW > y && ny < y + h
+      })
+      setSel(new Set([...d.add, ...inside.map((n) => n.id)]))
+      return
+    }
+    const dBeat = Math.round((p.beat - d.x0) / grid) * grid
+    if (d.kind === 'size') {
+      apply(d.base.map((h) => ({ ...h, length: Math.max(grid, (h.length ?? grid) + dBeat) })), [], d.key)
+      return
+    }
+    const dN = p.n - d.n0
+    apply(d.base.map((h) => ({ ...h, beat: Math.max(0, h.beat + dBeat), pitch: Math.max(LOW, Math.min(HIGH, (h.pitch ?? 0) + dN)) })), [], d.key)
+    if (dN !== d.lastN) {
+      d.lastN = dN
+      audition((d.base[0].pitch ?? 0) + dN, 0.4)
+    }
+  }
+
+  const onUp = () => {
+    const d = drag.current
+    drag.current = null
+    setBox(null)
+    if (!d) return
+    if (d.kind === 'move' || d.kind === 'size') {
+      const first = useStore.getState().project.patterns.find((x) => x.id === id)?.hits.find((h) => h.id === d.base[0]?.id)
+      if (first?.length) lastLen.current = first.length
+    }
+    useStore.getState().endGesture()
+  }
+
+  const onWheel = (e: React.WheelEvent) => {
+    if (e.ctrlKey) {
+      e.preventDefault()
+      setPpb((v) => Math.max(16, Math.min(240, v * (e.deltaY < 0 ? 1.15 : 1 / 1.15))))
+      return
+    }
+    if (!e.altKey) return
+    const hid = ((e.target as HTMLElement).closest('[data-note]') as HTMLElement | null)?.dataset.note
+    if (!hid) return
+    e.preventDefault()
+    const group = sel.has(hid) ? hits.filter((h) => sel.has(h.id)) : hits.filter((h) => h.id === hid)
+    const by = e.deltaY < 0 ? 1 : -1
+    apply(group.map((h) => ({ ...h, gain: Math.max(-24, Math.min(6, (h.gain ?? 0) + by)) })), [], 'piano-gain')
+  }
+
+  const tool = (fn: (hs: Hit[]) => Hit[], replace = false) => {
+    const t = target()
+    if (!t.length) return
+    const out = fn(t)
+    apply(out, replace ? t.map((h) => h.id) : [])
+    if (replace) setSel(new Set(out.map((h) => h.id)))
+  }
+
+  const keyDown = (n: number) => {
+    if (!bank) return
+    const notes = pn.chordNotes(n, chord, root, scale)
+    const stops = notes.map((x) => playNote(bank, pad, x))
+    setHeld(new Set(notes))
+    const end = () => {
+      stops.forEach((f) => f())
+      setHeld(new Set())
+      window.removeEventListener('pointerup', end)
+    }
+    window.addEventListener('pointerup', end)
+  }
+
+  const addProgression = (i: number) => {
+    const prog = pn.PROGRESSIONS[i]
+    if (!prog) return
+    const seventh = chord === 'scale7' || chord.endsWith('7')
+    const sc = scale === 'off' ? 'major' : scale
+    const start = sel.size ? Math.min(...hits.filter((h) => sel.has(h.id)).map((h) => h.beat)) : 0
+    const added = pn.progressionHits(pad, prog.degrees, root, sc, start, BPB, seventh)
+    apply(added)
+    setSel(new Set(added.map((h) => h.id)))
+    if (scale === 'off') setPiano({ scale: 'major' })
+  }
+
+  const scaleOn = scale !== 'off'
+  const beatBg = `repeating-linear-gradient(90deg, var(--grid-bar, #0003) 0 1px, transparent 1px ${ppb * BPB}px), repeating-linear-gradient(90deg, var(--grid-beat, #0001) 0 1px, transparent 1px ${ppb}px), repeating-linear-gradient(90deg, #00000008 0 1px, transparent 1px ${Math.max(4, ppb * grid)}px)`
+
+  return (
+    <div className="piano-roll" onContextMenu={(e) => e.preventDefault()}>
+      <WinTools win="piano" slot="title">
+        <span>{take.name}</span>
+      </WinTools>
+      <WinTools win="piano">
+        <button
+          className={`btn icon ${rec ? 'on' : ''}`}
+          onClick={() => setRec(!rec)}
+          aria-pressed={rec}
+          aria-label="Record from the keyboard"
+          title="Record: while the take plays, keys you press are written in"
+        >
+          <span className="pr-rec" aria-hidden />
+        </button>
+        <button
+          className="btn icon"
+          onClick={() => (running ? stopPlaylist() : togglePatternPlay(0, true, take.id))}
+          aria-label={running ? 'Stop' : 'Play'}
+          title={running ? 'Stop' : 'Play this take on a loop'}
+        >
+          {running ? <StopIcon /> : <PlayIcon />}
+        </button>
+      </WinTools>
+
+      <div className="pr-bar">
+        <label className="pr-field" title="Which sound the piano plays">
+          <span className="pr-dot" style={{ background: color }} />
+          <select className="select" value={pad} onChange={(e) => setPiano({ pad: Number(e.target.value) })} aria-label="Sound">
+            {pads.map(({ i, r }) => (
+              <option key={i} value={i}>
+                {r!.cut.name ?? `Pad ${i + 1}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <select className="select" value={chord} onChange={(e) => setChord(e.target.value)} aria-label="Chord" title="What one click or key places: a note or a whole chord. “Of the scale” picks the chord that fits the scale for each key.">
+          {Object.entries(pn.CHORDS).map(([k, c]) => (
+            <option key={k} value={k}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <span className="pr-group" title="Scale: its notes are lit, and new notes land on them">
+          <select className="select" value={root} onChange={(e) => setPiano({ root: Number(e.target.value) })} aria-label="Scale root" disabled={!scaleOn}>
+            {pn.NOTE_NAMES.map((n, i) => (
+              <option key={n} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select className="select" value={scale} onChange={(e) => setPiano({ scale: e.target.value })} aria-label="Scale">
+            {Object.entries(pn.SCALES).map(([k, s]) => (
+              <option key={k} value={k}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </span>
+        <select className="select" value="" onChange={(e) => addProgression(Number(e.target.value))} aria-label="Add chord progression" title="Add a chord progression, one chord per bar, in the scale">
+          <option value="" disabled>
+            Progression
+          </option>
+          {pn.PROGRESSIONS.map((p, i) => (
+            <option key={p.name} value={i}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <span className="pr-sep" />
+        <select className="select" value={grid} onChange={(e) => setGrid(Number(e.target.value))} aria-label="Grid" title="Grid: where notes snap to">
+          {GRIDS.map((g) => (
+            <option key={g.name} value={g.v}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+        <select className="select" value={length / BPB} onChange={(e) => edit((p) => void (p.length = Number(e.target.value) * BPB))} aria-label="Length in bars" title="How many bars the take has">
+          {[...new Set([1, 2, 4, 8, 16, length / BPB])].sort((a, b) => a - b).map((b) => (
+            <option key={b} value={b}>
+              {b} {b === 1 ? 'bar' : 'bars'}
+            </option>
+          ))}
+        </select>
+        <span className="pr-sep" />
+        <select
+          className="select"
+          value=""
+          onChange={(e) => tool((hs) => pn.arpeggiate(hs, grid, e.target.value as 'up' | 'down' | 'updown'), true)}
+          aria-label="Arpeggio"
+          title="Arpeggio: play the selected chords one note at a time, at the grid speed"
+        >
+          <option value="" disabled>
+            Arp
+          </option>
+          <option value="up">Up</option>
+          <option value="down">Down</option>
+          <option value="updown">Up and down</option>
+        </select>
+        <button className="btn small" onClick={() => tool((hs) => pn.strum(hs, Math.min(grid, 0.25) / 3))} title="Strum: the notes of each chord start one after another, like a guitar">
+          Strum
+        </button>
+        <button className="btn small" onClick={() => tool((hs) => pn.quantize(hs, grid))} title="Quantize: move the notes onto the grid">
+          Quantize
+        </button>
+        <button className="btn small" onClick={() => tool((hs) => pn.legato(hs, length))} title="Legato: every note lasts until the next one">
+          Legato
+        </button>
+        <button className="btn small" onClick={() => tool((hs) => pn.humanize(hs))} title="Humanize: small random changes in timing and volume, like a person playing">
+          Humanize
+        </button>
+        <button className="btn small" onClick={() => tool((hs) => pn.transpose(hs, -12))} aria-label="Octave down" title="Selected notes one octave down (arrow keys: one note, Shift: octave)">
+          −8va
+        </button>
+        <button className="btn small" onClick={() => tool((hs) => pn.transpose(hs, 12))} aria-label="Octave up" title="Selected notes one octave up">
+          +8va
+        </button>
+      </div>
+
+      <div className="pr-scroll" ref={scroller} onWheel={onWheel}>
+        <div className="pr-inner" style={{ width: width + 64, height: rows * ROW }}>
+          <div className="pr-keys" title="Click to hear · computer keys Z–M and Q–P play · − and = change the octave">
+            {Array.from({ length: rows }, (_, k) => {
+              const n = HIGH - k
+              const black = pn.isBlack(n - 0)
+              const out = scaleOn && !pn.inScale(n, root, scale)
+              return (
+                <div
+                  key={n}
+                  className={`pr-key ${black ? 'black' : ''} ${held.has(n) ? 'down' : ''} ${out ? 'out' : ''} ${n === 0 ? 'own' : ''} ${n >= octave && n <= octave + 28 ? 'kb' : ''}`}
+                  style={{ height: ROW }}
+                  onPointerDown={(e) => {
+                    e.preventDefault()
+                    keyDown(n)
+                  }}
+                >
+                  {((n % 12) + 12) % 12 === 0 && <span>{pn.noteName(n)}</span>}
+                </div>
+              )
+            })}
+          </div>
+          <div
+            className="pr-grid"
+            ref={gridEl}
+            style={{ width, height: rows * ROW, backgroundImage: beatBg }}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+          >
+            {Array.from({ length: rows }, (_, k) => {
+              const n = HIGH - k
+              const out = scaleOn && !pn.inScale(n, root, scale)
+              const isRoot = scaleOn && (((n - root) % 12) + 12) % 12 === 0
+              return <div key={n} className={`pr-row ${pn.isBlack(n) ? 'black' : ''} ${out ? 'out' : ''} ${isRoot ? 'root' : ''}`} style={{ top: k * ROW, height: ROW }} />
+            })}
+            <div className="pr-end" style={{ left: length * ppb }} />
+            {hits.map((h) => {
+              const n = h.pitch ?? 0
+              if (n < LOW || n > HIGH) return null
+              const g = h.gain ?? 0
+              return (
+                <div
+                  key={h.id}
+                  data-note={h.id}
+                  className={`pr-note ${sel.has(h.id) ? 'sel' : ''}`}
+                  style={{ left: h.beat * ppb, top: (HIGH - n) * ROW, width: Math.max(4, (h.length ?? grid) * ppb - 1), height: ROW - 1, '--c': color, opacity: Math.max(0.35, Math.min(1, 1 + g / 24)) } as React.CSSProperties}
+                  title={`${pn.noteName(n)}${g ? ` · ${g > 0 ? '+' : ''}${g.toFixed(0)} dB` : ''} · drag to move · right edge: length · right-click: delete · Alt + wheel: volume`}
+                >
+                  {(h.length ?? grid) * ppb > 26 && <span>{pn.noteName(n)}</span>}
+                </div>
+              )
+            })}
+            {box && <div className="pr-box" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
+            <div className="pr-head" ref={headEl} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

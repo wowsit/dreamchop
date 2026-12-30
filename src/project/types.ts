@@ -210,6 +210,8 @@ export type Pattern = {
   hits: Hit[]
   /** Set on beats made in the step sequencer. The hits are made from it. */
   seq?: Seq
+  /** Set on piano takes: every hit plays this pad, at its own pitch (semitones), and notes ring together. */
+  piano?: { pad: number; root?: number; scale?: string }
 }
 
 /** One step of a beat: how loud (0…1) and a roll (2–4 quick hits in the step). */

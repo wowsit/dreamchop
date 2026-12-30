@@ -78,7 +78,7 @@ function tick() {
       if (abs < from || abs >= horizon || abs < 0) continue
       if (justAdded.get(h.id) === k) continue
       // Plays until its own length, the end of its sound, or the next hit of the same pad.
-      playHit(p.bank, h, t0 + (abs - startOff) * bs, hitBeats(s.project, p, h) * bs)
+      playHit(p.bank, h, t0 + (abs - startOff) * bs, hitBeats(s.project, p, h) * bs, !!p.piano)
     }
   }
 }
@@ -175,7 +175,7 @@ export async function toggleRecording() {
   free = st.options.recBars === 0
   const existing = pat.patternById(st.patternId)
   // Free mode always starts a fresh pattern; loop mode layers onto the open one.
-  recId = free || !existing || existing.bank !== bank ? pat.newPattern(bank, Math.max(1, st.options.recBars || 1), BPB, 'Take') : existing.id
+  recId = free || !existing || existing.bank !== bank || existing.piano ? pat.newPattern(bank, Math.max(1, st.options.recBars || 1), BPB, 'Take') : existing.id
   if (free) pat.updatePattern(recId, (x) => void (x.length = 0), takeKey)
   startOff = 0
   useStore.setState({ recording: true })
@@ -187,12 +187,12 @@ export async function toggleRecording() {
 }
 
 /** Play the open pattern on a loop (no recording), optionally from a beat inside it. Alone = without the play-along choice. */
-export async function togglePatternPlay(from = 0, alone = false) {
+export async function togglePatternPlay(from = 0, alone = false, only?: Id) {
   const st = useStore.getState()
   if (st.playing) return stopPlaylist()
-  const bank = currentBank()
+  const bank = only ? pat.patternById(only)?.bank : currentBank()
   if (!bank) return
-  const id = patternForBank(bank)
+  const id = only ?? patternForBank(bank)
   const p = pat.patternById(id)
   if (!p || p.length <= 0) return
   await prepareHits(bank, p.hits)

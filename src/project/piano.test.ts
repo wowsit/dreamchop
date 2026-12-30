@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { arpeggiate, chordNotes, duplicate, humanize, inScale, legato, noteName, progressionHits, quantize, snapToScale, strum, transpose } from './piano'
+import type { Hit } from './types'
+
+const h = (beat: number, pitch: number, length = 1): Hit => ({ id: `${beat}-${pitch}`, pad: 0, beat, pitch, length })
+
+describe('piano helpers', () => {
+  it('names notes from the pad note (C4)', () => {
+    expect(noteName(0)).toBe('C4')
+    expect(noteName(-1)).toBe('B3')
+    expect(noteName(13)).toBe('C#5')
+  })
+  it('knows scales and snaps into them', () => {
+    expect(inScale(4, 0, 'major')).toBe(true)
+    expect(inScale(3, 0, 'major')).toBe(false)
+    expect(snapToScale(1, 0, 'major')).toBe(0)
+    expect(snapToScale(6, 0, 'major')).toBe(5)
+    expect(inScale(1, 0, 'off')).toBe(true)
+  })
+  it('builds fixed chords and chords of the scale', () => {
+    expect(chordNotes(2, 'major', 0, 'off')).toEqual([2, 6, 9])
+    // In C major: C → C E G, D → D F A (minor), B → B D F (diminished).
+    expect(chordNotes(0, 'scale', 0, 'major')).toEqual([0, 4, 7])
+    expect(chordNotes(2, 'scale', 0, 'major')).toEqual([2, 5, 9])
+    expect(chordNotes(11, 'scale', 0, 'major')).toEqual([11, 14, 17])
+    expect(chordNotes(-12, 'scale7', 0, 'major')).toEqual([-12, -8, -5, -1])
+    // A minor root (9) in minor: A C E
+    expect(chordNotes(9, 'scale', 9, 'minor')).toEqual([9, 12, 16])
+  })
+  it('makes a progression, one chord per bar', () => {
+    const notes = progressionHits(3, [1, 5], 0, 'major', 0, 4)
+    expect(notes.filter((n) => n.beat === 0).map((n) => n.pitch)).toEqual([-12, -8, -5])
+    expect(notes.filter((n) => n.beat === 4).map((n) => n.pitch)).toEqual([-5, -1, 2])
+    expect(notes.every((n) => n.pad === 3 && n.length === 4)).toBe(true)
+  })
+  it('arpeggiates a chord up, down and up-down', () => {
+    const chord = [h(0, 7, 2), h(0, 0, 2), h(0, 4, 2)]
+    expect(arpeggiate(chord, 0.5, 'up').map((x) => [x.beat, x.pitch])).toEqual([[0, 0], [0.5, 4], [1, 7], [1.5, 0]])
+    expect(arpeggiate(chord, 1, 'down').map((x) => x.pitch)).toEqual([7, 4])
+    expect(arpeggiate(chord, 0.25, 'updown').map((x) => x.pitch).slice(0, 5)).toEqual([0, 4, 7, 4, 0])
+  })
+  it('strums, quantizes, legatos, transposes and duplicates', () => {
+    const s = strum([h(0, 4), h(0, 0)], 0.1)
+    expect(s.find((x) => x.pitch === 0)!.beat).toBe(0)
+    expect(s.find((x) => x.pitch === 4)!.beat).toBeCloseTo(0.1)
+    expect(quantize([h(0.13, 0, 0.9)], 0.25)[0]).toMatchObject({ beat: 0.25, length: 0.75 })
+    expect(legato([h(0, 0, 0.25), h(2, 0, 0.25)], 4).map((x) => x.length)).toEqual([2, 2])
+    expect(transpose([h(0, 3)], -12)[0].pitch).toBe(-9)
+    const d = duplicate([h(0, 0, 1), h(1, 2, 1)], 0.25)
+    expect(d.map((x) => x.beat)).toEqual([2, 3])
+  })
+  it('humanizes within limits', () => {
+    const r = humanize([h(1, 0)], 0.05, 2, () => 1)
+    expect(r[0].beat).toBeCloseTo(1.05)
+    expect(r[0].gain).toBeCloseTo(2)
+  })
+})

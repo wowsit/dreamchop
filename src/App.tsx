@@ -22,7 +22,8 @@ import { toggleRecording } from './audio/recorder'
 import { ChopWindow } from './components/ChopWindow'
 import { Deck } from './components/Deck'
 import './components/DreamDeck.css'
-import { CLIP_WIN, useDeck } from './ui/deck'
+import { CLIP_WIN, PIANO_WIN, useDeck } from './ui/deck'
+import { PianoRoll } from './components/PianoRoll'
 
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLInputElement | null
@@ -112,7 +113,7 @@ export default function App() {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null
       if (e.button !== 0 || !t?.closest) return
-      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .dd-head, .dd-rs, .topdeck, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .pl-menu')) return
+      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .dd-head, .dd-rs, .topdeck, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .pl-menu, .piano-roll')) return
       stopAllPads()
       backgroundPause()
     }
@@ -127,6 +128,7 @@ export default function App() {
   }, [])
 
   const editingClip = useStore((s) => s.editing?.level === 'clip')
+  const pianoOpen = useStore((s) => !!s.piano && s.project.patterns.some((x) => x.id === s.piano && x.piano))
   // A button clicked with the mouse lets go of focus, so Enter or Space later doesn't press it again
   // (Enter used to restart the song after clicking Play). Keyboard users still Tab to buttons as before.
   useEffect(() => {
@@ -204,7 +206,7 @@ export default function App() {
         <Import />
       ) : (
         <>
-          <Deck content={content} available={available} extra={editingClip ? { def: CLIP_WIN, node: <ClipInspector />, h: 300, onClose: () => useStore.getState().set({ editing: null }) } : null} />
+          <Deck content={content} available={available} extra={pianoOpen ? { def: PIANO_WIN, node: <PianoRoll />, h: 460, onClose: () => useStore.getState().set({ piano: null }) } : editingClip ? { def: CLIP_WIN, node: <ClipInspector />, h: 300, onClose: () => useStore.getState().set({ editing: null }) } : null} />
           <ChopWindow />
         </>
       )}
