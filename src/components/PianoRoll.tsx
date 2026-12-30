@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { produce } from 'immer'
 import { PAD_COLORS, useStore, type Hit, type Id } from '../store'
 import { resolvePad, uid } from '../project/sound'
 import * as pat from '../project/patterns'
 import * as pn from '../project/piano'
-import { playNote, prepareNotes } from '../audio/engine'
+import { padTune, playNote, prepareNotes } from '../audio/engine'
 import { patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from './Waveform'
@@ -50,6 +51,15 @@ const typing = (el: EventTarget | null) => {
   return !!e && (e.isContentEditable || (e.tagName === 'INPUT' && (e as HTMLInputElement).type !== 'range' && (e as HTMLInputElement).type !== 'checkbox') || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT')
 }
 
+/** Notes copied with Ctrl+C (shared by every piano take, so you can copy from one into another). */
+let clipboard: Hit[] = []
+/** Pad notes already detected (take:pad → semitones from C4, or null = no clear note), so it runs once. */
+const detected = new Map<string, number | null>()
+/** The pad note select: C1 … B6. */
+const TUNES = Array.from({ length: 72 }, (_, i) => i - 36)
+const CHANCES = [1, 0.75, 0.5, 0.25]
+const pc = (n: number) => ((n % 12) + 12) % 12
+
 type Drag =
   | { kind: 'move' | 'size'; x0: number; n0: number; base: Hit[]; key: string; lastN: number }
   | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; add: Set<Id> }
@@ -69,6 +79,8 @@ export function PianoRoll() {
   const [octave, setOctave] = useState(-12)
   const [rec, setRec] = useState(false)
   const [rhythm, setRhythm] = useState('')
+  const [ghosts, setGhosts] = useState(true)
+  const media = useStore((s) => s.media)
   const idea = useRef<{ ids: Id[]; seed: number }>({ ids: [], seed: 1 })
   /** Editing keys (Delete, arrows, Ctrl+A/B) only act here when you last clicked in the piano. */
   const active = useRef(true)
@@ -82,7 +94,13 @@ export function PianoRoll() {
 
   const bank = take?.bank
   const pad = take?.piano?.pad ?? 0
-  const root = take?.piano?.root ?? 0
+  const padRes = bank ? resolvePad(project, bank, pad) : null
+  const tuneKey = `${id}:${pad}`
+  /** Which real note the pad's own note is (semitones from C4). */
+  const tuneSet = take?.piano?.tune
+  const tune = tuneSet ?? detected.get(tuneKey) ?? 0
+  // The scale root follows the song's key until you pick one.
+  const root = take?.piano?.root ?? pn.keyRoot(padRes?.song.key, tune) ?? 0
   const scale = take?.piano?.scale ?? 'off'
   const length = take?.length ?? BPB
   const hits = useMemo(() => take?.hits ?? [], [take])
@@ -93,6 +111,35 @@ export function PianoRoll() {
   useEffect(() => {
     if (bank) void prepareNotes(bank, pad, Math.min(-12, octave), Math.max(12, octave + 28))
   }, [bank, pad, padSig, octave])
+
+  // Find the real note of the pad's sound once, and keep it on the take (so names stay the same).
+  const hasMedia = !!(padRes && media[padRes.song.id])
+  useEffect(() => {
+    if (!bank || !id || tuneSet !== undefined || !hasMedia) return
+    let gone = false
+    const save = (t: number) => {
+      // Not an undo step: it is what the sound is, not an edit.
+      useStore.setState((st) => ({
+        project: produce(st.project, (p) => {
+          const x = p.patterns.find((y) => y.id === id)
+          if (x?.piano && x.piano.pad === pad && x.piano.tune === undefined) x.piano.tune = t
+        }),
+      }))
+    }
+    const known = detected.get(tuneKey)
+    if (known !== undefined) {
+      if (known !== null) save(known)
+      return
+    }
+    void padTune(bank, pad).then((t) => {
+      if (gone) return
+      detected.set(tuneKey, t)
+      if (t !== null) save(t)
+    })
+    return () => {
+      gone = true
+    }
+  }, [bank, id, pad, tuneSet, hasMedia, tuneKey])
 
   useEffect(() => {
     const on = (e: PointerEvent) => (active.current = !!root0.current?.contains(e.target as Node))
@@ -126,10 +173,18 @@ export function PianoRoll() {
   }, [running, ppb])
 
   const edit = (recipe: (p: NonNullable<typeof take>) => void, key?: string) => id && pat.updatePattern(id, recipe, key)
-  const setPiano = (patch: Partial<{ pad: number; root: number; scale: string }>) =>
+  const setPiano = (patch: Partial<{ pad: number; root: number; scale: string; tune: number }>) =>
     edit((p) => {
-      p.piano = { ...(p.piano ?? { pad: 0 }), ...patch }
-      if (patch.pad !== undefined) for (const h of p.hits) h.pad = patch.pad
+      const was = p.piano ?? { pad: 0 }
+      p.piano = { ...was, ...patch }
+      if (patch.pad !== undefined && patch.pad !== was.pad) {
+        for (const h of p.hits) h.pad = patch.pad
+        // Another sound: find its note again (a scale root you picked keeps its real note).
+        if (p.piano.root !== undefined) p.piano.root = pc(p.piano.root + tune - (detected.get(`${id}:${patch.pad}`) ?? 0))
+        delete p.piano.tune
+      }
+      // Correcting the pad note keeps the scale on the same real notes.
+      if (patch.tune !== undefined && p.piano.root !== undefined) p.piano.root = pc(p.piano.root + tune - patch.tune)
     })
   /** The selected notes, or every note when none is selected. */
   const target = () => (sel.size ? hits.filter((h) => sel.has(h.id)) : hits)
@@ -160,6 +215,17 @@ export function PianoRoll() {
   const live = useRef(new Map<string, { stops: (() => void)[]; notes: number[]; recIds: Id[]; beat: number }>())
   const state = useRef({ hits, sel, grid, octave, chord, root, scale, bank, pad, rec, running, length })
   state.current = { hits, sel, grid, octave, chord, root, scale, bank, pad, rec, running, length }
+  /** Where Ctrl+V puts notes: at the playhead while the take plays, else right after the selection (or after the copied notes). */
+  const pasteBeat = (s: typeof state.current) => {
+    const pos = s.running ? patternPosition() : null
+    if (pos !== null) return Math.round(pos / s.grid) * s.grid
+    const from = s.sel.size ? s.hits.filter((h) => s.sel.has(h.id)) : clipboard
+    if (!from.length) return 0
+    const start = Math.min(...from.map((h) => h.beat))
+    const end = Math.max(...from.map((h) => h.beat + (h.length ?? s.grid)))
+    // Selected notes: paste right where they end. The copied notes again: one copy-length later.
+    return s.sel.size ? Math.ceil(end / s.grid - 1e-6) * s.grid : start + Math.max(s.grid, Math.ceil((end - start) / s.grid - 1e-6) * s.grid)
+  }
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (typing(e.target)) return
@@ -183,7 +249,29 @@ export function PianoRoll() {
         }
         return
       }
+      if (mine && ctrl && (k.toLowerCase() === 'c' || k.toLowerCase() === 'x') && s.sel.size) {
+        e.preventDefault()
+        e.stopPropagation()
+        clipboard = picked().map((h) => ({ ...h }))
+        if (k.toLowerCase() === 'x') {
+          apply([], [...s.sel])
+          setSel(new Set())
+        }
+        return
+      }
+      if (mine && ctrl && k.toLowerCase() === 'v' && clipboard.length) {
+        e.preventDefault()
+        e.stopPropagation()
+        const added = pn.pasteAt(clipboard, pasteBeat(s), s.pad)
+        apply(added)
+        return setSel(new Set(added.map((h) => h.id)))
+      }
       if (ctrl || e.altKey) return
+      if (mine && e.shiftKey && e.code === 'KeyM' && s.sel.size) {
+        e.preventDefault()
+        e.stopPropagation()
+        return apply(pn.toggleMute(picked()))
+      }
       if (mine && (k === 'Delete' || k === 'Backspace') && s.sel.size) {
         e.preventDefault()
         e.stopPropagation()
@@ -457,6 +545,27 @@ export function PianoRoll() {
     if (scale === 'off') setPiano({ scale: 'major' })
   }
 
+  /**
+   * Ghosts: the notes of the other piano takes of this bank, at their real pitch (both takes' pad notes
+   * count), repeated across the view when they are shorter. Only for looking: they can't be clicked.
+   */
+  const ghostNotes: { key: string; beat: number; n: number; len: number; color: string }[] = []
+  if (ghosts) {
+    const view = width / ppb
+    for (const o of project.patterns) {
+      if (o.id === take.id || o.bank !== bank || !o.piano || o.length <= 0 || !o.hits.length) continue
+      const shift = o.piano.pad === pad ? 0 : (o.piano.tune ?? detected.get(`${o.id}:${o.piano.pad}`) ?? 0) - tune
+      const c = PAD_COLORS[o.piano.pad % PAD_COLORS.length]
+      for (let k = 0; k * o.length < view && ghostNotes.length < 2000; k++)
+        for (const h of o.hits) {
+          const n = (h.pitch ?? 0) + shift
+          const beat = k * o.length + h.beat
+          if (h.mute || n < LOW || n > HIGH || beat >= view) continue
+          ghostNotes.push({ key: `${o.id}:${k}:${h.id}`, beat, n, len: h.length ?? grid, color: c })
+        }
+    }
+  }
+
   const beatBg = `repeating-linear-gradient(90deg, var(--grid-bar, #0003) 0 1px, transparent 1px ${ppb * BPB}px), repeating-linear-gradient(90deg, var(--grid-beat, #0001) 0 1px, transparent 1px ${ppb}px), repeating-linear-gradient(90deg, #00000008 0 1px, transparent 1px ${Math.max(4, ppb * grid)}px)`
 
   return (
@@ -504,6 +613,28 @@ export function PianoRoll() {
             ))}
           </select>
         </label>
+        <select
+          className="select"
+          value={tuneSet ?? 'auto'}
+          onChange={(e) => {
+            if (e.target.value !== 'auto') return setPiano({ tune: Number(e.target.value) })
+            detected.delete(tuneKey)
+            edit((p) => {
+              if (!p.piano) return
+              if (p.piano.root !== undefined) p.piano.root = pc(p.piano.root + tune)
+              delete p.piano.tune
+            })
+          }}
+          aria-label="Note of the sound"
+          title="The note this sound plays, found by listening to it. Pick another if the note names look wrong; Auto listens again"
+        >
+          <option value="auto">{tuneSet === undefined && detected.get(tuneKey) === null ? 'Note ?' : 'Auto'}</option>
+          {TUNES.map((t) => (
+            <option key={t} value={t}>
+              {pn.noteName(0, t)}
+            </option>
+          ))}
+        </select>
         <select className="select" value={chord} onChange={(e) => setChord(e.target.value)} aria-label="Chord" title="What one click or key places: a note or a whole chord. “Of the scale” picks the chord that fits the scale for each key.">
           {Object.entries(pn.CHORDS).map(([k, c]) => (
             <option key={k} value={k}>
@@ -512,7 +643,7 @@ export function PianoRoll() {
           ))}
         </select>
         <span className="pr-group" title="Scale: its notes are lit, and new notes land on them">
-          <select className="select" value={root} onChange={(e) => setPiano({ root: Number(e.target.value) })} aria-label="Scale root" disabled={!scaleOn}>
+          <select className="select" value={pc(root + tune)} onChange={(e) => setPiano({ root: pc(Number(e.target.value) - tune) })} aria-label="Scale root" disabled={!scaleOn}>
             {pn.NOTE_NAMES.map((n, i) => (
               <option key={n} value={i}>
                 {n}
@@ -625,6 +756,40 @@ export function PianoRoll() {
         <button className="btn small" onClick={() => tool((hs) => pn.transpose(hs, 12))} aria-label="Octave up" title="Selected notes one octave up">
           +8va
         </button>
+        <span className="pr-sep" />
+        <button className="btn small" onClick={() => tool((hs) => pn.chop(hs, grid), true)} title="Chop: cut the selected notes into grid-long pieces">
+          Chop
+        </button>
+        <button className="btn small" onClick={() => tool((hs) => pn.glue(hs, grid), true)} title="Glue: join notes of the same pitch that touch into one long note">
+          Glue
+        </button>
+        <button className="btn small" onClick={() => tool((hs) => pn.toggleMute(hs))} title="Mute: the selected notes stay but don't play (Shift+M). Again to unmute">
+          Mute
+        </button>
+        <select
+          className="select"
+          value=""
+          onChange={(e) => tool((hs) => pn.setChance(hs, Number(e.target.value)))}
+          aria-label="Chance"
+          title="Chance: how often the selected notes play. Below 100 % they play some rounds and skip others, so a loop doesn't sound the same every time"
+        >
+          <option value="" disabled>
+            Chance
+          </option>
+          {CHANCES.map((c) => (
+            <option key={c} value={c}>
+              {Math.round(c * 100)} %
+            </option>
+          ))}
+        </select>
+        <button
+          className={`btn small ${ghosts ? 'on' : ''}`}
+          onClick={() => setGhosts(!ghosts)}
+          aria-pressed={ghosts}
+          title="Ghosts: show the notes of the other piano takes of this song faded behind, to play along with them"
+        >
+          Ghosts
+        </button>
       </div>
 
       <div className="pr-scroll" ref={scroller} onScroll={(e) => laneInner.current && (laneInner.current.style.transform = `translateX(${-e.currentTarget.scrollLeft}px)`)}>
@@ -644,7 +809,7 @@ export function PianoRoll() {
                     keyDown(n)
                   }}
                 >
-                  {((n % 12) + 12) % 12 === 0 && <span>{pn.noteName(n)}</span>}
+                  {pc(n + tune) === 0 && <span>{pn.noteName(n, tune)}</span>}
                 </div>
               )
             })}
@@ -665,19 +830,24 @@ export function PianoRoll() {
               return <div key={n} className={`pr-row ${pn.isBlack(n) ? 'black' : ''} ${out ? 'out' : ''} ${isRoot ? 'root' : ''}`} style={{ top: k * ROW, height: ROW }} />
             })}
             <div className="pr-end" style={{ left: length * ppb }} />
+            {ghosts &&
+              ghostNotes.map((g) => (
+                <div key={g.key} className="pr-ghost" style={{ left: g.beat * ppb, top: (HIGH - g.n) * ROW, width: Math.max(3, g.len * ppb - 1), height: ROW - 1, '--c': g.color } as React.CSSProperties} />
+              ))}
             {hits.map((h) => {
               const n = h.pitch ?? 0
               if (n < LOW || n > HIGH) return null
               const g = h.gain ?? 0
+              const maybe = h.chance !== undefined && h.chance < 1
               return (
                 <div
                   key={h.id}
                   data-note={h.id}
-                  className={`pr-note ${sel.has(h.id) ? 'sel' : ''}`}
-                  style={{ left: h.beat * ppb, top: (HIGH - n) * ROW, width: Math.max(4, (h.length ?? grid) * ppb - 1), height: ROW - 1, '--c': color, opacity: Math.max(0.35, Math.min(1, 1 + g / 24)) } as React.CSSProperties}
-                  title={`${pn.noteName(n)}${g ? ` · ${g > 0 ? '+' : ''}${g.toFixed(0)} dB` : ''} · drag to move · right edge: length · right-click: delete · Alt + wheel: volume`}
+                  className={`pr-note ${sel.has(h.id) ? 'sel' : ''} ${h.mute ? 'muted' : ''} ${maybe ? 'maybe' : ''}`}
+                  style={{ left: h.beat * ppb, top: (HIGH - n) * ROW, width: Math.max(4, (h.length ?? grid) * ppb - 1), height: ROW - 1, '--c': color, '--gap': `${Math.round((1 - (h.chance ?? 1)) * 8)}px`, opacity: Math.max(0.35, Math.min(1, 1 + g / 24)) } as React.CSSProperties}
+                  title={`${pn.noteName(n, tune)}${g ? ` · ${g > 0 ? '+' : ''}${g.toFixed(0)} dB` : ''}${maybe ? ` · ${Math.round(h.chance! * 100)} % chance` : ''}${h.mute ? ' · muted' : ''} · drag to move · right edge: length · right-click: delete · Alt + wheel: volume`}
                 >
-                  {(h.length ?? grid) * ppb > 26 && <span>{pn.noteName(n)}</span>}
+                  {(h.length ?? grid) * ppb > 26 && <span>{pn.noteName(n, tune)}</span>}
                 </div>
               )
             })}
