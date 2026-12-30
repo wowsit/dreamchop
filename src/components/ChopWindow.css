@@ -1,118 +1,247 @@
+/* Chop window, Dream Deck look. Colors only from the tokens in styles.css. */
 .chop-back {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(20, 16, 30, 0.38);
+  background: #3a2a5e33;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .chop-win {
-  width: min(1180px, 95vw);
-  background: var(--surface, var(--paper));
-  border-radius: 14px;
-  box-shadow: 0 24px 70px rgba(20, 16, 30, 0.32);
-  padding: 14px 16px 14px;
+  width: min(1240px, 96vw);
+  max-height: 96vh;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: 0 22px 40px #3a2a5e59;
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+  animation: chop-open 200ms var(--ease-out);
 }
-.chop-head,
-.chop-bar,
-.chop-actions {
+@keyframes chop-open {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.chop-win button,
+.chop-win select {
+  font: inherit;
+  color: inherit;
+}
+.chop-win :is(button, select, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.chop-space {
+  flex: 1;
+}
+
+/* header */
+.chop-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px 0 8px;
+  background: var(--head);
+  border-bottom: 1px solid var(--line);
 }
-.chop-meta {
-  font-size: 12px;
-  color: var(--ink-2);
+.chop-head h2 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 800;
 }
-.chop-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.chop-group + .chop-group {
-  padding-left: 10px;
-  border-left: 1px solid var(--line);
-}
-.chop-bar .spacer + .chop-group {
-  border-left: none;
-}
-.chop-bar .btn.chop-play {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  padding: 0;
+.chop-light {
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  position: relative;
+}
+.chop-light::before {
+  content: '';
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: #f3afd2;
+  box-sizing: border-box;
+}
+.chop-light svg {
+  position: relative;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.chop-swatch {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  box-sizing: border-box;
+  flex: none;
+}
+.chop-name {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.chop-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.chop-seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--r-control);
+  background: var(--quiet);
+}
+.chop-seg button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font-size: 13px;
+  cursor: pointer;
+}
+.chop-seg button.chosen {
   background: var(--ink);
-  border-color: var(--ink);
   color: var(--paper);
 }
-.chop-bar .btn.chop-play:hover {
-  background: var(--ink-2);
+.chop-select {
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--r-control);
+  background: var(--paper);
+  font-size: 13px;
+  cursor: pointer;
 }
-.chop-field {
+
+/* buttons */
+.chop-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 4px 0 8px;
-  border-radius: 7px;
-  background: #f0eee9;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--quiet);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out), filter 120ms ease;
+}
+.chop-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.chop-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chop-btn.ghost {
+  background: none;
   color: var(--ink-2);
-  font-size: 12px;
+}
+.chop-btn.main {
+  background: var(--ink);
+  color: var(--paper);
+  height: 34px;
+  padding: 0 18px;
+}
+.chop-btn.chosen {
+  background: var(--ink);
+  color: var(--paper);
+}
+@media (hover: hover) and (pointer: fine) {
+  .chop-btn:hover:not(:disabled),
+  .chop-seg button:hover:not(.chosen) {
+    filter: brightness(0.95);
+  }
+}
+
+/* lanes */
+.chop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  overflow: auto;
+}
+.chop-lanehead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.chop-lcdtext {
+  font: 400 16px/20px var(--font-lcd);
+  color: var(--ink-2);
   margin-right: 4px;
 }
-.chop-field select {
-  border: none;
-  background: transparent;
-  font: inherit;
-  color: var(--ink);
-  height: 24px;
-  cursor: pointer;
-  outline: none;
+.chop-sound {
+  position: relative;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+}
+.chop-sound canvas,
+.chop-track canvas {
+  display: block;
 }
 .chop-scroll {
   overflow-x: auto;
   overflow-y: hidden;
-  background: var(--tint);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   border: 1px solid var(--line);
+  background: var(--paper);
+  margin-bottom: 4px;
 }
 .chop-track {
   position: relative;
   user-select: none;
   touch-action: none;
 }
-.chop-track canvas {
-  display: block;
-}
 .chop-band {
   position: absolute;
-  top: 20px;
+  top: 22px;
   bottom: 0;
-  background: rgba(124, 108, 220, 0.12);
+  background: #6b4fb01f;
   border: 1px dashed var(--accent);
   pointer-events: none;
 }
 .chop-range {
   position: absolute;
-  top: 26px;
-  bottom: 12px;
-  background: rgba(38, 35, 47, 0.16);
-  border-left: 1.5px solid var(--ink);
-  border-right: 1.5px solid var(--ink);
+  top: 42px;
+  bottom: 2px;
+  background: #3a2a5e29;
+  border-left: 2px solid var(--ink);
+  border-right: 2px solid var(--ink);
   pointer-events: none;
   z-index: 2;
-}
-.chop-cutbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 .chop-cursor,
 .chop-drop,
@@ -125,50 +254,264 @@
   pointer-events: none;
 }
 .chop-cursor {
-  background: rgba(38, 35, 47, 0.45);
+  background: #3a2a5e66;
 }
 .chop-drop {
-  background: #e08a2e;
+  background: var(--drop);
   width: 3px;
-  z-index: 3;
+  margin-left: -1.5px;
+  z-index: 4;
 }
 .chop-head-line {
   left: 0;
   display: none;
-  background: #d4544a;
+  background: var(--live);
+  box-shadow: 0 0 0 1px var(--ink);
   will-change: transform;
   z-index: 3;
 }
-.chop-actions .btn.on,
-.chop-bar .btn.on {
-  background: rgba(124, 108, 220, 0.18);
+/* the cut handle between two touching pieces: shows on hover and focus */
+.chop-seam {
+  position: absolute;
+  top: 46px;
+  bottom: 6px;
+  width: 14px;
+  margin-left: -7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: ew-resize;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.chop-seam::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+.chop-seam::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 24px;
+  margin: -12px 0 0 -5px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  box-sizing: border-box;
+}
+.chop-seam:hover,
+.chop-seam:focus-visible {
+  opacity: 1;
+  outline: none;
+}
+
+/* actions for the chosen piece */
+.chop-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 52px;
+  transition: opacity 180ms ease;
+}
+.chop-actions.idle {
+  opacity: 0.45;
+}
+.chop-no {
+  font: 400 18px/22px var(--font-lcd);
+  color: var(--ink-2);
+  min-width: 64px;
+}
+.chop-no b {
+  font-weight: 400;
   color: var(--ink);
 }
-.chop-step {
+.chop-knob {
   display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  font-size: 12px;
-}
-.chop-step > span {
-  min-width: 44px;
-  text-align: center;
+  margin: 0 4px;
 }
 .chop-colors {
-  gap: 4px;
+  display: inline-flex;
+  gap: 6px;
 }
-.chop-colors .swatch-btn {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.15);
+.chop-colors button {
+  width: 20px;
+  height: 20px;
   padding: 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.chop-colors button.on {
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent);
+}
+.chop-colors button:disabled {
+  cursor: default;
+}
+
+/* knob (style-guide recipe) */
+.chop-win .dd-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 56px;
+  font-size: 12px;
+  line-height: 14px;
+}
+.chop-win .dd-cell > :first-child {
+  font-weight: 500;
+}
+.chop-win .dd-cell > :last-child {
+  font-variant-numeric: tabular-nums;
+}
+.chop-win .dd-cell[data-disabled] {
+  opacity: 0.6;
+}
+.chop-win .dd-knob {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  margin: 2px 0;
+}
+.chop-win .dd-knob svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linecap: round;
+}
+.chop-win .dd-knob .ring {
+  stroke: var(--track);
+  stroke-width: 6;
+}
+.chop-win .dd-knob .value {
+  stroke: var(--accent);
+  stroke-width: 8;
+}
+.chop-win .dd-knob .cap {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 5;
+  transition: fill 120ms ease;
+}
+.chop-win .dd-knob .hand {
+  stroke: var(--ink);
+  stroke-width: 7;
+}
+.chop-win .dd-knob input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.chop-win .dd-knob:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chop-win .dd-knob:hover .cap {
+    fill: var(--tint);
+  }
+}
+
+/* bottom: play, loop, display, done */
+.chop-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+.chop-play {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+}
+.chop-play svg {
+  fill: var(--ink);
+}
+.chop-play.on {
+  background: var(--live);
+}
+.chop-play:active {
+  transform: scale(0.97);
+}
+.chop-loop {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--quiet);
   cursor: pointer;
 }
-.chop-colors .swatch-btn.none {
-  background: linear-gradient(135deg, var(--paper) 45%, #d4544a 47%, #d4544a 53%, var(--paper) 55%);
+.chop-loop.on {
+  background: var(--live);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
-.chop-colors .swatch-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
+.chop-lcd {
+  display: inline-flex;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--well);
+  color: var(--well-text);
+}
+.chop-lcd > div {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 16px 6px;
+  border-right: 1px solid var(--well-line);
+  min-width: 64px;
+}
+.chop-lcd > div.wide {
+  min-width: 100px;
+}
+.chop-lcd > div:last-child {
+  border: 0;
+}
+.chop-lcd small {
+  font: 500 11px/14px var(--font);
+  color: var(--well-label);
+}
+.chop-lcd span {
+  font: 400 24px/30px var(--font-lcd);
+  white-space: nowrap;
+}
+.chop-lcd .live {
+  color: var(--live);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chop-win {
+    animation: none;
+  }
+  .chop-btn:active,
+  .chop-play:active {
+    transform: none;
+  }
 }

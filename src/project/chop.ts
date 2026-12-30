@@ -273,3 +273,67 @@ export function setSlices(clipId: Id, ids: Id[], fn: (x: ChopSlice) => Partial<C
     key,
   )
 }
+
+/** Two pieces can be joined when they sit back to back and continue each other in the source. */
+export function canJoin(a: Laid | undefined, b: Laid | undefined) {
+  if (!a || !b) return false
+  const same = !!a.reverse === !!b.reverse && (a.pitch ?? 0) === (b.pitch ?? 0) && (a.gain ?? 0) === (b.gain ?? 0) && !!a.mute === !!b.mute
+  if (!same || Math.abs(a.at + a.dur - b.at) > 2e-3) return false
+  return a.reverse ? Math.abs(a.from - b.to) < 1e-3 : Math.abs(a.to - b.from) < 1e-3
+}
+/** Join a piece with the one right after it. Returns its id, or null when they can't be joined. */
+export function joinNext(clipId: Id, id: Id): Id | null {
+  const c = current(clipId)
+  if (!c) return null
+  const lay = c.lay()
+  const a = lay.find((x) => x.id === id)
+  const b = a && lay.filter((x) => x.id !== id && Math.abs(x.at - (a.at + a.dur)) < 2e-3)[0]
+  if (!a || !b || !canJoin(a, b)) return null
+  const merged: ChopSlice = a.reverse ? { ...strip(a), from: b.from } : { ...strip(a), to: b.to }
+  write(
+    clipId,
+    lay.filter((x) => x.id !== b.id).map((x) => (x.id === id ? merged : strip(x))),
+  )
+  return id
+}
+
+/** Drag the cut between two pieces that touch: the left one ends later, the right one starts later. */
+export function moveCut(clipId: Id, from: ChopSlice[], leftId: Id, rightId: Id, d: number, key?: string) {
+  const c = current(clipId)
+  if (!c) return
+  const lay = c.lay(from)
+  const l = lay.find((x) => x.id === leftId)
+  const r = lay.find((x) => x.id === rightId)
+  if (!l || !r) return
+  const len = c.src.len
+  // how far the cut may go, in played seconds
+  const lo = Math.max(-(l.to - l.from - MIN) * l.lf, -(r.reverse ? len - r.to : r.from) * r.lf)
+  const hi = Math.min((l.reverse ? l.from : len - l.to) * l.lf, (r.to - r.from - MIN) * r.lf)
+  const dd = Math.max(lo, Math.min(hi, d))
+  const ul = dd / l.lf
+  const ur = dd / r.lf
+  const nl: ChopSlice = l.reverse ? { ...strip(l), from: l.from - ul } : { ...strip(l), to: l.to + ul }
+  const nr: ChopSlice = r.reverse ? { ...strip(r), to: r.to - ur, beat: secondsToBeats(r.at + dd, c.bpm) } : { ...strip(r), from: r.from + ur, beat: secondsToBeats(r.at + dd, c.bpm) }
+  write(
+    clipId,
+    from.map((x) => (x.id === leftId ? nl : x.id === rightId ? nr : x)),
+    key,
+  )
+}
+
+/** Replace all pieces with these source parts laid end to end (numbered 1, 2, 3 …). */
+export function slicePieces(clipId: Id, parts: { from: number; to: number }[]): Id[] {
+  const c = current(clipId)
+  if (!c || !parts.length) return []
+  const b = base(c.s.project, c.arr, c.clip)
+  if (!b) return []
+  const lf = lengthFactor(combine(...b.patches), b.r.song.bpm, c.bpm)
+  let at = 0
+  const fresh = parts.map((p, i) => {
+    const s: ChopSlice = { id: uid(), from: p.from, to: p.to, beat: secondsToBeats(at, c.bpm), n: i + 1 }
+    at += (p.to - p.from) * lf
+    return s
+  })
+  write(clipId, fresh)
+  return fresh.map((x) => x.id)
+}
