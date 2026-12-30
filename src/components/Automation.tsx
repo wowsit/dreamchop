@@ -40,8 +40,7 @@ const AU_HINTS: Record<string, string> = {
 }
 
 export function Automation() {
-  const advanced = useStore((s) => s.options.advanced)
-  return advanced ? <Panel /> : null
+  return <Panel />
 }
 
 function Panel() {

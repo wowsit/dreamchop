@@ -138,9 +138,7 @@ function Strip({ track, all }: { track: Track; all: Track[] }) {
 
 /** The advanced mixer: one strip per track, plus the master. Only shown with advanced tools on. */
 export function Mixer() {
-  const advanced = useStore((s) => s.options.advanced)
   const project = useStore((s) => s.project)
-  if (!advanced) return null
   const tracks = currentArrangement({ project }).tracks
   return (
     <section className="mixer" aria-label="Mixer">

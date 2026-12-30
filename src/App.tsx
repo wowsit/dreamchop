@@ -20,7 +20,9 @@ import * as pl from './project/playlist'
 import { livePosition, togglePlaylist } from './audio/transport'
 import { toggleRecording } from './audio/recorder'
 import { ChopWindow } from './components/ChopWindow'
-import { Desk, Dock, Win } from './components/Desk'
+import { Deck } from './components/Deck'
+import './components/DreamDeck.css'
+import { CLIP_WIN } from './ui/deck'
 
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLInputElement | null
@@ -34,9 +36,7 @@ export default function App() {
   const isKit = useStore((s) => !!s.project.songs.find((x) => x.id === s.songId)?.drums)
   const adding = useStore((s) => s.adding)
   const hasSong = useStore((s) => !!s.songId && !!s.media[s.songId])
-  const pick = useStore((s) => s.options.chopStyle === 'pick')
   const picking = useStore((s) => s.picking !== null)
-  const advanced = useStore((s) => s.options.advanced)
   const kitOpen = useStore((s) => s.kitOpen)
 
   // Pad keys play pads (key up = let go, for gate mode). Ctrl+Z / Ctrl+Shift+Z undo and redo.
@@ -112,7 +112,7 @@ export default function App() {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null
       if (e.button !== 0 || !t?.closest) return
-      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .win-bar, .win-rs, .dock, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .pl-menu')) return
+      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .dd-head, .dd-rs, .topdeck, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .pl-menu')) return
       stopAllPads()
       backgroundPause()
     }
@@ -126,59 +126,55 @@ export default function App() {
     }
   }, [])
 
+  const editingClip = useStore((s) => s.editing?.level === 'clip')
+  const hasBank = hasSong || kitOpen
+  // Which windows have something to show right now.
+  const available = (id: string) => {
+    if (id === 'song') return hasSong && !kitOpen && !isKit
+    return true
+  }
+  const content = (id: string) => {
+    switch (id) {
+      case 'library':
+        return <Library />
+      case 'song':
+        return hasSong && !kitOpen && !isKit ? <Waveform /> : null
+      case 'pads':
+        return hasBank ? (
+          <section className="panel pads-win">
+            <Pads />
+            <PatternStrip />
+            <KitSounds />
+          </section>
+        ) : null
+      case 'padset':
+        return hasBank ? <section className="panel padset-win">{kitOpen ? <KitInspector /> : <PadInspector />}</section> : null
+      case 'beat':
+        return hasBank ? <TakeEditor /> : null
+      case 'playlist':
+        return <Playlist />
+      case 'mixer':
+        return <Mixer />
+      case 'automation':
+        return <Automation />
+      case 'output':
+        return (
+          <section className="panel">
+            <MasterPanel />
+          </section>
+        )
+    }
+    return null
+  }
+
   return (
     <div className="app">
+      <TopBar available={available} />
       {!hasSongs || adding ? (
-        <>
-          <TopBar />
-          <Import />
-        </>
+        <Import />
       ) : (
         <>
-          <Desk>
-            <Win id="bar" closable={false}>
-              <TopBar>
-                <Dock />
-              </TopBar>
-            </Win>
-            <Win id="library">
-              <Library />
-            </Win>
-            <Win id="song">{hasSong && !pick && !kitOpen && !isKit && <Waveform />}</Win>
-            <Win id="pads">
-              {(hasSong || kitOpen) && (
-                <section className="panel pad-panel">
-                  <Pads />
-                  {kitOpen ? <KitInspector /> : <PadInspector />}
-                  <KitSounds />
-                  <PatternStrip />
-                </section>
-              )}
-            </Win>
-            <Win id="beat">{(hasSong || kitOpen) && <TakeEditor />}</Win>
-            <Win id="playlist">
-              <Playlist />
-            </Win>
-            <Win id="clip">
-              <ClipInspector />
-            </Win>
-            <Win id="automation">
-              <Automation />
-            </Win>
-            <Win id="mixer">
-              <Mixer />
-            </Win>
-            <Win id="output">
-              {!advanced && (
-                <section className="panel">
-                  <div className="panel-head">
-                    <h2>Output</h2>
-                  </div>
-                  <MasterPanel />
-                </section>
-              )}
-            </Win>
-          </Desk>
+          <Deck content={content} available={available} extra={editingClip ? { def: CLIP_WIN, node: <ClipInspector />, h: 300 } : null} />
           <ChopWindow />
         </>
       )}

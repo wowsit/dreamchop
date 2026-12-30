@@ -1,0 +1,140 @@
+/* Dream Deck: the desk, the windows in their spots, the outlines, the top deck and shared parts. */
+
+html body {
+  background: var(--bg) radial-gradient(circle, var(--dot) 1.3px, transparent 1.6px) 0 0 / 22px 22px fixed;
+}
+#root .app { max-width: none; margin: 0; padding: 10px 10px 0; font-family: var(--font); }
+body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor: grabbing !important; }
+
+/* ---------- top deck ---------- */
+.topdeck {
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; padding: 8px 12px 10px;
+  background: var(--bar); border: 2px solid var(--ink); border-radius: var(--r); box-shadow: 0 3px 0 #3A2A5E1F;
+}
+.topdeck.slim { padding-bottom: 8px; }
+.tb-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tb-row .wordmark { font-size: 24px; font-weight: 800; color: var(--ink); margin-right: 12px; white-space: nowrap; }
+.tb-btn { height: 34px; padding: 0 12px; font-size: 14px; }
+.btn.ghost.tb-btn:disabled { color: var(--ink-2); opacity: 0.55; }
+.tb-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--quiet); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tb-tab { height: 30px; padding: 0 12px; border: 0; border-radius: var(--r-control); background: none; font-weight: 700; font-size: 14px; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.tb-tab:hover { background: var(--quiet); }
+.tb-tab.on { background: var(--ink); color: var(--paper); }
+.tb-main { gap: 14px; }
+.tb-lcd { flex: 1; min-width: 0; height: 72px; }
+.tb-lcd > div { display: flex; flex-direction: column; justify-content: center; padding: 6px 16px; min-width: 0; }
+.tb-lcd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-lcd-song { flex: 0 1 170px; }
+.tb-lcd-key { flex: 0 1 110px; }
+.tb-dots { display: flex; gap: 8px; align-items: center; height: 30px; }
+.tb-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--well-line); transition: background-color 180ms ease; }
+.tb-dots i.on { background: var(--live); }
+.tb-art { flex: 1; padding: 0 !important; overflow: hidden; }
+.tb-art svg { width: 100%; height: 100%; display: block; }
+.tb-play {
+  width: 64px; height: 64px; flex: none; display: grid; place-items: center; padding-left: 4px;
+  border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); color: var(--ink);
+  transition: transform 160ms var(--ease-out), background-color 120ms ease;
+}
+.tb-play:hover { background: var(--tint); }
+.tb-play:active { transform: scale(0.97); }
+.tb-play.on { background: var(--live); padding-left: 0; }
+.btn.tb-loop { height: 44px; padding: 0 18px; font-size: 14px; }
+.tb-output { display: flex; align-items: center; gap: 10px; }
+.tb-output .dd-cell { flex-direction: row-reverse; align-items: center; gap: 8px; min-width: 0; text-align: left; }
+.tb-output .dd-cell > span:first-child { display: none; }
+.tb-meters { display: flex; gap: 4px; }
+.tb-meters .dd-meter { height: 64px; width: 10px; }
+.tb-windows { width: 560px; right: 0; padding: 4px 0 8px; }
+.tb-windows .dd-list { padding: 8px 12px; }
+.tb-windows-foot { display: flex; justify-content: flex-end; padding: 0 12px; }
+
+/* ---------- display (dark well) ---------- */
+.dd-lcd { display: flex; border-radius: 12px; overflow: hidden; background: var(--well); color: var(--well-text); }
+.dd-lcd > div { padding: 10px 16px; border-right: 1px solid var(--well-line); font: 400 26px/32px var(--font-lcd); }
+.dd-lcd > div:last-child { border: 0; }
+.dd-lcd small { display: block; font: 500 11px/14px var(--font); color: var(--well-label); }
+.dd-lcd .live { color: var(--live); }
+.dd-meter { position: relative; display: block; width: 12px; height: 72px; border-radius: 2px; overflow: hidden; background: var(--well); }
+.dd-meter i { position: absolute; inset: 0; background: linear-gradient(var(--hot) 41%, var(--live) 41%); clip-path: inset(calc(100% - var(--level, 0%)) 0 0); }
+
+/* ---------- deck: windows in a 12-column grid ---------- */
+.deck { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: 2px; grid-auto-flow: row dense; column-gap: 10px; }
+.deck-spot { min-width: 0; padding-bottom: 10px; box-sizing: border-box; position: relative; transition: transform 240ms var(--ease-move); }
+.deck-spot.lifted { z-index: 20; transition: none; }
+.deck-spot.lifted > .dd-window { box-shadow: 0 22px 40px #3A2A5E59; }
+.deck-spot.drop > * { outline: 3px solid var(--drop); outline-offset: 2px; }
+
+.dd-window {
+  position: relative; display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+  border: 2px solid var(--ink); border-radius: var(--r); background: var(--surface); box-shadow: 0 3px 0 #3A2A5E1F;
+  transition: box-shadow 160ms ease; animation: dd-open 200ms var(--ease-out);
+}
+@keyframes dd-open { from { opacity: 0; scale: 0.96; } }
+.dd-window.bg-paper { background: var(--paper); }
+.dd-window.bg-pads { background: var(--pads); }
+.dd-head {
+  display: flex; align-items: center; gap: 4px; flex: none; min-height: 36px; padding: 0 8px 0 6px;
+  background: var(--head); border-bottom: 1px solid var(--line); cursor: grab; user-select: none;
+}
+.dd-head h2 { margin: 0 0 0 4px; font-size: 14px; line-height: 20px; font-weight: 800; white-space: nowrap; }
+.dd-space { flex: 1; }
+.dd-tools { display: flex; align-items: center; gap: 6px; }
+.dd-light { width: 22px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.dd-light::before { content: ''; width: 15px; height: 15px; border: 1.5px solid var(--ink); border-radius: 50%; background: #F3AFD2; transition: filter 120ms ease; }
+.dd-light:hover::before { filter: brightness(0.92); }
+.dd-light.fill::before { background: #C6B5F3; }
+.dd-light.fill[aria-pressed='true']::before { background: var(--ink); }
+.dd-grip { display: grid; place-items: center; width: 18px; color: var(--ink-2); cursor: grab; }
+.dd-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.dd-empty { position: absolute; inset: 36px 0 0; display: grid; place-items: center; color: var(--line-strong); pointer-events: none; }
+.dd-rs { position: absolute; z-index: 5; }
+.dd-rs.r { top: 36px; bottom: 12px; right: -2px; width: 8px; cursor: ew-resize; }
+.dd-rs.b { left: 12px; right: 12px; bottom: -2px; height: 8px; cursor: ns-resize; }
+.dd-rs.rb { right: -2px; bottom: -2px; width: 16px; height: 16px; cursor: nwse-resize; }
+
+/* The panels inside a window lose their own card look: the window is the card. */
+.dd-body > .panel, .dd-body > section, .dd-body > nav {
+  border: 0; border-radius: 0; box-shadow: none; margin: 0; background: transparent; min-height: 100%; box-sizing: border-box; padding: 12px;
+}
+.dd-body > .playlist-panel { padding: 0; display: flex; flex-direction: column; height: 100%; }
+.dd-body > .playlist-panel > .pl-toolbar { padding: 8px 12px 0; }
+.dd-body > .playlist-panel > .pl-toolbar > h2 { display: none; }
+.dd-body > .playlist-panel > .pl-scroll { flex: 1 1 0; max-height: none; min-height: 80px; }
+
+/* ---------- outline of a closed window ---------- */
+.dd-slot { position: relative; border: 2px dashed var(--ink); border-radius: var(--r); background: #FFF7FB33; overflow: auto; }
+.dd-slot > button.add { position: absolute; inset: 0; width: 100%; display: grid; place-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.dd-slot > button.add:hover { background: #FFF7FB66; }
+.dd-slot.choosing { background: #F1E4F9; }
+.dd-slot > .dd-light { position: absolute; left: 8px; top: 8px; z-index: 2; }
+.dd-list { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 14px 12px 38px; }
+.dd-group { flex: 1 1 150px; display: flex; flex-direction: column; gap: 3px; }
+.dd-group > span { font-size: 12px; line-height: 20px; font-weight: 500; color: var(--ink-2); }
+.dd-item { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 10px 0 5px; border: 0; border-radius: var(--r-card); background: var(--paper); text-align: left; font-weight: 700; cursor: pointer; }
+.dd-item:hover { background: var(--tint); }
+.dd-item > i { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-control); background: var(--pads); }
+.dd-item > span { flex: 1; }
+.menu-list .dd-item { display: flex; width: auto; padding: 0 10px 0 5px; }
+
+/* ---------- knob ---------- */
+.dd-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; font-size: 12px; line-height: 14px; color: var(--ink); }
+.dd-cell > :first-child { font-weight: 500; }
+.dd-cell > :last-child { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dd-cell[data-disabled] { opacity: 0.45; }
+.dd-knob { position: relative; width: 40px; height: 40px; border-radius: 50%; cursor: ns-resize; touch-action: none; }
+.dd-knob.s30 { width: 30px; height: 30px; }
+.dd-knob.s56 { width: 56px; height: 56px; }
+.dd-knob svg { display: block; width: 100%; height: 100%; fill: none; stroke-linecap: round; }
+.dd-knob .ring { stroke: var(--track); stroke-width: 6; }
+.dd-knob .value { stroke: var(--accent); stroke-width: 8; }
+.dd-knob .cap { fill: var(--paper); stroke: var(--ink); stroke-width: 5; transition: fill 120ms ease; }
+.dd-knob .hand { stroke: var(--ink); stroke-width: 7; }
+.dd-knob:hover .cap { fill: var(--tint); }
+.dd-knob input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ns-resize; pointer-events: none; }
+.dd-knob:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dd-slider input { width: 96px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-spot, .dd-window, .tb-play, .btn { transition: none !important; animation: none !important; }
+}

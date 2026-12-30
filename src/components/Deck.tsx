@@ -1,0 +1,247 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { COLS, GAP, MIN_H, WINDOWS, useDeck, winDef, type Group, type Spot, type WinDef } from '../ui/deck'
+
+export function Icon({ d, size = 16 }: { d: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
+
+const GROUPS: Group[] = ['Play', 'Arrange', 'Sound']
+
+/** Every window, grouped, with a mint light on the ones already open. */
+export function WindowList({ onPick, available }: { onPick: (id: string) => void; available: (id: string) => boolean }) {
+  const spots = useDeck((s) => s.spots)
+  return (
+    <div className="dd-list">
+      {GROUPS.map((g) => (
+        <div className="dd-group" key={g}>
+          <span>{g}</span>
+          {WINDOWS.filter((w) => w.group === g && available(w.id)).map((w) => {
+            const on = spots.some((s) => s.id === w.id)
+            return (
+              <button key={w.id} className="dd-item" onClick={() => onPick(w.id)} title={on ? `Move ${w.title} here` : `Open ${w.title} here`}>
+                <i>
+                  <Icon d={w.icon} />
+                </i>
+                <span>{w.title}</span>
+                <b className={`led ${on ? 'on' : ''}`} />
+              </button>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** The dashed outline a closed window left. Its plus turns the outline itself into the list. */
+function Slot({ spot, available }: { spot: Spot; available: (id: string) => boolean }) {
+  const [choosing, setChoosing] = useState(false)
+  const locked = useDeck((s) => s.locked)
+  const ref = useRef<HTMLDivElement>(null)
+  return (
+    <div className={`dd-slot ${choosing ? 'choosing' : ''}`} ref={ref} style={{ height: spot.h }}>
+      {!locked && (
+        <button
+          className="dd-light small"
+          title="Remove this space"
+          aria-label="Remove this space"
+          onClick={() => {
+            // The neighbor on the same row takes the room.
+            const el = ref.current?.closest('[data-spot]') as HTMLElement | null
+            const sibs = [...(el?.parentElement?.children ?? [])] as HTMLElement[]
+            const i = sibs.indexOf(el!)
+            const same = (x?: HTMLElement) => x && Math.abs(x.offsetTop - el!.offsetTop) < 4 && x.dataset.spot
+            const grow = same(sibs[i - 1]) || same(sibs[i + 1]) || undefined
+            useDeck.getState().removeSpot(spot.id, grow || undefined)
+          }}
+        />
+      )}
+      {choosing ? (
+        <WindowList
+          available={available}
+          onPick={(id) => {
+            useDeck.getState().openAt(id, spot.id)
+            setChoosing(false)
+          }}
+        />
+      ) : (
+        <button className="add" onClick={() => setChoosing(true)} aria-label="Choose what goes here" title="Choose what goes here">
+          <svg width="30" height="30" viewBox="0 0 30 30" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+            <path d="M15 5v20M5 15h20" />
+          </svg>
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** One window: ink outline, header with the close and fill lights, a grip to move it, its name. */
+function Window({ def, spot, children, fixed }: { def: WinDef; spot: Spot; children: ReactNode; fixed?: boolean }) {
+  const locked = useDeck((s) => s.locked)
+  const full = useDeck((s) => s.full === def.id)
+  const body = useRef<HTMLDivElement>(null)
+  const [empty, setEmpty] = useState(false)
+
+  // A window with nothing to show right now shows its icon, quietly.
+  useLayoutEffect(() => {
+    const el = body.current
+    if (!el) return
+    const check = () => setEmpty(el.childElementCount === 0)
+    check()
+    const mo = new MutationObserver(check)
+    mo.observe(el, { childList: true })
+    return () => mo.disconnect()
+  }, [])
+
+  function grab(e: React.PointerEvent) {
+    if (e.button !== 0 || locked || fixed || full) return
+    const frame = (e.currentTarget as HTMLElement).closest('[data-spot]') as HTMLElement
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let started = false
+    let target: HTMLElement | null = null
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0
+      const dy = ev.clientY - y0
+      if (!started && Math.abs(dx) + Math.abs(dy) < 5) return
+      if (!started) {
+        started = true
+        frame.classList.add('lifted')
+        document.body.classList.add('deck-dragging')
+      }
+      frame.style.transform = `translate(${dx}px, ${dy}px)`
+      frame.style.pointerEvents = 'none'
+      const over = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest('[data-spot]') as HTMLElement | null
+      const t = over && over !== frame && !over.dataset.fixed ? over : null
+      if (t !== target) {
+        target?.classList.remove('drop')
+        t?.classList.add('drop')
+        target = t
+      }
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.classList.remove('deck-dragging')
+      frame.classList.remove('lifted')
+      frame.style.transform = ''
+      frame.style.pointerEvents = ''
+      target?.classList.remove('drop')
+      if (started && target) useDeck.getState().swap(def.id, target.dataset.spot!)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  function size(e: React.PointerEvent, side: 'r' | 'b' | 'rb') {
+    if (e.button !== 0 || locked) return
+    e.preventDefault()
+    e.stopPropagation()
+    const deck = (e.currentTarget as HTMLElement).closest('.deck') as HTMLElement
+    const colW = (deck.clientWidth - (COLS - 1) * GAP) / COLS
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const w0 = spot.w
+    const h0 = spot.h
+    const move = (ev: PointerEvent) => {
+      const w = side === 'b' ? w0 : Math.round((w0 * (colW + GAP) + ev.clientX - x0) / (colW + GAP))
+      const h = side === 'r' ? h0 : Math.round(h0 + ev.clientY - y0)
+      useDeck.getState().resize(def.id, w, h)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.classList.remove('deck-dragging')
+    }
+    document.body.classList.add('deck-dragging')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  return (
+    <section className={`dd-window bg-${def.bg} ${full ? 'full' : ''}`} style={{ height: spot.h }} data-win={def.id} aria-label={def.title}>
+      <div
+        className="dd-head"
+        onPointerDown={(e) => !(e.target as HTMLElement).closest('button') && grab(e)}
+        onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && !fixed && useDeck.getState().toggleFull(def.id)}
+      >
+        {!fixed && !locked && <button className="dd-light" onClick={() => useDeck.getState().close(def.id)} aria-label={`Close ${def.title}`} title="Close" />}
+        {!fixed && (
+          <button className="dd-light fill" onClick={() => useDeck.getState().toggleFull(def.id)} aria-pressed={full} aria-label={`Fill the screen with ${def.title}`} title={full ? 'Back to the layout' : 'Fill the screen'} />
+        )}
+        {!fixed && !locked && (
+          <span className="dd-grip" title={`Drag to move ${def.title}`} aria-hidden>
+            <Icon d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" />
+          </span>
+        )}
+        <h2>{def.title}</h2>
+        <span className="dd-space" />
+        <span className="dd-tools" data-tools={def.id} />
+      </div>
+      <div className="dd-body" ref={body}>
+        {children}
+      </div>
+      {empty && (
+        <div className="dd-empty" aria-hidden>
+          <Icon d={def.icon} size={44} />
+        </div>
+      )}
+      {!locked && !full && (
+        <>
+          <span className="dd-rs r" onPointerDown={(e) => size(e, 'r')} />
+          <span className="dd-rs b" onPointerDown={(e) => size(e, 'b')} />
+          <span className="dd-rs rb" onPointerDown={(e) => size(e, 'rb')} />
+        </>
+      )}
+    </section>
+  )
+}
+
+/**
+ * The deck: windows in a 12-column grid, each in its own spot. Spots are packed row by row.
+ * `content` gives each window's inside; `available` says which windows can be opened now.
+ */
+export function Deck({ content, available, extra }: { content: (id: string) => ReactNode; available: (id: string) => boolean; extra?: { def: WinDef; node: ReactNode; h: number } | null }) {
+  const spots = useDeck((s) => s.spots)
+  const full = useDeck((s) => s.full)
+  const span = (h: number) => Math.ceil((h + GAP) / 2)
+
+  if (full && winDef(full)) {
+    const h = Math.max(MIN_H, window.innerHeight - 178)
+    return (
+      <main className="deck full">
+        <div className="deck-spot" data-spot={full} style={{ gridColumn: `span ${COLS}`, gridRow: `span ${span(h)}` }}>
+          <Window def={winDef(full)!} spot={{ id: full, w: COLS, h }}>
+            {content(full)}
+          </Window>
+        </div>
+      </main>
+    )
+  }
+  return (
+    <main className="deck">
+      {spots.map((s) => (
+        <div key={s.id} className="deck-spot" data-spot={s.id} style={{ gridColumn: `span ${s.w}`, gridRow: `span ${span(s.h)}` }}>
+          {s.slot ? (
+            <Slot spot={s} available={available} />
+          ) : (
+            <Window def={winDef(s.id)!} spot={s}>
+              {content(s.id)}
+            </Window>
+          )}
+        </div>
+      ))}
+      {extra && (
+        <div className="deck-spot" data-spot={extra.def.id} data-fixed="1" style={{ gridColumn: `span ${COLS}`, gridRow: `span ${span(extra.h)}` }}>
+          <Window def={extra.def} spot={{ id: extra.def.id, w: COLS, h: extra.h }} fixed>
+            {extra.node}
+          </Window>
+        </div>
+      )}
+    </main>
+  )
+}

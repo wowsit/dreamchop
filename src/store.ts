@@ -45,6 +45,8 @@ export type Options = {
   chopStyle: ChopStyle
   /** Show the advanced tools (mixer, automation, extra effects, extra playlist tools). */
   advanced: boolean
+  /** Values as round knobs (default) or as sliders. */
+  controls?: 'knobs' | 'sliders'
   /** Overdrive mode: every slider goes far past its normal range. */
   overdrive: boolean
   /** Playlist grid in beats; 0 = whole bars, -1 = no snapping. */
