@@ -13,8 +13,8 @@ vi.mock('../audio/load', () => ({
 
 import { decode } from '../audio/load'
 import { openProject, packProject } from './projectFile'
-import { useStore, type Media, type Project } from '../store'
-import { makeProject, makeSong, project, resetStore, richProject, st } from '../test/helpers'
+import { useStore, type Arrangement, type Media, type Project, type Track } from '../store'
+import { arr, makeProject, makeSong, project, resetStore, richProject, st } from '../test/helpers'
 
 const media = (text: string): Media => ({ blob: new Blob([text]), buffer: { duration: text.length } as AudioBuffer })
 
@@ -195,12 +195,78 @@ describe('.dreamchop project file', () => {
     expect(project()).toBe(p)
   })
 
-  it('opens the project as it is in the file, without filling in missing parts (unlike restore)', async () => {
-    // An older file without kit/patterns: openProject takes it as is.
-    const old = { ...makeProject([]), kit: undefined, patterns: undefined } as unknown as Project
-    const blob = await deflatedZip([{ name: 'project.json', data: new TextEncoder().encode(JSON.stringify({ app: 'DreamChop', version: 1, project: old })) }])
-    await openProject(blob)
-    expect(project().kit).toBeUndefined()
-    expect(project().patterns).toBeUndefined()
+  describe('older files are brought up to date (like restore)', () => {
+    const fileOf = async (project: unknown) =>
+      deflatedZip([{ name: 'project.json', data: new TextEncoder().encode(JSON.stringify({ app: 'DreamChop', version: 1, project })) }])
+
+    it('a file without Kit or takes gets an empty Kit and no takes', async () => {
+      const old = { ...makeProject([makeSong('a')]), kit: undefined, patterns: undefined }
+      await openProject(await fileOf(old))
+      expect(project().kit).toEqual({ pads: Array(16).fill(null) })
+      expect(project().patterns).toEqual([])
+      expect(project().songs.map((s) => s.id)).toEqual(['a'])
+    })
+
+    it('old master effects are dropped; a missing master gets volume 0', async () => {
+      await openProject(await fileOf({ ...makeProject([]), master: { volume: -4, room: 0.3, tape: 0.2, glue: 1 } }))
+      expect(project().master).toEqual({ volume: -4 })
+      await openProject(await fileOf({ ...makeProject([]), master: undefined }))
+      expect(project().master).toEqual({ volume: 0 })
+    })
+
+    it('arrangements missing time signatures, markers, loop or clip sounds get the defaults', async () => {
+      const p = makeProject([])
+      const a = p.arrangements[0] as Partial<Arrangement>
+      delete a.timeSigs
+      delete a.markers
+      delete a.loop
+      delete a.clipSounds
+      await openProject(await fileOf(p))
+      expect(arr()).toMatchObject({ timeSigs: [{ bar: 0, num: 4, den: 4 }], markers: [], loop: { start: 0, end: 16, on: false }, clipSounds: {}, clips: [] })
+      expect(arr().tracks).toHaveLength(3)
+    })
+
+    it('tracks missing effects or automation get them', async () => {
+      const p = makeProject([])
+      const t = p.arrangements[0].tracks[0] as Partial<Track>
+      delete t.automation
+      delete (t.fx as Partial<Track['fx']>).sidechain
+      delete (t.fx as Partial<Track['fx']>).distortion
+      await openProject(await fileOf(p))
+      expect(arr().tracks[0].automation).toEqual([])
+      expect(arr().tracks[0].fx).toMatchObject({ sidechain: { from: null, amount: 0 }, distortion: 0 })
+    })
+
+    it('no arrangements, or an unknown open arrangement: the first one is opened', async () => {
+      await openProject(await fileOf({ ...makeProject([]), arrangements: undefined, arrangementId: undefined }))
+      expect(project().arrangements).toHaveLength(1)
+      expect(project().arrangementId).toBe(project().arrangements[0].id)
+      const p = makeProject([])
+      p.arrangementId = 'gone'
+      await openProject(await fileOf(p))
+      expect(project().arrangementId).toBe(p.arrangements[0].id)
+    })
+
+    it('songs with short pad lists get 16 pads; stems from before grouping are grouped', async () => {
+      const a = makeSong('a', [{ start: 0, end: 1, sound: {} }], { name: 'Band - Song' })
+      a.pads = a.pads.slice(0, 9)
+      const b = makeSong('b', [], { name: 'Band - Song (drums)' })
+      await openProject(await fileOf(makeProject([a, b])))
+      expect(project().songs[0].pads).toHaveLength(16)
+      expect(project().songs[0].pads[0]).toEqual({ start: 0, end: 1, sound: {} })
+      expect(project().songs[1]).toMatchObject({ stemOf: 'a', stem: 'drums', name: 'Band (drums)' })
+    })
+
+    it('the opened project works with editing and undo', async () => {
+      await openProject(await fileOf({ ...makeProject([]), kit: undefined, patterns: undefined }))
+      st().update((x) => void x.patterns.push({ id: 'p', name: 'P', color: '#fff', bank: 'kit', length: 4, hits: [] }))
+      expect(project().patterns).toHaveLength(1)
+      st().undo()
+      expect(project().patterns).toEqual([])
+    })
+
+    it('songs must be a list', async () => {
+      await expect(openProject(await fileOf({ songs: 'nope' }))).rejects.toThrow("That file isn't a DreamChop project.")
+    })
   })
 })

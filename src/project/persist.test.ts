@@ -106,6 +106,16 @@ describe('restore', () => {
     expect(project().master).toEqual({ volume: -4 })
   })
 
+  it('arrangements missing time signatures, markers or loop get the defaults (same as opening a file)', async () => {
+    const p = makeProject([]) as unknown as { arrangements: Record<string, unknown>[] }
+    delete p.arrangements[0].timeSigs
+    delete p.arrangements[0].markers
+    delete p.arrangements[0].loop
+    await storage.saveProject(p as unknown as Project)
+    await restore()
+    expect(project().arrangements[0]).toMatchObject({ timeSigs: [{ bar: 0, num: 4, den: 4 }], markers: [], loop: { start: 0, end: 16, on: false } })
+  })
+
   it('a project without a master gets volume 0', async () => {
     await storage.saveProject({ ...makeProject([]), master: undefined } as unknown as Project)
     await restore()

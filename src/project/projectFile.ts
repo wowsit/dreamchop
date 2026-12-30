@@ -2,6 +2,7 @@ import { useStore, type Project } from '../store'
 import { decode } from '../audio/load'
 import { download } from '../audio/render'
 import { myBeats, type MyBeat } from './drums'
+import { upgradeProject } from './upgrade'
 
 /**
  * A whole project in one file to send to someone: the project (songs, pads, drum kits, beats,
@@ -127,7 +128,9 @@ export async function openProject(file: Blob) {
   const json = files.get('project.json')
   if (!json) throw new Error("That file isn't a DreamChop project.")
   const data = JSON.parse(await json.text()) as { app?: string; project: Project; beats?: MyBeat[] }
-  if (data.app !== 'DreamChop' || !data.project?.songs) throw new Error("That file isn't a DreamChop project.")
+  if (data.app !== 'DreamChop' || !Array.isArray(data.project?.songs)) throw new Error("That file isn't a DreamChop project.")
+  // Files from older versions miss parts (Kit, takes, …): fill them in so they open like new ones.
+  upgradeProject(data.project)
   const media: Record<string, { blob: Blob; buffer: AudioBuffer }> = {}
   for (const song of data.project.songs) {
     const blob = files.get(`audio/${song.id}`)
