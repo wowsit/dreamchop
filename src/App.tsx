@@ -127,6 +127,17 @@ export default function App() {
   }, [])
 
   const editingClip = useStore((s) => s.editing?.level === 'clip')
+  // A button clicked with the mouse lets go of focus, so Enter or Space later doesn't press it again
+  // (Enter used to restart the song after clicking Play). Keyboard users still Tab to buttons as before.
+  useEffect(() => {
+    const click = (e: MouseEvent) => {
+      if (e.detail === 0) return // keyboard press
+      const b = (e.target as HTMLElement | null)?.closest('button, [role="button"], input[type="checkbox"]') as HTMLElement | null
+      if (b && document.activeElement === b) b.blur()
+    }
+    document.addEventListener('click', click, true)
+    return () => document.removeEventListener('click', click, true)
+  }, [])
   // Whatever you open always shows: its window opens (into an empty space, or at the bottom) and scrolls into view.
   useEffect(
     () =>
