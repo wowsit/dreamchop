@@ -7,7 +7,10 @@ export async function decode(blob: Blob): Promise<AudioBuffer> {
   return Tone.getContext().rawContext.decodeAudioData(await blob.arrayBuffer())
 }
 
-/** Find the tempo, folded into a normal 70-140 range (detectors often hear double or half time). */
+/**
+ * Find the tempo, folded into a normal 70-140 range (detectors often hear double or half time).
+ * The detector already does its counting in its own worker (main thread blocked about 6 ms).
+ */
 export async function detectBpm(buffer: AudioBuffer): Promise<number | null> {
   try {
     let bpm = (await guess(buffer)).bpm
@@ -38,8 +41,9 @@ export async function importSong(blob: Blob, name: string) {
     }
     const id = st.addSong({ blob, buffer }, name, bpm, zone)
     // Key detection runs after, so the song shows up right away.
-    import('./key').then(({ detectKey }) => {
-      const key = detectKey(buffer)
+    // Off the main thread, so the app keeps responding meanwhile.
+    import('./keyAsync').then(async ({ detectKeyAsync }) => {
+      const key = await detectKeyAsync(buffer)
       if (key) useStore.getState().update((p) => {
         const s = p.songs.find((x) => x.id === id)
         if (s) s.key = key
