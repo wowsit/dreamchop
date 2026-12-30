@@ -25,9 +25,10 @@ export async function restore() {
   // Songs from before key detection get their key now.
   const missing = project.songs.filter((x) => !x.key && !x.drums && media[x.id])
   if (missing.length) {
-    const { detectKey } = await import('../audio/key')
+    // In a worker, so opening the app doesn't freeze while it listens.
+    const { detectKeyAsync } = await import('../audio/keyAsync')
     for (const song of missing) {
-      const key = detectKey(media[song.id].buffer)
+      const key = await detectKeyAsync(media[song.id].buffer)
       if (key) useStore.setState((st) => ({ project: { ...st.project, songs: st.project.songs.map((x) => (x.id === song.id ? { ...x, key } : x)) } }))
     }
   }

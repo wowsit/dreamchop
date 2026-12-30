@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
-import { produce, type Draft } from 'immer'
+import { freeze, produce, type Draft } from 'immer'
 import type { Arrangement, Cut, Id, MasterFx, Media, Project, Song, SoundSettings, Track } from './project/types'
 import { NO_FX, combine, resolvePad, uid } from './project/sound'
 
@@ -262,7 +262,8 @@ export const useStore = create<State>((set, get) => ({
     const merge = key !== undefined && key === lastKey
     set({
       project: next,
-      past: merge ? past : [...past.slice(-HISTORY + 1), project],
+      // Frozen like every later step (the very first project isn't frozen by produce).
+      past: merge ? past : [...past.slice(-HISTORY + 1), freeze(project, true)],
       future: [],
       lastKey: key ?? null,
     })
