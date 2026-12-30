@@ -1,6 +1,5 @@
 import * as Tone from 'tone'
 import { FADE_IN, FADE_OUT } from '../project/hits'
-import { mp3FromSamples } from './mp3Encode'
 import { currentArrangement, useStore } from '../store'
 import { beatsToSeconds } from '../project/sound'
 import { arrangementEvents } from '../project/events'
@@ -128,7 +127,9 @@ export async function renderStems(): Promise<{ name: string; buffer: AudioBuffer
   return out
 }
 
-export function encodeMp3(buf: AudioBuffer, kbps = 320): Blob {
+/** Main-thread MP3 encoding; the encoder is only downloaded when it's needed. */
+export async function encodeMp3(buf: AudioBuffer, kbps = 320): Promise<Blob> {
+  const { mp3FromSamples } = await import('./mp3Encode')
   const right = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null
   return new Blob(mp3FromSamples(buf.getChannelData(0), right, buf.sampleRate, kbps) as BlobPart[], { type: 'audio/mpeg' })
 }
@@ -142,7 +143,7 @@ export function encodeMp3Async(buf: AudioBuffer, kbps = 320): Promise<Blob> {
     } catch {
       return resolve(encodeMp3(buf, kbps))
     }
-    const done = (b: Blob) => {
+    const done = (b: Blob | Promise<Blob>) => {
       w.terminate()
       resolve(b)
     }

@@ -1,4 +1,3 @@
-import SignalsmithStretch from 'signalsmith-stretch'
 import type { Cut, SoundSettings } from '../project/types'
 import { lengthFactor } from '../project/sound'
 import { sliceBuffer } from './sounds'
@@ -153,6 +152,8 @@ async function processOffline(
   let head: AudioNode
   let delay = 0
   if (stretch) {
+    // Loaded on first use, so it isn't part of the first download.
+    const { default: SignalsmithStretch } = await import('signalsmith-stretch')
     const node = await SignalsmithStretch(ctx, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [ch] })
     const chans: Float32Array[] = []
     for (let c = 0; c < ch; c++) chans.push(src.getChannelData(c).slice())

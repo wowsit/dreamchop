@@ -1,5 +1,4 @@
 import * as Tone from 'tone'
-import { guess } from 'web-audio-beat-detector'
 import { useStore } from '../store'
 import { suggestZone } from './onsets'
 
@@ -13,6 +12,7 @@ export async function decode(blob: Blob): Promise<AudioBuffer> {
  */
 export async function detectBpm(buffer: AudioBuffer): Promise<number | null> {
   try {
+    const { guess } = await import('web-audio-beat-detector') // only needed when a song is added
     let bpm = (await guess(buffer)).bpm
     while (bpm > 140) bpm /= 2
     while (bpm < 70) bpm *= 2

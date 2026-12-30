@@ -4,26 +4,45 @@ import { backgroundPause } from './audio/pause'
 import { KitChooser, KitInspector } from './components/Kit'
 import { PatternStrip } from './components/Pattern'
 import { TakeEditor } from './components/TakeEditor'
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { currentArrangement, padForKey, useStore } from './store'
 import { TopBar } from './components/TopBar'
 import { Import } from './components/Import'
 import { Waveform } from './components/Waveform'
 import { PadInspector, Pads, pressPad, releasePad } from './components/Pads'
-import { Picker } from './components/Picker'
+import './components/Picker.css'
 import { Library } from './components/Library'
 import { MasterPanel } from './components/Modules'
 import { ClipInspector, Playlist } from './components/Playlist'
-import { Mixer } from './components/Mixer'
-import { Automation } from './components/Automation'
+import './components/Mixer.css'
+import './components/Automation.css'
 import * as pl from './project/playlist'
 import { livePosition, togglePlaylist } from './audio/transport'
 import { toggleRecording } from './audio/recorder'
-import { ChopWindow } from './components/ChopWindow'
+import './components/ChopWindow.css'
 import { Deck } from './components/Deck'
 import './components/DreamDeck.css'
 import { CLIP_WIN, PIANO_WIN, useDeck } from './ui/deck'
-import { PianoRoll } from './components/PianoRoll'
+import './components/PianoRoll.css'
+
+// Windows that aren't open at start load on demand (their CSS stays above, so styles and their order don't change).
+const loadPicker = () => import('./components/Picker')
+const loadMixer = () => import('./components/Mixer')
+const loadAutomation = () => import('./components/Automation')
+const loadChop = () => import('./components/ChopWindow')
+const loadPiano = () => import('./components/PianoRoll')
+const Picker = lazy(() => loadPicker().then((m) => ({ default: m.Picker })))
+const Mixer = lazy(() => loadMixer().then((m) => ({ default: m.Mixer })))
+const Automation = lazy(() => loadAutomation().then((m) => ({ default: m.Automation })))
+const ChopWindow = lazy(() => loadChop().then((m) => ({ default: m.ChopWindow })))
+const PianoRoll = lazy(() => loadPiano().then((m) => ({ default: m.PianoRoll })))
+/** Fetch them once the app is idle, so opening one later is instant. */
+function preloadWindows() {
+  const stretcher = () => import('signalsmith-stretch') // used by the first pad render
+  const go = () => [loadPicker, loadMixer, loadAutomation, loadChop, loadPiano, stretcher].forEach((f) => f().catch(() => {}))
+  if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 })
+  else setTimeout(go, 1500)
+}
 
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLInputElement | null
@@ -39,6 +58,9 @@ export default function App() {
   const hasSong = useStore((s) => !!s.songId && !!s.media[s.songId])
   const picking = useStore((s) => s.picking !== null)
   const kitOpen = useStore((s) => s.kitOpen)
+  const chopOpen = useStore((s) => !!s.chopClip)
+
+  useEffect(preloadWindows, [])
 
   // Pad keys play pads (key up = let go, for gate mode). Ctrl+Z / Ctrl+Shift+Z undo and redo.
   useEffect(() => {
@@ -186,9 +208,17 @@ export default function App() {
       case 'playlist':
         return <Playlist />
       case 'mixer':
-        return <Mixer />
+        return (
+          <Suspense fallback={null}>
+            <Mixer />
+          </Suspense>
+        )
       case 'automation':
-        return <Automation />
+        return (
+          <Suspense fallback={null}>
+            <Automation />
+          </Suspense>
+        )
       case 'output':
         return (
           <section className="panel">
@@ -206,11 +236,23 @@ export default function App() {
         <Import />
       ) : (
         <>
-          <Deck content={content} available={available} extra={pianoOpen ? { def: PIANO_WIN, node: <PianoRoll />, h: 460, onClose: () => useStore.getState().set({ piano: null }) } : editingClip ? { def: CLIP_WIN, node: <ClipInspector />, h: 300, onClose: () => useStore.getState().set({ editing: null }) } : null} />
-          <ChopWindow />
+          <Deck content={content} available={available} extra={pianoOpen ? { def: PIANO_WIN, node: (
+                <Suspense fallback={null}>
+                  <PianoRoll />
+                </Suspense>
+              ), h: 460, onClose: () => useStore.getState().set({ piano: null }) } : editingClip ? { def: CLIP_WIN, node: <ClipInspector />, h: 300, onClose: () => useStore.getState().set({ editing: null }) } : null} />
+          {chopOpen && (
+            <Suspense fallback={null}>
+              <ChopWindow />
+            </Suspense>
+          )}
         </>
       )}
-      {hasSong && picking && <Picker />}
+      {hasSong && picking && (
+        <Suspense fallback={null}>
+          <Picker />
+        </Suspense>
+      )}
       <KitChooser />
     </div>
   )
