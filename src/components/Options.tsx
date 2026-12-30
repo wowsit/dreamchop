@@ -52,7 +52,7 @@ function Confirm({ label, confirmLabel, onConfirm }: { label: string; confirmLab
       >
         {confirmLabel}
       </button>
-      <button className="btn small ghost" onClick={() => setAsking(false)}>
+      <button className="btn small" onClick={() => setAsking(false)}>
         Cancel
       </button>
     </span>
@@ -316,6 +316,23 @@ export function Options() {
             control: () => <Toggle label="Advanced tools" on={options.advanced} onChange={(v) => change({ advanced: v })} />,
           },
           {
+            id: 'controls',
+            label: 'Controls',
+            desc: 'Values are set with round knobs or with sliders.',
+            keywords: 'knob slider range dial control',
+            control: () => (
+              <Segmented
+                label="Controls"
+                value={options.controls ?? 'knobs'}
+                options={[
+                  { v: 'knobs', label: 'Knobs' },
+                  { v: 'sliders', label: 'Sliders' },
+                ]}
+                onChange={(v) => change({ controls: v })}
+              />
+            ),
+          },
+          {
             id: 'overdrive',
             label: 'Overdrive mode',
             desc: 'Every slider goes far past its normal range, for extreme sounds. The output limiter keeps it from getting dangerously loud.',
@@ -427,11 +444,13 @@ export function Options() {
                 {saved ? 'Saved' : ''}
               </span>
               <div className="spacer" />
-              <button className={`btn small ${view === 'keys' ? 'solid' : ''}`} onClick={() => setView(view === 'keys' ? 'settings' : 'keys')} aria-pressed={view === 'keys'}>
+              <button className={`btn small ${view === 'keys' ? 'chosen' : ''}`} onClick={() => setView(view === 'keys' ? 'settings' : 'keys')} aria-pressed={view === 'keys'}>
                 <KeyIcon /> {view === 'keys' ? 'Back to settings' : 'Shortcuts'}
               </button>
-              <button className="icon-btn ghost" onClick={() => setOpen(false)} aria-label="Close settings">
-                ×
+              <button className="icon-btn set-close" onClick={() => setOpen(false)} aria-label="Close settings" title="Close (Esc)">
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+                </svg>
               </button>
             </header>
             {view === 'keys' ? (
@@ -454,10 +473,9 @@ export function Options() {
                     <section key={c.id} id={`set-${c.id}`} className="set-cat">
                       <h3>{c.label}</h3>
                       {c.rows.map((r) => (
-                        <div key={r.id} className="set-row">
+                        <div key={r.id} className="set-row" title={r.desc}>
                           <div className="set-text">
                             <span className="set-label">{r.label}</span>
-                            <span className="set-desc">{r.desc}</span>
                           </div>
                           <div className="set-control">{r.control()}</div>
                         </div>
@@ -476,7 +494,7 @@ export function Options() {
 
 function KeyIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.4">
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6">
       <rect x="1.5" y="4" width="13" height="8" rx="1.5" />
       <path d="M4 7h1M7 7h1M10 7h1M5 9.5h6" strokeLinecap="round" />
     </svg>
