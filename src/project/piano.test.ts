@@ -87,3 +87,79 @@ describe('piano tools added later', async () => {
     expect(a.every((x) => p.inScale(x.pitch!, 0, 'major') && x.beat >= 0 && x.beat + x.length! <= 8 + 1e-9)).toBe(true)
   })
 })
+
+describe('real note names and the song key', async () => {
+  const p = await import('./piano')
+  it('names notes from the detected pad note', () => {
+    expect(p.noteName(0, -3)).toBe('A3')
+    expect(p.noteName(3, -3)).toBe('C4')
+    expect(p.noteName(-12, 7)).toBe('G3')
+  })
+  it('reads keys, and puts the scale root on the key relative to the pad note', () => {
+    expect(p.parseKey('A minor')).toEqual({ root: 9, minor: true })
+    expect(p.parseKey('Bb major')).toEqual({ root: 10, minor: false })
+    expect(p.parseKey('F#m')).toEqual({ root: 6, minor: true })
+    expect(p.parseKey('nope')).toBeNull()
+    expect(p.parseKey(null)).toBeNull()
+    expect(p.keyRoot('A minor', 0)).toBe(9)
+    expect(p.keyRoot('A minor', -3)).toBe(0) // the pad itself is an A
+    expect(p.keyRoot('C major', 2)).toBe(10)
+  })
+})
+
+describe('note chance and mute', async () => {
+  const p = await import('./piano')
+  it('rolls the same way for the same seed, and about as often as asked', () => {
+    expect(p.rollChance(undefined, 1)).toBe(true)
+    expect(p.rollChance(0, 1)).toBe(false)
+    expect(p.rollChance(1)).toBe(true)
+    const a = Array.from({ length: 50 }, (_, i) => p.rollChance(0.5, p.hashSeed('clip', i, 'note')))
+    const b = Array.from({ length: 50 }, (_, i) => p.rollChance(0.5, p.hashSeed('clip', i, 'note')))
+    expect(a).toEqual(b)
+    let n = 0
+    for (let i = 0; i < 2000; i++) if (p.playsInBlock({ id: 'x', chance: 0.25 }, 'c1', i)) n++
+    expect(n / 2000).toBeGreaterThan(0.2)
+    expect(n / 2000).toBeLessThan(0.3)
+  })
+  it('different blocks and repetitions roll on their own; muted notes never play', () => {
+    const reps = (clip: string) => Array.from({ length: 32 }, (_, i) => p.playsInBlock({ id: 'n', chance: 0.5 }, clip, i))
+    expect(reps('a')).not.toEqual(reps('b'))
+    expect(new Set(reps('a')).size).toBe(2)
+    expect(p.playsInBlock({ id: 'n', mute: true }, 'a', 0)).toBe(false)
+  })
+  it('toggles mute and sets chance', () => {
+    expect(p.toggleMute([h(0, 0), { ...h(1, 0), mute: true }]).every((x) => x.mute)).toBe(true)
+    expect(p.toggleMute([{ ...h(0, 0), mute: true }]).every((x) => !x.mute)).toBe(true)
+    expect(p.setChance([h(0, 0)], 0.5)[0].chance).toBe(0.5)
+    expect(p.setChance([{ ...h(0, 0), chance: 0.5 }], 1)[0].chance).toBeUndefined()
+  })
+})
+
+describe('chop, glue and paste', async () => {
+  const p = await import('./piano')
+  it('chops notes into grid pieces', () => {
+    const c = p.chop([h(1, 4, 1.1)], 0.25)
+    expect(c.map((x) => +x.beat.toFixed(3))).toEqual([1, 1.25, 1.5, 1.75, 2])
+    expect(c.map((x) => +x.length!.toFixed(3))).toEqual([0.25, 0.25, 0.25, 0.25, 0.1])
+    expect(c[0].id).toBe('1-4')
+    expect(new Set(c.map((x) => x.id)).size).toBe(5)
+    expect(c.every((x) => x.pitch === 4)).toBe(true)
+    expect(p.chop([h(0, 0, 0.25)], 0.25)).toHaveLength(1)
+  })
+  it('glues touching notes of the same pitch only', () => {
+    const g = p.glue([h(0, 0, 1), h(1, 0, 0.5), h(1, 2, 1), h(2, 0, 1)])
+    expect(g.filter((x) => x.pitch === 0).map((x) => [x.beat, x.length])).toEqual([[0, 1.5], [2, 1]])
+    expect(g.filter((x) => x.pitch === 2)).toHaveLength(1)
+    expect(g.find((x) => x.beat === 0)!.id).toBe('0-0')
+  })
+  it('chop then glue gives the note back', () => {
+    const g = p.glue(p.chop([h(0, 7, 2)], 0.5))
+    expect(g).toHaveLength(1)
+    expect(g[0]).toMatchObject({ beat: 0, length: 2, pitch: 7 })
+  })
+  it('pastes copies starting at a beat', () => {
+    const c = p.pasteAt([h(2, 0), h(3, 4)], 8)
+    expect(c.map((x) => x.beat)).toEqual([8, 9])
+    expect(c.every((x) => !['2-0', '3-4'].includes(x.id))).toBe(true)
+  })
+})

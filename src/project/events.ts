@@ -2,11 +2,18 @@ import { chopEvents } from './chop'
 import type { Arrangement, Clip, Cut, Id, Project, Song, SoundSettings } from './types'
 import { combine, resolvePad, secondsToBeats } from './sound'
 import { extendCut, hitPatch } from './hits'
+import { playsInBlock } from './piano'
 
 /** One sound to play: what playback and export schedule. Positions in beats, offset in played seconds. */
 export type PlayEvent = { pad?: number; trackId: Id; startBeat: number; lengthBeats: number; offset: number; song: Song; cut: Cut; sound: SoundSettings; fadeIn?: number; fadeOut?: number }
 
-/** A plain clip is one event. A pattern block is one event per hit, repeating the pattern across the block. */
+/**
+ * A plain clip is one event. A pattern block is one event per hit, repeating the pattern across the block.
+ * Muted hits never play. A hit with a chance is rolled once per repetition of the pattern, with a roll
+ * seeded by the block's id, the repetition number and the hit's id (see playsInBlock). Playback renders
+ * these events ahead and export renders the same ones, so both hear the same notes; every replay does too.
+ * Changing the chance, or moving the block's left edge across a repetition, rolls the dice again.
+ */
 export function clipEvents(project: Project, arr: Arrangement, clip: Clip): PlayEvent[] {
   const patch = arr.clipSounds[clip.soundRef]
   if (clip.patternId) {
@@ -23,6 +30,7 @@ export function clipEvents(project: Project, arr: Arrangement, clip: Clip): Play
     const ringing = new Map<string, { h: (typeof pat.hits)[number]; t: number }>()
     for (let k = 0; k < reps; k++) {
       for (const h of pat.hits) {
+        if (!playsInBlock(h, clip.id, k)) continue
         const t = k * pat.length + h.beat - offBeats
         if (t < -1e-6) {
           if (h.length === undefined || t + h.length > 1e-6) {

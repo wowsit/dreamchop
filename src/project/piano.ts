@@ -2,13 +2,35 @@ import type { Hit } from './types'
 import { uid } from './sound'
 
 /**
- * Piano roll music helpers. Pitches are semitones from the pad's own note, which counts as C.
- * Pure functions on hits, so they can be tested without audio.
+ * Piano roll music helpers. Pitches are semitones from the pad's own note. The take's `tune` says
+ * which real note that is (semitones from C4; missing = C4). Pure functions on hits, so they can be
+ * tested without audio.
  */
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-/** The pad's own note is C4. */
-export const noteName = (n: number) => `${NOTE_NAMES[((n % 12) + 12) % 12]}${4 + Math.floor(n / 12)}`
+/** The real name of pitch n, when the pad's own note is `tune` semitones from C4 (e.g. -3: the pad note is A3). */
+export const noteName = (n: number, tune = 0) => {
+  const m = n + tune
+  return `${NOTE_NAMES[((m % 12) + 12) % 12]}${4 + Math.floor(m / 12)}`
+}
+const pc = (n: number) => ((n % 12) + 12) % 12
+
+const FLATS: Record<string, string> = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' }
+/** A key like "A minor" or "Bb major": its root (0 = C) and whether it is minor. null if it isn't one. */
+export function parseKey(key: string | null | undefined): { root: number; minor: boolean } | null {
+  const m = key?.trim().match(/^([A-G][#b]?)\s*(major|minor|maj|min|m)?$/i)
+  if (!m) return null
+  const name = m[1][0].toUpperCase() + (m[1][1] ?? '')
+  const root = NOTE_NAMES.indexOf(FLATS[name] ?? name)
+  if (root < 0) return null
+  return { root, minor: /^m(in(or)?)?$/i.test(m[2] ?? '') }
+}
+
+/** The scale root, in pitches of the take (0..11), that puts the scale on the song's key. */
+export function keyRoot(key: string | null | undefined, tune = 0): number | null {
+  const k = parseKey(key)
+  return k ? pc(k.root - tune) : null
+}
 export const isBlack = (n: number) => [1, 3, 6, 8, 10].includes(((n % 12) + 12) % 12)
 
 export const SCALES: Record<string, { name: string; steps: number[] }> = {
@@ -25,7 +47,7 @@ export const SCALES: Record<string, { name: string; steps: number[] }> = {
   blues: { name: 'Blues', steps: [0, 3, 5, 6, 7, 10] },
 }
 
-export const inScale = (n: number, root: number, scale: string) => (SCALES[scale] ?? SCALES.off).steps.includes((((n - root) % 12) + 12) % 12)
+export const inScale = (n: number, root: number, scale: string) => (SCALES[scale] ?? SCALES.off).steps.includes(pc(n - root))
 
 /** The nearest note of the scale (ties go down). */
 export function snapToScale(n: number, root: number, scale: string): number {
@@ -297,3 +319,89 @@ export function melodyIdea(pad: number, root: number, scale: string, from: numbe
   }
   return out
 }
+
+// ---------- chance ----------
+
+/** A whole-number hash of some strings (FNV-1a), to seed a roll. */
+export function hashSeed(...parts: (string | number)[]): number {
+  let h = 0x811c9dc5
+  for (const ch of parts.join('|')) {
+    h ^= ch.charCodeAt(0)
+    h = Math.imul(h, 0x01000193)
+  }
+  return h >>> 0
+}
+
+/**
+ * Does a note with a chance play? Missing or 1 = always, 0 = never. With `seed` the roll is
+ * deterministic (the same seed always gives the same answer), without it it is random.
+ */
+export function rollChance(chance: number | undefined, seed?: number): boolean {
+  if (chance === undefined || chance >= 1) return true
+  if (chance <= 0) return false
+  const r = seed === undefined ? Math.random() : seeded(seed)()
+  return r < chance
+}
+
+/**
+ * Playlist playback and export: the roll for a note in a pattern block depends only on the block,
+ * which time round the pattern it is, and the note. So playback and export (and every replay)
+ * agree, while each repetition of the block still rolls on its own.
+ */
+export const playsInBlock = (h: Pick<Hit, 'id' | 'chance' | 'mute'>, clipId: string, rep: number) => !h.mute && rollChance(h.chance, hashSeed(clipId, rep, h.id))
+
+// ---------- small tools ----------
+
+const EPS = 1e-6
+
+/** Chop: split every note into grid-long pieces (the last piece keeps what is left). */
+export function chop(hits: Hit[], grid: number): Hit[] {
+  const out: Hit[] = []
+  for (const h of hits) {
+    const len = h.length ?? grid
+    if (len <= grid + EPS) {
+      out.push(h)
+      continue
+    }
+    for (let at = 0, i = 0; at < len - EPS; at += grid, i++) {
+      const piece = Math.min(grid, len - at)
+      if (piece < EPS) break
+      out.push({ ...h, id: i === 0 ? h.id : uid(), beat: h.beat + at, length: piece, fadeIn: i === 0 ? h.fadeIn : undefined, fadeOut: at + piece >= len - EPS ? h.fadeOut : undefined })
+    }
+  }
+  return out
+}
+
+/** Glue: notes of the same pitch where one ends right where the next starts become one long note. */
+export function glue(hits: Hit[], grid = 0.25): Hit[] {
+  const byPitch = new Map<number, Hit[]>()
+  for (const h of hits) byPitch.set(h.pitch ?? 0, [...(byPitch.get(h.pitch ?? 0) ?? []), h])
+  const out: Hit[] = []
+  for (const list of byPitch.values()) {
+    list.sort((a, b) => a.beat - b.beat)
+    const run: Hit[] = []
+    for (const h of list) {
+      const cur = run[run.length - 1]
+      if (cur && Math.abs(h.beat - (cur.beat + (cur.length ?? grid))) < 1e-3) run[run.length - 1] = { ...cur, length: h.beat + (h.length ?? grid) - cur.beat, fadeOut: h.fadeOut }
+      else run.push({ ...h })
+    }
+    out.push(...run)
+  }
+  return out.sort((a, b) => a.beat - b.beat || (a.pitch ?? 0) - (b.pitch ?? 0))
+}
+
+/** Copies of notes (new ids) moved so the earliest one starts at `at`. */
+export function pasteAt(hits: Hit[], at: number, pad?: number): Hit[] {
+  if (!hits.length) return []
+  const from = Math.min(...hits.map((h) => h.beat))
+  return hits.map((h) => ({ ...h, id: uid(), beat: h.beat - from + at, pad: pad ?? h.pad }))
+}
+
+/** Mute or unmute notes: if any of them plays, all go quiet; if all are quiet, all play again. */
+export function toggleMute(hits: Hit[]): Hit[] {
+  const mute = hits.some((h) => !h.mute)
+  return hits.map((h) => ({ ...h, mute: mute || undefined }))
+}
+
+/** Set notes' chance (1 or more = always, stored as missing). */
+export const setChance = (hits: Hit[], chance: number): Hit[] => hits.map((h) => ({ ...h, chance: chance >= 1 ? undefined : Math.max(0, chance) }))

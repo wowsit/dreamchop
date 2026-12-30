@@ -197,8 +197,9 @@ export type Kit = { pads: (KitPad | null)[] }
  * gain (dB) and pitch (semitones) are on top of the pad's sound; trim skips the start of the sound and
  * fadeIn/fadeOut soften its edges (all three in played seconds). ext: seconds of the song after the pad's
  * end that this hit plays too (made longer than the pad).
+ * chance: 0..1, how likely it plays each time round (missing = always). mute: it doesn't play at all.
  */
-export type Hit = { id: Id; pad: number; beat: number; length?: number; gain?: number; pitch?: number; trim?: number; fadeIn?: number; fadeOut?: number; ext?: number }
+export type Hit = { id: Id; pad: number; beat: number; length?: number; gain?: number; pitch?: number; trim?: number; fadeIn?: number; fadeOut?: number; ext?: number; chance?: number; mute?: boolean }
 export type Pattern = {
   id: Id
   name: string
@@ -210,8 +211,11 @@ export type Pattern = {
   hits: Hit[]
   /** Set on beats made in the step sequencer. The hits are made from it. */
   seq?: Seq
-  /** Set on piano takes: every hit plays this pad, at its own pitch (semitones), and notes ring together. */
-  piano?: { pad: number; root?: number; scale?: string }
+  /**
+   * Set on piano takes: every hit plays this pad, at its own pitch (semitones), and notes ring together.
+   * tune: which real note the pad's own sound is, in semitones from C4 (detected, or set by hand; missing = unknown, shown as C4).
+   */
+  piano?: { pad: number; root?: number; scale?: string; tune?: number }
 }
 
 /** One step of a beat: how loud (0…1) and a roll (2–4 quick hits in the step). */

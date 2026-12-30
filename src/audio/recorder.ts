@@ -4,6 +4,7 @@ import { combine, resolvePad, secondsToBeats, soundSeconds } from '../project/so
 import * as pat from '../project/patterns'
 import { getMaster, playHit, prepareHits, stopAllPads, wake } from './engine'
 import { hitBeats } from '../project/hits'
+import { rollChance } from '../project/piano'
 import { playPlaylist, setCountInClick, setKeepRunning, stopPlaylist, transportStartTime } from './transport'
 
 /**
@@ -77,6 +78,8 @@ function tick() {
       const abs = k * len + h.beat
       if (abs < from || abs >= horizon || abs < 0) continue
       if (justAdded.get(h.id) === k) continue
+      // Muted notes are skipped; a note with a chance is rolled once each time round.
+      if (h.mute || !rollChance(h.chance)) continue
       // Plays until its own length, the end of its sound, or the next hit of the same pad.
       playHit(p.bank, h, t0 + (abs - startOff) * bs, hitBeats(s.project, p, h) * bs, !!p.piano)
     }
