@@ -50,11 +50,27 @@ type Saved = { spots: Spot[]; locked: boolean }
 function load(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
-    if (s?.spots?.length) return { spots: s.spots.filter((x) => x.slot || winDef(x.id)), locked: !!s.locked }
+    if (s?.spots?.length) return { spots: fillRows(s.spots.filter((x) => x.slot || winDef(x.id))), locked: !!s.locked }
   } catch {
     /* default */
   }
   return { spots: defaultSpots(), locked: false }
+}
+
+/** Each row's last window takes any columns left over, so no row ends in a gap. */
+export function fillRows(spots: Spot[]): Spot[] {
+  const out = spots.map((s) => ({ ...s }))
+  let used = 0
+  out.forEach((s, k) => {
+    if (used + s.w > COLS) used = 0
+    used += s.w
+    const next = out[k + 1]
+    if (!next || used + next.w > COLS) {
+      s.w += COLS - used
+      used = COLS
+    }
+  })
+  return out
 }
 
 let n = 0
@@ -120,10 +136,34 @@ export const useDeck = create<Deck>((set, get) => ({
     const rest = spots.filter((s) => s.id !== id)
     const i = rest.findIndex((s) => s.id === target)
     if (i < 0) return
-    rest.splice(after ? i + 1 : i, 0, me)
-    set({ spots: rest })
+    rest.splice(after ? i + 1 : i, 0, { ...me })
+    set({ spots: fillRows(rest) })
   },
-  resize: (id, w, h) => set({ spots: get().spots.map((s) => (s.id === id ? { ...s, w: Math.max(2, Math.min(COLS, w)), h: Math.max(MIN_H, h) } : s)) }),
+  // A row always stays full: the width one window gives up or takes comes from its neighbor in the row.
+  resize: (id, w, h) => {
+    const spots = get().spots.map((s) => ({ ...s }))
+    const i = spots.findIndex((s) => s.id === id)
+    if (i < 0) return
+    const rows: number[][] = []
+    let used = COLS
+    spots.forEach((s, k) => {
+      if (used + s.w > COLS) rows.push([]), (used = 0)
+      rows[rows.length - 1].push(k)
+      used += s.w
+    })
+    const row = rows.find((r) => r.includes(i))!
+    const me = spots[i]
+    const at = row.indexOf(i)
+    const nb = row.length > 1 ? spots[row[at + 1] ?? row[at - 1]] : null
+    let want = Math.max(2, Math.min(COLS, w))
+    if (nb) {
+      want = Math.min(want, me.w + nb.w - 2)
+      nb.w += me.w - want
+    }
+    me.w = want
+    me.h = Math.max(MIN_H, h)
+    set({ spots })
+  },
   toggleFull: (id) => set({ full: get().full === id ? null : id }),
   setLocked: (v) => set({ locked: v }),
   reset: () => set({ spots: defaultSpots(), full: null }),
