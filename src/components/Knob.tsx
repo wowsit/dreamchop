@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
 
 /** Point on the knob's circle (100 × 100 box) at an angle in degrees, 0 = straight up. */
@@ -39,6 +39,38 @@ export function Knob({ label, value, min, max, step = 0.01, def, onChange, onCom
   const sliders = useStore((s) => s.options.controls === 'sliders')
   const text = format ? format(value) : String(Math.round(value * 100) / 100)
   const drag = useRef<{ y: number; v: number } | null>(null)
+  // Mouse wheel turns it: 50 notches over the whole range, Shift for fine. Native listener so the page doesn't scroll.
+  const box = useRef<HTMLLabelElement>(null)
+  const live = useRef({ value, min, max, step, onChange, onCommit, disabled })
+  live.current = { value, min, max, step, onChange, onCommit, disabled }
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let t = 0
+    let v: number | null = null
+    const wheel = (e: WheelEvent) => {
+      const k = live.current
+      if (k.disabled || !e.deltaY) return
+      e.preventDefault()
+      const base = v ?? k.value
+      const d = ((k.max - k.min) / (e.shiftKey ? 500 : 50)) * (e.deltaY < 0 ? 1 : -1)
+      let next = Math.round((base + d) / k.step) * k.step
+      if (Math.abs(next - base) < k.step / 2) next = base + Math.sign(d) * k.step
+      next = Math.min(k.max, Math.max(k.min, next))
+      v = Number(next.toFixed(6))
+      k.onChange(v)
+      clearTimeout(t)
+      t = window.setTimeout(() => {
+        v = null
+        live.current.onCommit?.()
+      }, 400)
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', wheel)
+      clearTimeout(t)
+    }
+  }, [sliders])
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v / step) * step))
   const reset = () => {
     if (onReset) return onReset()
@@ -49,7 +81,7 @@ export function Knob({ label, value, min, max, step = 0.01, def, onChange, onCom
 
   if (sliders)
     return (
-      <label className="dd-cell dd-slider" title={title} data-disabled={disabled || undefined}>
+      <label ref={box} className="dd-cell dd-slider" title={title} data-disabled={disabled || undefined}>
         <span>{label}</span>
         <input
           type="range"
@@ -73,7 +105,7 @@ export function Knob({ label, value, min, max, step = 0.01, def, onChange, onCom
   const deg = -135 + frac * span
   const zero = def !== undefined && def > min && def < max ? -135 + ((def - min) / (max - min)) * span : -135
   return (
-    <label className="dd-cell" title={title} data-disabled={disabled || undefined}>
+    <label ref={box} className="dd-cell" title={title} data-disabled={disabled || undefined}>
       <span>{label}</span>
       <span
         className={`dd-knob s${size}`}
