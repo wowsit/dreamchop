@@ -1,0 +1,21 @@
+/* Start screen (Dream Deck): one window with the link field and a drop area. */
+.app .import { min-height: calc(100vh - 140px); border: 0; border-radius: var(--r); }
+.app .import.over .import-drop { border-style: solid; background: var(--tint); }
+.app .import.over { background: transparent; }
+.import .import-box {
+  width: min(540px, 100%); display: grid; gap: 12px; padding: 20px 20px 18px;
+  border: 2px solid var(--ink); border-radius: var(--r); background: var(--surface); box-shadow: 0 3px 0 #3A2A5E1F;
+}
+.import .import-box h1 { margin: 0 0 2px; font-size: 22px; font-weight: 800; }
+.import .import-form { gap: 8px; }
+.import .import-form .field { height: 44px; font-size: 14px; }
+.import .import-form .btn { height: 44px; min-width: 88px; font-size: 14px; }
+.import .load-btn.loading { background: var(--line-strong); color: var(--paper); }
+.import .load-btn.loading .load-text { text-shadow: none; }
+.import-drop {
+  display: grid; justify-items: center; gap: 6px; padding: 22px 12px; border: 2px dashed var(--ink); border-radius: var(--r-card);
+  background: #FFF7FB80; color: var(--ink); font-weight: 700; font-size: 13px; transition: background-color 120ms ease;
+}
+.import-drop:not(:disabled):hover { background: var(--tint); }
+.import .error { margin: 0; font-weight: 700; }
+.import .import-back { justify-self: start; }

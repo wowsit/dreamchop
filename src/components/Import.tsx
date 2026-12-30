@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { fetchFromLink } from '../platform/downloader'
 import { importSong } from '../audio/load'
+import { Icon } from './Deck'
+import './Import.css'
 
 /** The only thing on screen at the start: bring in a song. */
 export function Import() {
@@ -52,6 +54,7 @@ export function Import() {
           <input
             autoFocus
             className="field"
+            aria-label="Song link"
             placeholder="Paste a YouTube or SoundCloud link"
             value={link}
             onChange={(e) => setLink(e.target.value)}
@@ -70,15 +73,13 @@ export function Import() {
             )}
           </button>
         </form>
-        <p className="muted">
-          or drop a file ·{' '}
-          <button className="link" onClick={() => file.current?.click()}>
-            browse
-          </button>
-        </p>
+        <button type="button" className="import-drop" onClick={() => file.current?.click()} disabled={!!busy} title="Drop an audio or video file here, or click to choose one" aria-label="Choose a file">
+          <Icon d="M8 10V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10" size={22} />
+          <span>Choose a file</span>
+        </button>
         {error && <p className="error">{error}</p>}
         {hasSongs && (
-          <button className="btn ghost" onClick={() => set({ adding: false, error: null })}>
+          <button className="btn import-back" onClick={() => set({ adding: false, error: null })}>
             Back
           </button>
         )}
