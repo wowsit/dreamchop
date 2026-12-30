@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BeatEditor } from './BeatEditor'
 import * as Tone from 'tone'
-import { KIT_ID, PAD_COLORS, useStore, type Hit, type Id } from '../store'
+import { DREAM_CANVAS, KIT_ID, PAD_COLORS, PAD_STRIPS, useStore, type Hit, type Id } from '../store'
 import * as pat from '../project/patterns'
 import { bankPads, beatsToSeconds, secondsToBeats, uid } from '../project/sound'
 import { extFor, hitBeats, padBeats } from '../project/hits'
@@ -10,6 +10,7 @@ import { isPreviewing, patternPosition, runningPatternId, togglePatternPlay } fr
 import { stopPlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from './Waveform'
 import { Slider } from './SoundEditor'
+import { Icon } from './Deck'
 import './TakeEditor.css'
 
 /**
@@ -19,6 +20,7 @@ import './TakeEditor.css'
  */
 
 const BPB = 4
+const GEAR = 'M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4'
 const LANE = 64
 const SNAPS = [
   { v: 1, l: '1/4' },
@@ -138,7 +140,7 @@ export function TakeEditor() {
       <section className="panel take-editor">
         <div className="te-bar">
           <b>Take editor</b>
-          <button className="btn ghost small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
+          <button className="btn small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
             Close
           </button>
         </div>
@@ -490,10 +492,10 @@ export function TakeEditor() {
           {p.name}
         </b>
         <div className="te-zoom" role="group" aria-label="Zoom">
-          <button className="btn ghost small" onClick={() => zoom(1 / 1.5)} aria-label="Zoom out" title="Zoom out (Ctrl + wheel)">
+          <button className="btn small" onClick={() => zoom(1 / 1.5)} aria-label="Zoom out" title="Zoom out (Ctrl + wheel)">
             −
           </button>
-          <button className="btn ghost small" onClick={() => zoom(1.5)} aria-label="Zoom in" title="Zoom in (Ctrl + wheel)">
+          <button className="btn small" onClick={() => zoom(1.5)} aria-label="Zoom in" title="Zoom in (Ctrl + wheel)">
             +
           </button>
         </div>
@@ -502,7 +504,7 @@ export function TakeEditor() {
           Play along
         </label>
         <button
-          className="btn ghost small"
+          className="btn small"
           disabled={!changed}
           onClick={() => snapAtOpen && pat.updatePattern(pid, (x) => {
             x.hits = JSON.parse(JSON.stringify(snapAtOpen.hits))
@@ -512,10 +514,10 @@ export function TakeEditor() {
         >
           Reset
         </button>
-        <button className={`btn small ${adv ? 'solid' : 'ghost'}`} aria-pressed={adv} onClick={() => setOption({ teAdvanced: !adv })} title="Show or hide the settings (stays as you leave it)">
-          ⚙ Settings
+        <button className={`btn small ${adv ? 'chosen' : ''}`} aria-pressed={adv} onClick={() => setOption({ teAdvanced: !adv })} title="Show or hide the settings (stays as you leave it)">
+          <Icon d={GEAR} size={14} /> Settings
         </button>
-        <button className="btn ghost small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
+        <button className="btn small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
           Close
         </button>
       </div>
@@ -532,7 +534,7 @@ export function TakeEditor() {
             ))}
           </select>
         </label>
-        <button className="btn ghost small" onClick={trimSilence} title="Move the first hit to the start and cut the empty end off (whole bars)">
+        <button className="btn small" onClick={trimSilence} title="Move the first hit to the start and cut the empty end off (whole bars)">
           Trim silence
         </button>
         <label className="te-field" title="Hits move in these steps (hold Alt while dragging for free movement)">
@@ -546,7 +548,7 @@ export function TakeEditor() {
           </select>
         </label>
         <button
-          className="btn ghost small"
+          className="btn small"
           onClick={() => {
             const id = pat.duplicatePattern(pid)
             if (id) useStore.setState({ patternId: id })
@@ -631,7 +633,7 @@ export function TakeEditor() {
                   <div
                     key={h.id}
                     className={`te-hit ${sel.has(h.id) ? 'sel' : ''}`}
-                    style={{ left: h.beat * ppb, top: l * LANE + 3, width: w, height: LANE - 6, '--c': PAD_COLORS[h.pad] } as React.CSSProperties}
+                    style={{ left: h.beat * ppb, top: l * LANE + 3, width: w, height: LANE - 6, '--c': PAD_COLORS[h.pad], '--s': PAD_STRIPS[h.pad] } as React.CSSProperties}
                     onPointerDown={(e) => onHitDown(e, h)}
                     onContextMenu={(e) => {
                       e.preventDefault()
@@ -707,7 +709,7 @@ export function TakeEditor() {
             <Slider label="Fade out" min={0} max={1} step={0.005} value={first.fadeOut ?? 0} format={(v) => `${Math.round(v * 1000)} ms`} onChange={(fadeOut) => setSelected({ fadeOut: fadeOut || undefined }, 'fadeOut')} onEnd={() => void audition(first)} reset={() => setSelected({ fadeOut: undefined }, 'fadeOut')} />
           </div>
           <button
-            className="btn ghost small"
+            className="btn small"
             onClick={() => {
               setSelected({ gain: undefined, pitch: undefined, trim: undefined, fadeIn: undefined, fadeOut: undefined, length: undefined }, 'reset')
               useStore.getState().endGesture()
@@ -792,7 +794,7 @@ function HitWave({ bank, pad, pitch, ext, trim, dur, gain, width, height }: { ba
         const g = cv.getContext('2d')!
         g.scale(dpr, dpr)
         g.clearRect(0, 0, w, height)
-        g.fillStyle = 'rgba(38, 35, 47, 0.55)'
+        g.fillStyle = DREAM_CANVAS.wave
         const scale = Math.min(2.5, Math.pow(10, gain / 20))
         const mid = height / 2
         const per = (wave.sr * wave.rate * dur) / w

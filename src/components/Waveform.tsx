@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
 import RegionsPlugin from 'wavesurfer.js/plugins/regions'
-import { PAD_COLORS, currentSong, fmtTime, getChops, padCount, useMedia, useSong, useStore, type ChopMode } from '../store'
+import { DREAM_CANVAS, PAD_COLORS, PAD_STRIPS, currentSong, fmtTime, getChops, padCount, useMedia, useSong, useStore, type ChopMode } from '../store'
 
 /** The current song's section, cut points and audio, read fresh. */
 function now() {
@@ -11,6 +11,10 @@ function now() {
 }
 import { maxPps, wheelZoom } from '../audio/wheelZoom'
 import { detectHits, equalCuts, snapCut, chopsFor } from '../audio/onsets'
+import { zoneWave } from '../ui/wave'
+import { Knob } from './Knob'
+import { Icon } from './Deck'
+import './Waveform.css'
 
 /** Recalculate cut points from the current mode and section. */
 function autoCut() {
@@ -67,14 +71,13 @@ export function Waveform() {
     const w = WaveSurfer.create({
       container: box.current,
       height: 128,
-      waveColor: '#c9c6d3',
-      progressColor: '#26232f',
-      cursorColor: '#26232f',
-      cursorWidth: 1,
-      barWidth: 2,
-      barGap: 1,
-      barRadius: 2,
+      waveColor: DREAM_CANVAS.waveQuiet,
+      progressColor: 'transparent',
+      cursorColor: DREAM_CANVAS.ink,
+      cursorWidth: 2,
       normalize: true,
+      // Filled and mirrored: ink inside the section, quiet lavender outside.
+      renderFunction: zoneWave(() => now().media?.buffer, () => now().zone, () => DREAM_CANVAS.lane),
       plugins: [reg],
     })
     ws.current = w
@@ -84,7 +87,7 @@ export function Waveform() {
 
     w.on('ready', () => {
       const z = now().zone
-      reg.addRegion({ id: 'zone', start: z.start, end: z.end, color: 'rgba(124, 108, 220, 0.10)', drag: true, resize: true, minLength: MIN_ZONE })
+      reg.addRegion({ id: 'zone', start: z.start, end: z.end, color: 'transparent', drag: true, resize: true, minLength: MIN_ZONE })
       setReady(true)
       if (now().cuts.length === 0) autoCut()
     })
@@ -165,8 +168,25 @@ export function Waveform() {
       const label = document.createElement('span')
       label.className = `cut-label ${pad >= 0 && pad === selectedPad ? 'sel' : ''} ${picked !== null && Math.abs(t - picked) < 1e-4 ? 'picked' : ''}`
       label.textContent = pad >= 0 ? String(pad + 1) : ''
-      if (pad >= 0) label.style.background = PAD_COLORS[pad]
-      reg.addRegion({ id: `cut-${i}`, start: t, color: pad >= 0 ? '#26232f' : '#b9b6c4', drag: true, content: label })
+      // The labels live inside wavesurfer's shadow DOM, so page styles can't reach them.
+      const on = picked !== null && Math.abs(t - picked) < 1e-4
+      Object.assign(label.style, {
+        display: pad >= 0 ? 'inline-block' : 'none',
+        margin: '3px 0 0 3px',
+        minWidth: '16px',
+        height: '16px',
+        padding: '0 4px',
+        boxSizing: 'border-box',
+        border: `1px solid ${DREAM_CANVAS.ink}`,
+        borderRadius: '4px',
+        font: "700 10px/14px Orbitron, 'M PLUS Rounded 1c', sans-serif",
+        textAlign: 'center',
+        color: DREAM_CANVAS.ink,
+        background: pad >= 0 ? PAD_COLORS[pad] : '',
+        outline: on || (pad >= 0 && pad === selectedPad) ? `2px solid ${DREAM_CANVAS.select}` : '',
+        outlineOffset: '1px',
+      })
+      reg.addRegion({ id: `cut-${i}`, start: t, color: pad >= 0 ? PAD_STRIPS[pad] : DREAM_CANVAS.waveQuiet, drag: true, content: label })
     })
   }, [cuts, zone, ready, selectedPad, max, picked])
 
@@ -175,6 +195,8 @@ export function Waveform() {
     if (r && (Math.abs(r.start - zone.start) > 0.001 || Math.abs(r.end - zone.end) > 0.001)) {
       r.setOptions({ start: zone.start, end: zone.end })
     }
+    // The section's part of the wave turns ink.
+    if (ready) ws.current?.setOptions({})
   }, [zone, ready])
 
   // In a moved box, the waveform grows with the box.
@@ -183,11 +205,11 @@ export function Waveform() {
     const sec = box.current?.closest('.wave-panel') as HTMLElement | null
     if (!w || !ready || !sec) return
     const fit = () => {
-      const floating = !!sec.closest('.win.float')
+      const inWindow = !!sec.closest('.dd-body')
       const body = sec.parentElement as HTMLElement
-      // Room taken by everything else: the toolbar, the panel's padding and the bar labels above the wave.
-      const extra = ((sec.querySelector('.toolbar') as HTMLElement | null)?.offsetHeight ?? 40) + 14 + 32 + 16
-      const h = floating ? Math.max(80, Math.min(700, body.clientHeight - extra - 18)) : 128
+      // Room taken by everything else: the toolbar, the panel's padding and the cut labels above the wave.
+      const extra = ((sec.querySelector('.toolbar') as HTMLElement | null)?.offsetHeight ?? 40) + 12 + 24
+      const h = inWindow ? Math.max(80, Math.min(700, body.clientHeight - extra - 4)) : 128
       if (Math.abs((w.options.height as number) - h) > 2) w.setOptions({ height: h })
     }
     fit()
@@ -317,13 +339,13 @@ export function Waveform() {
         <button className="icon-btn" onClick={listen} aria-label={playing ? 'Pause' : 'Play section'}>
           {playing ? <PauseIcon /> : <PlayIcon />}
         </button>
-        <button className={`btn ghost small ${loop ? 'on' : ''}`} onClick={() => setLoop(!loop)} aria-pressed={loop} title="Loop the section while you edit (L)">
-          🔁
+        <button className={`btn small wave-loop ${loop ? 'on' : ''}`} onClick={() => setLoop(!loop)} aria-pressed={loop} aria-label="Loop the section" title="Loop the section while you edit (L)">
+          <Icon d="M3 7a4 4 0 0 1 4-4h5M10 1l2 2-2 2M13 9a4 4 0 0 1-4 4H4M6 15l-2-2 2-2" />
         </button>
-        <span className="mono muted">
+        <span className="mono wave-time">
           {fmtTime(zone.start)} – {fmtTime(zone.end)}
         </span>
-        <button className="btn ghost" onClick={() => setZoomed(!zoomed)} title={zoomed ? 'Show the whole song (Home)' : 'Zoom to the section (End)'}>
+        <button className="btn" onClick={() => setZoomed(!zoomed)} title={zoomed ? 'Show the whole song (Home)' : 'Zoom to the section (End)'}>
           {zoomed ? 'Whole song' : 'Zoom to section'}
         </button>
 
@@ -338,21 +360,23 @@ export function Waveform() {
         </div>
 
         {chopMode === 'auto' && (
-          <label className="inline-range" title={`${chopsFor(autoAmount)} chops`}>
-            <span className="muted">Fewer</span>
-            <input
-              type="range"
+          <div className="wave-amount">
+            <Knob
+              label="Chops"
+              size={30}
               min={0}
               max={1}
               step={0.01}
+              def={0.5}
               value={autoAmount}
-              onChange={(e) => {
-                set({ autoAmount: Number(e.target.value) })
+              title="Fewer or more chops"
+              format={(v) => String(chopsFor(v))}
+              onChange={(v) => {
+                set({ autoAmount: v })
                 autoCut()
               }}
             />
-            <span className="muted">More</span>
-          </label>
+          </div>
         )}
         {chopMode === 'even' && (
           <div className="segmented small">
@@ -375,13 +399,13 @@ export function Waveform() {
             <button className="btn" onClick={tap}>
               {playing ? 'Tap (space)' : 'Start'}
             </button>
-            <button className="btn ghost" onClick={() => useStore.getState().setSectionCuts([])} disabled={!cuts.length}>
+            <button className="btn" onClick={() => useStore.getState().setSectionCuts([])} disabled={!cuts.length}>
               Clear
             </button>
           </>
         )}
 
-        <span className="muted count">
+        <span className="mono count">
           {count} chop{count === 1 ? '' : 's'}
           {inZone > max ? ` (${inZone - max} unused)` : ''}
         </span>

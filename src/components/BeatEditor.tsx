@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PAD_COLORS, useStore, type Id, type Pattern, type SeqCell } from '../store'
+import { PAD_COLORS, PAD_STRIPS, useStore, type Id, type Pattern, type SeqCell } from '../store'
 import { bankPads } from '../project/sound'
 import { applyStyle, bankRoles, bankRows, addDrumSound, addRow, applyMyBeat, deleteMyBeat, myBeats, saveMyBeat, bassLine, BASS_LINES, newBeat, removeRow, newDrumKit, setSeq, vary } from '../project/drums'
 import { DRUM_KINDS, NOTE_NAMES, type DrumKind } from '../audio/drumSynth'
@@ -10,6 +10,8 @@ import { hit, playHit, prepareHits } from '../audio/engine'
 import { isPreviewing, patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from './Waveform'
+import { Knob } from './Knob'
+import { Icon } from './Deck'
 import './BeatEditor.css'
 
 const RES_LABEL: Record<number, string> = { 4: '1/16', 3: 'Triplets', 8: '1/32' }
@@ -180,7 +182,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
     <section className="panel beat-editor" onPointerDown={(e) => e.stopPropagation()}>
       <div className="beat-bar">
         <button
-          className="btn icon"
+          className="icon-btn"
           onClick={() => (previewing ? stopPlaylist() : togglePatternPlay(0, !along))}
           disabled={recording}
           aria-label={previewing ? 'Stop' : 'Play beat'}
@@ -211,7 +213,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
           ))}
         </select>
         {seq.style && DRUM_PRESETS[seq.style] && DRUM_PRESETS[seq.style].bpm !== project.bpm && (
-          <button className="btn ghost small" onClick={() => useStore.getState().update((x) => void (x.bpm = DRUM_PRESETS[seq.style!].bpm))} title="Set the project to the tempo this style is made for">
+          <button className="btn small" onClick={() => useStore.getState().update((x) => void (x.bpm = DRUM_PRESETS[seq.style!].bpm))} title="Set the project to the tempo this style is made for">
             {DRUM_PRESETS[seq.style].bpm} BPM
           </button>
         )}
@@ -231,7 +233,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
           </select>
         )}
         <button
-          className="btn ghost small"
+          className="btn small beat-ico"
           title="Save this beat (it shows under My beats in the style list, for any kit). Right-click: delete a saved beat with that name"
           onClick={() => {
             const name = window.prompt('Name', p.name)?.trim()
@@ -246,20 +248,41 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
             deleteMyBeat(name)
             setSaved(myBeats())
           }}
+          aria-label="Save beat"
         >
-          💾
+          <Icon d="M3 2.5h8l2.5 2.5v8.5h-11zM5.5 2.5v3.5h5v-3.5M5 13.5v-4h6v4" />
         </button>
-        <button className="btn ghost small" onClick={() => vary(p.id)} title="Make a variation">
-          🎲
+        <button className="btn small beat-ico" onClick={() => vary(p.id)} title="Make a variation" aria-label="Make a variation">
+          <Icon d="M3 2.5h10v11H3zM6 6h.01M10 6h.01M8 8h.01M6 10h.01M10 10h.01" />
         </button>
-        <label className="beat-slider" title="Swing: every second step a little later">
-          <span>Swing</span>
-          <input type="range" min={0} max={od ? 3 : 1} step={0.01} value={seq.swing} onChange={(e) => setSeq(p.id, (s) => void (s.swing = Number(e.target.value)), `swing-${p.id}`)} onDoubleClick={() => setSeq(p.id, (s) => void (s.swing = 0))} />
-        </label>
-        <label className="beat-slider" title="Humanize: small random timing and volume changes, like a person playing">
-          <span>Humanize</span>
-          <input type="range" min={0} max={od ? 3 : 1} step={0.01} value={seq.human} onChange={(e) => setSeq(p.id, (s) => void (s.human = Number(e.target.value)), `human-${p.id}`)} onDoubleClick={() => setSeq(p.id, (s) => void (s.human = 0))} />
-        </label>
+        <div className="beat-knobs">
+          <Knob
+            label="Swing"
+            size={30}
+            min={0}
+            max={od ? 3 : 1}
+            step={0.01}
+            def={0}
+            value={seq.swing}
+            title="Swing: every second step a little later"
+            format={(v) => `${Math.round(v * 100)}%`}
+            onChange={(v) => setSeq(p.id, (s) => void (s.swing = v), `swing-${p.id}`)}
+            onCommit={() => useStore.getState().endGesture()}
+          />
+          <Knob
+            label="Humanize"
+            size={30}
+            min={0}
+            max={od ? 3 : 1}
+            step={0.01}
+            def={0}
+            value={seq.human}
+            title="Humanize: small random timing and volume changes, like a person playing"
+            format={(v) => `${Math.round(v * 100)}%`}
+            onChange={(v) => setSeq(p.id, (s) => void (s.human = v), `human-${p.id}`)}
+            onCommit={() => useStore.getState().endGesture()}
+          />
+        </div>
         <div className="segmented small" aria-label="Bars" title="How many bars the beat is">
           {[1, 2, 4].map((b) => (
             <button key={b} className={seq.bars === b ? 'on' : ''} onClick={() => setSeq(p.id, (s) => void (s.bars = b))}>
@@ -268,10 +291,10 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
           ))}
         </div>
         <div className="spacer" />
-        <button className={`btn ghost small ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-pressed={more} title="Settings">
-          ⚙
+        <button className={`btn small beat-ico ${more ? 'chosen' : ''}`} onClick={() => setMore(!more)} aria-pressed={more} title="Settings" aria-label="Settings">
+          <Icon d="M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" />
         </button>
-        <button className="btn ghost small" onClick={() => useStore.setState({ takeEditor: false })}>
+        <button className="btn small" onClick={() => useStore.setState({ takeEditor: false })}>
           Close
         </button>
       </div>
@@ -307,7 +330,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
             <input type="checkbox" checked={along} onChange={(e) => useStore.getState().setOption({ teAlong: e.target.checked })} />
             Play along
           </label>
-          <button className="btn ghost small" onClick={() => setSeq(p.id, (s) => s.rows.forEach((r) => r.steps.fill(null)))}>
+          <button className="btn small" onClick={() => setSeq(p.id, (s) => s.rows.forEach((r) => r.steps.fill(null)))}>
             Clear
           </button>
         </div>
@@ -344,7 +367,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
           {seq.rows.map((row) => {
             const cut = pads[row.pad]?.cut
             return (
-              <div className="beat-row" key={row.pad} style={{ '--c': PAD_COLORS[row.pad] } as React.CSSProperties}>
+              <div className="beat-row" key={row.pad} style={{ '--c': PAD_COLORS[row.pad], '--s': PAD_STRIPS[row.pad] } as React.CSSProperties}>
                 <button
                   className="beat-label"
                   onClick={() => {

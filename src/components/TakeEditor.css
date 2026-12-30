@@ -1,79 +1,75 @@
-.take-editor { display: grid; gap: 10px; outline: none; min-width: 0; }
+.take-editor { display: grid; align-content: start; gap: 10px; outline: none; min-width: 0; }
 .take-editor:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .te-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .te-name { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; margin-right: 6px; }
-.te-name::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
-.te-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); }
-.te-field .select { height: 28px; width: auto; color: var(--ink); }
+.te-name::before { content: ''; width: 12px; height: 12px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--c); }
+.te-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.te-field .select, .te-add-lane { height: 28px; width: auto; padding: 0 6px; border: 0; border-radius: var(--r-control); background: var(--quiet); color: var(--ink); font-weight: 700; font-size: 12px; }
 .te-zoom { display: inline-flex; gap: 2px; }
 .te-zoom .btn { width: 28px; padding: 0; font-size: 15px; }
 .te-close { margin-left: auto; }
-.te-timing { padding: 6px 8px; border-radius: 10px; background: var(--bg); }
-.te-slider { width: 220px; }
-.te-slider .field-row { grid-template-columns: 62px 1fr 56px; font-size: 12px; }
-.te-help { font-size: 11px; margin-left: auto; }
+.te-timing { padding: 4px 8px 8px; border-radius: var(--r-card); background: var(--tint); }
+.te-slider { display: flex; }
 
-.te-main { display: grid; grid-template-columns: 140px 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
-.te-heads { display: grid; align-content: start; border-right: 1px solid var(--line); background: var(--paper); }
+.te-main { display: grid; grid-template-columns: 140px 1fr; border: 1px solid var(--line-strong); border-radius: var(--r-card); overflow: hidden; background: var(--paper); }
+.te-heads { display: grid; align-content: start; border-right: 1px solid var(--line-strong); background: var(--surface); }
 .te-ruler-pad { height: 24px; border-bottom: 1px solid var(--line); }
 .te-head {
-  display: flex; align-items: center; gap: 8px; padding: 0 10px; border: none; border-bottom: 1px solid #eeece8; background: transparent;
-  font-size: 12px; text-align: left; cursor: pointer; min-width: 0;
+  display: flex; align-items: center; gap: 8px; padding: 0 10px; border: none; border-bottom: 1px solid var(--grid-beat); background: transparent;
+  font-size: 12px; font-weight: 700; color: var(--ink); text-align: left; cursor: pointer; min-width: 0;
 }
-.te-head:hover { background: #f1efeb; }
-.te-sw { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.te-head:hover { background: var(--tint); }
+.te-sw { width: 12px; height: 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--c); flex: none; }
 .te-head-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.te-add-lane { margin: 6px; height: 28px; font-size: 12px; width: auto; }
+.te-add-lane { margin: 6px; }
 
 .te-scroll { overflow-x: auto; overflow-y: hidden; min-width: 0; }
 .te-content { position: relative; min-height: 100%; }
 .te-ruler { position: relative; height: 24px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; background: var(--paper); }
-.te-ruler:hover { background: #f3f1ed; }
-.te-mark { position: absolute; top: 0; bottom: 0; padding: 4px 0 0 4px; font-size: 10px; color: var(--ink-3); border-left: 1px solid rgba(38, 35, 47, 0.12); font-variant-numeric: tabular-nums; }
-.te-mark.bar { color: var(--ink); font-weight: 600; border-left-color: rgba(38, 35, 47, 0.35); }
+.te-ruler:hover { background: var(--tint); }
+.te-mark { position: absolute; top: 0; bottom: 0; padding: 4px 0 0 4px; font-size: 10px; font-weight: 500; color: var(--ink-2); border-left: 1px solid var(--grid-beat); font-variant-numeric: tabular-nums; }
+.te-mark.bar { color: var(--ink); font-weight: 700; border-left-color: var(--grid-bar); }
 .te-lanes {
   position: relative; user-select: none; touch-action: none;
   background-image:
-    linear-gradient(to right, rgba(38, 35, 47, 0.24) 1px, transparent 1px),
-    linear-gradient(to right, rgba(38, 35, 47, 0.1) 1px, transparent 1px),
-    linear-gradient(to right, rgba(38, 35, 47, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, transparent calc(var(--lane) - 1px), #eeece8 calc(var(--lane) - 1px));
+    linear-gradient(to right, var(--grid-bar) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-beat) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-fine) 1px, transparent 1px),
+    linear-gradient(to bottom, transparent calc(var(--lane) - 1px), var(--grid-beat) calc(var(--lane) - 1px));
   background-size: var(--bar) 100%, var(--beat) 100%, var(--step) 100%, 100% var(--lane);
 }
 .te-hit {
-  position: absolute; border-radius: 6px; overflow: hidden; cursor: grab; box-sizing: border-box;
-  background: color-mix(in srgb, var(--c) 55%, white); border: 1px solid color-mix(in srgb, var(--c) 75%, black 20%);
+  position: absolute; border-radius: var(--r-clip); overflow: hidden; cursor: grab; box-sizing: border-box;
+  background: var(--c); border: 1px solid var(--ink);
 }
 .te-hit:active { cursor: grabbing; }
-.te-hit.sel { outline: 2px solid var(--ink); outline-offset: -1px; z-index: 2; }
+.te-hit.sel { box-shadow: inset 0 0 0 2px var(--accent); z-index: 2; }
 .te-wave { position: absolute; inset: 0; pointer-events: none; }
 .te-fades { position: absolute; inset: 0; pointer-events: none; }
-.te-fades polygon { fill: rgba(255, 255, 255, 0.6); }
-.te-fades line { stroke: rgba(38, 35, 47, 0.7); stroke-width: 1.2; }
-.te-tag { position: absolute; left: 6px; bottom: 3px; font-size: 10px; font-weight: 600; color: var(--ink); background: rgba(255, 255, 255, 0.7); border-radius: 3px; padding: 0 3px; pointer-events: none; }
+.te-fades polygon { fill: #FFF7FB99; }
+.te-fades line { stroke: var(--ink); stroke-width: 1.2; }
+.te-tag { position: absolute; left: 6px; bottom: 3px; font-size: 10px; font-weight: 700; color: var(--ink); background: var(--paper); border-radius: 3px; padding: 0 3px; pointer-events: none; }
 .te-edge { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 1; }
 .te-edge.left { left: 0; }
 .te-edge.right { right: 0; }
-.te-edge:hover, .te-hit.sel .te-edge { background: rgba(38, 35, 47, 0.18); }
-.te-fade { position: absolute; top: 2px; width: 9px; height: 9px; border-radius: 50%; background: white; border: 1.5px solid var(--ink); cursor: ew-resize; z-index: 3; opacity: 0; transform: translateX(-50%); }
+.te-edge:hover, .te-hit.sel .te-edge { background: #3A2A5E2E; }
+.te-fade { position: absolute; top: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); cursor: ew-resize; z-index: 3; opacity: 0; transform: translateX(-50%); }
 .te-fade.out { transform: translateX(50%); }
 .te-hit:hover .te-fade, .te-hit.sel .te-fade { opacity: 1; }
 .te-box { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; z-index: 4; }
-.te-empty { position: absolute; left: 12px; top: 20px; font-size: 12px; }
-.te-cursor { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed rgba(38, 35, 47, 0.45); pointer-events: none; }
-.te-head-line { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--accent, #e5484d); pointer-events: none; z-index: 5; }
+.te-cursor { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
+.te-head-line { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--ink); pointer-events: none; z-index: 5; }
 
-.te-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+.te-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 6px 10px 8px; border-radius: var(--r-card); background: var(--tint); }
 .te-inspector b { font-size: 13px; }
 
 @media (max-width: 760px) {
   .te-main { grid-template-columns: 96px 1fr; }
-  .te-help { display: none; }
   .te-slider { width: 100%; }
 }
-.te-past { position: absolute; top: 0; bottom: 0; right: 0; border-left: 2px solid rgba(38, 35, 47, 0.5); background: rgba(38, 35, 47, 0.035); pointer-events: none; }
+.te-past { position: absolute; top: 0; bottom: 0; right: 0; border-left: 2px solid var(--ink-2); background: #3A2A5E0D; pointer-events: none; }
 .te-along { font-size: 12px; margin-left: 4px; }
 .te-adv { padding: 0 2px; }
-.te-help.simple { font-size: 12px; margin: -2px 0 0 2px; }
 /* A clear line where each hit starts, so hits of one pad side by side stay readable. */
-.te-hit::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: color-mix(in srgb, var(--c) 55%, black 35%); z-index: 1; pointer-events: none; }
+.te-hit::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--s); z-index: 1; pointer-events: none; }
+.take-editor .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
