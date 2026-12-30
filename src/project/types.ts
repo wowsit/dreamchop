@@ -26,9 +26,9 @@ export type SoundSettings = {
   /** Seconds. Last level that sets it wins. */
   fadeIn: number
   fadeOut: number
-  /** High-pass cutoff in Hz (0 = off). The highest wins. */
+  /** High-pass cutoff in Hz (0 = off). The highest wins; negative replaces the cut from above (see cutValue in sound.ts). */
   lowCut: number
-  /** Low-pass cutoff in Hz (0 = off). The lowest wins. */
+  /** Low-pass cutoff in Hz (0 = off). The lowest wins; negative replaces the cut from above. */
   highCut: number
   /** Effects, in order. Each level adds its own after the level above (song → pad → clip). */
   fx: FxSlot[]

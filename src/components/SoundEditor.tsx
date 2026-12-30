@@ -1,7 +1,7 @@
 import { Knob } from './Knob'
 import { KIT_ID, currentArrangement, useStore, type Draft, type Id, type Project, type SoundPatch } from '../store'
 import { useRange } from './overdrive'
-import { combine, DEFAULT_SOUND } from '../project/sound'
+import { combine, cutValue, DEFAULT_SOUND, resolvePad } from '../project/sound'
 import { hit } from '../audio/engine'
 import { FxRack } from './FxRack'
 import { fxInfo } from '../project/fxList'
@@ -116,6 +116,13 @@ export function SoundEditor(props: SoundLevel & { songId?: Id; bare?: boolean })
   const inheritFrom = at.level === 'cut' ? 'the song' : 'the song and pad'
   // The tape-style setting that actually applies (the last level that sets it wins).
   const effRepitch = combine(songPatch, padPatch, patch).repitch
+
+  // The cuts show what really plays, including the ones from above, so turning them always does what it says.
+  // (A take block plays many pads, so there is no single sound above it.)
+  const clip = at.level === 'clip' ? currentArrangement({ project }).clips.find((c) => c.id === at.clipId) : undefined
+  const pad = at.level === 'cut' && songId ? resolvePad(project, songId, at.pad) : clip && !clip.patternId ? resolvePad(project, clip.songId, clip.pad) : null
+  const above = combine(...(pad ? (at.level === 'cut' ? pad.patches.slice(0, -1) : pad.patches) : []))
+  const cuts = combine(above, { lowCut: patch.lowCut, highCut: patch.highCut })
 
   function change(p: SoundPatch) {
     useStore.getState().update((d) => {
@@ -235,9 +242,9 @@ export function SoundEditor(props: SoundLevel & { songId?: Id; bare?: boolean })
               min={0}
               max={CUT_STEPS}
               step={1}
-              value={v.lowCut ? hzToPos(v.lowCut) : 0}
+              value={cuts.lowCut ? hzToPos(cuts.lowCut) : 0}
               format={(pos) => (pos <= 0 ? 'Off' : fmtHz(niceHz(posToHz(pos))))}
-              onChange={(pos) => change({ lowCut: pos <= 0 ? 0 : niceHz(posToHz(pos)) })}
+              onChange={(pos) => change({ lowCut: cutValue(pos <= 0 ? 0 : niceHz(posToHz(pos)), above.lowCut) })}
               onEnd={preview}
               reset={() => change({ lowCut: 0 })}
             />
@@ -247,9 +254,9 @@ export function SoundEditor(props: SoundLevel & { songId?: Id; bare?: boolean })
               min={0}
               max={CUT_STEPS}
               step={1}
-              value={v.highCut ? hzToPos(v.highCut) : CUT_STEPS}
+              value={cuts.highCut ? hzToPos(cuts.highCut) : CUT_STEPS}
               format={(pos) => (pos >= CUT_STEPS ? 'Off' : fmtHz(niceHz(posToHz(pos))))}
-              onChange={(pos) => change({ highCut: pos >= CUT_STEPS ? 0 : niceHz(posToHz(pos)) })}
+              onChange={(pos) => change({ highCut: cutValue(pos >= CUT_STEPS ? 0 : niceHz(posToHz(pos)), above.highCut) })}
               onEnd={preview}
               reset={() => change({ highCut: 0 })}
             />

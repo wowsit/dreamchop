@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CUT_OFF,
+  cutValue,
   DEFAULT_SOUND,
   barToBeat,
   bankPads,
@@ -88,6 +89,17 @@ describe('combine (song → pad → clip sound levels)', () => {
     expect(combine({ lowCut: 200, highCut: 5000 }, { lowCut: CUT_OFF })).toMatchObject({ lowCut: 0, highCut: 5000 })
     // the result is never negative (renderers read > 0 as "on")
     expect(combine({ lowCut: CUT_OFF, highCut: CUT_OFF })).toMatchObject({ lowCut: 0, highCut: 0 })
+  })
+
+  it('cutValue stores what makes exactly that cut play, whatever the levels above do', () => {
+    for (const above of [0, 200, 5000])
+      for (const hz of [0, 20, 200, 1000, 20000]) {
+        expect(combine({ lowCut: above }, { lowCut: cutValue(hz, above) }).lowCut).toBe(hz)
+        expect(combine({ highCut: above }, { highCut: cutValue(hz, above) }).highCut).toBe(hz)
+      }
+    // without a cut above, values stay plain, as they always were
+    expect(cutValue(300, 0)).toBe(300)
+    expect(cutValue(0, 0)).toBe(0)
   })
 
   it('appends each level’s effects in order and drops the ones that are off', () => {
