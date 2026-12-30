@@ -68,7 +68,7 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
   const duck = new Tone.Gain(1)
   const channel = new Tone.Channel({ volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, channelCount: 2 })
   duck.connect(channel)
-  let path: Tone.ToneAudioNode[] = []
+  let path: Tone.ToneAudioNode[] | null = null // null: head isn't linked to anything yet
   const relink = (x: Track, auto: Set<string>) => {
     const f = x.fx
     const want: Tone.ToneAudioNode[] = []
@@ -78,9 +78,9 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
     if (f.saturation > 0 || auto.has('saturation')) want.push(dist)
     if ((f.distortion ?? 0) > 0) want.push(hard, hardLevel)
     if (f.bitcrush > 0) want.push((crush ??= new Tone.BitCrusher(16)))
-    if (want.length === path.length && want.every((n, i) => n === path[i])) return
+    if (path && want.length === path.length && want.every((n, i) => n === path![i])) return
     head.disconnect()
-    for (const n of path) n.disconnect()
+    for (const n of path ?? []) n.disconnect()
     let at: Tone.ToneAudioNode = head
     for (const n of want) {
       at.connect(n)
