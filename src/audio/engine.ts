@@ -7,6 +7,7 @@ import { combine, resolvePad } from '../project/sound'
 import type { SoundPatch } from '../project/types'
 import { makeMaster } from './sounds'
 import { renderSound, type Rendered } from './renderSound'
+import { tuneOf } from './pitch'
 
 /**
  * The live audio engine (Tone.js). Pads of any song can be played; each pad's sound
@@ -301,5 +302,19 @@ export async function prepareNotes(bank: Id, pad: number, low: number, high: num
   for (const n of order) {
     if (v.dead) return
     await pitchedTake(v, bank, pad, { pitch: n }).catch(() => {})
+  }
+}
+
+/**
+ * Which real note a pad's sound plays, in semitones from C4 (e.g. -3 = A3), from its rendered sound
+ * (so the pad's own pitch settings count). null when there is no clear note (drums, noise) or no audio.
+ */
+export async function padTune(bank: Id, pad: number): Promise<number | null> {
+  try {
+    const { buffer, rate } = await getSound(bank, pad)
+    const chans = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i))
+    return tuneOf(chans, buffer.sampleRate, rate)
+  } catch {
+    return null
   }
 }
