@@ -1,7 +1,10 @@
 import type { Cut, SoundSettings } from '../project/types'
 import { lengthFactor } from '../project/sound'
 import { sliceBuffer } from './sounds'
-import { applyFx } from './fxRender'
+import * as fxRender from './fxRender'
+import { fingerprint, readRender, writeRender } from './renderCache'
+
+const { applyFx } = fxRender
 
 export type Rendered = { buffer: AudioBuffer; rate: number; seconds: number }
 
@@ -15,6 +18,7 @@ export type Rendered = { buffer: AudioBuffer; rate: number; seconds: number }
  * - otherwise rate = 1 and the stretcher (Signalsmith Stretch, run inside an
  *   OfflineAudioContext as an AudioWorklet) does stretch + pitch + formant.
  * Results are cached (LRU, at most 64 entries and about 160 MB) and concurrent identical requests share one Promise.
+ * Renders are also kept in IndexedDB (renderCache.ts), so they are still there after a reload.
  */
 
 const MAX_CACHE = 64
@@ -50,11 +54,12 @@ export function renderSound(
   const factor = s.repitch ? lf * rate : lf // time factor the stretcher must apply
   const semitones = s.repitch ? 0 : s.pitch
   const formant = s.repitch ? 0 : s.formant
-  const key = JSON.stringify([
-    idOf(song), cut.start, cut.end, s.reverse, s.fadeIn, s.fadeOut, s.lowCut, s.highCut,
+  const settings = [
+    cut.start, cut.end, s.reverse, s.fadeIn, s.fadeOut, s.lowCut, s.highCut,
     +factor.toFixed(6), semitones, formant, +rate.toFixed(6),
     s.fx.length ? [s.fx, projectBpm] : 0,
-  ])
+  ]
+  const key = JSON.stringify([idOf(song), ...settings])
   const cached = cache.get(key)
   if (cached) {
     cache.delete(key) // refresh LRU position
@@ -62,7 +67,20 @@ export function renderSound(
     return cached
   }
   const seconds = (cut.end - cut.start) * lf
-  const p = render(song, cut, s, factor, semitones, formant, rate, seconds).then((r) => (s.fx.length ? withFx(r, s, projectBpm) : r))
+  const make = () => render(song, cut, s, factor, semitones, formant, rate, seconds).then((r) => (s.fx.length ? withFx(r, s, projectBpm) : r))
+  // On disk the song is named by the samples this cut reads, which stay the same after a reload.
+  const fp = fingerprint(song, cut.start, cut.end)
+  const diskKey = fp && JSON.stringify([codeVersion(), fp, ...settings])
+  const p = diskKey
+    ? fromDisk(diskKey).then(
+        (hit) =>
+          hit ??
+          make().then((r) => {
+            writeRender(diskKey, r.buffer, r.rate, r.seconds)
+            return r
+          }),
+      )
+    : make()
   cache.set(key, p)
   // Size from the length to come (32-bit float samples), known before the render finishes.
   const bytes = Math.max(0, seconds) * song.sampleRate * song.numberOfChannels * 4
@@ -71,6 +89,35 @@ export function renderSound(
   p.catch(() => forget(key))
   while (cache.size > 1 && (cache.size > MAX_CACHE || totalBytes > MAX_CACHE_BYTES)) forget(cache.keys().next().value as string)
   return p
+}
+
+/**
+ * Stored renders must come from the same code: in a build the bundle's URL (it carries a content
+ * hash) changes with any code change; in development the render functions' own source is used.
+ * Bump RENDER_VERSION when the sound of a render changes in a way neither would catch.
+ */
+const RENDER_VERSION = 1
+let version: string | null = null
+function codeVersion(): string {
+  if (version) return version
+  const src = import.meta.env?.PROD
+    ? import.meta.url
+    : [render, withFx, processOffline, fade, bakeRate, sliceBuffer, ...Object.values(fxRender)].map(String).join('|')
+  let h = 0x811c9dc5
+  for (let i = 0; i < src.length; i++) h = Math.imul(h ^ src.charCodeAt(i), 0x01000193)
+  return (version = `${RENDER_VERSION}.${(h >>> 0).toString(36)}`)
+}
+
+async function fromDisk(key: string): Promise<Rendered | null> {
+  const v = await readRender(key)
+  if (!v) return null
+  try {
+    const buffer = new AudioBuffer({ length: v.channels[0].length, numberOfChannels: v.channels.length, sampleRate: v.sampleRate })
+    v.channels.forEach((d, c) => buffer.copyToChannel(d, c))
+    return { buffer, rate: v.rate, seconds: v.seconds }
+  } catch {
+    return null
+  }
 }
 
 // Offline stretching is heavy: one at a time.

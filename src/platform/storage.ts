@@ -31,7 +31,7 @@ export const storage: ProjectStorage = {
   deleteAudio: (id) => del(AUDIO(id)),
   loadLegacy: () => get(LEGACY).catch(() => undefined),
   clearLegacy: () => del(LEGACY),
-  clearAll: () => clear(),
+  clearAll: () => Promise.all([clear(), import('../audio/renderCache').then((m) => m.clearRenders())]).then(() => {}),
 }
 
 // Ask the browser not to clear our storage when space runs low.
