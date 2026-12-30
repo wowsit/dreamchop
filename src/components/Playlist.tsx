@@ -1,3 +1,4 @@
+import { peakBetween, peaksOf } from '../audio/peaks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import * as pads from '../project/pads'
@@ -833,6 +834,8 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
   const color = clip.color ?? (pattern ? pattern.color : PAD_COLORS[clip.pad]) ?? SONG_COLORS[0]
   const linked = pl.linkedCount(arr, clip)
   const sound = clipSound(project, arr, clip)
+  // Only what changes the picture: the settings object itself is new on every render.
+  const soundKey = `${sound.reverse}|${sound.stretch}|${sound.matchTempo}|${sound.repitch}|${sound.pitch}`
   const el = useRef<HTMLDivElement>(null)
   const [label, setLabel] = useState<string | null>(null)
   const lengthSec = beatsToSeconds(clip.length, project.bpm)
@@ -908,7 +911,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     const g = c.getContext('2d')!
     g.clearRect(0, 0, W, H)
     g.fillStyle = 'rgba(38, 35, 47, 0.45)'
-    const d = media.buffer.getChannelData(0)
+    const pk = peaksOf(media.buffer)
     const sr = media.buffer.sampleRate
     if (clip.chop) {
       // Chopped: draw each piece where it plays (muted ones faint, colored ones tinted).
@@ -927,13 +930,11 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
         const sc = sliceCut(project, arr, clip, s)!
         const fwd = sc.start === cut.start + s.from ? !s.reverse : !!s.reverse
         const len = sc.end - sc.start
+        const step = len / (x1 - x0)
         for (let x = Math.max(0, Math.floor(x0)); x < Math.min(W, x1); x++) {
           const u = ((x - x0) / (x1 - x0)) * len
           const src = fwd ? sc.start + u : sc.end - u
-          const i0 = Math.floor(src * sr)
-          const n = Math.max(1, Math.floor((len / (x1 - x0)) * sr))
-          let m = 0
-          for (let i = i0; i < i0 + n && i < d.length; i += Math.max(1, Math.floor(n / 64))) m = Math.max(m, Math.abs(d[i] ?? 0))
+          const m = peakBetween(pk, sr, src, fwd ? src + step : src - step)
           const h = Math.max(1, m * H)
           g.fillRect(x, (H - h) / 2, 1, h)
         }
@@ -950,15 +951,13 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
       const t0 = (clip.offset + x * secPerPx) * scale
       if (t0 > cut.end - cut.start) break
       const src = sound.reverse ? cut.end - t0 : cut.start + t0
-      const i0 = Math.floor(src * sr)
-      const n = Math.max(1, Math.floor(secPerPx * scale * sr))
-      let m = 0
-      for (let i = i0; i < i0 + n && i < d.length; i += Math.max(1, Math.floor(n / 64))) m = Math.max(m, Math.abs(d[i]))
+      const span = secPerPx * scale
+      const m = peakBetween(pk, sr, src, sound.reverse ? src - span : src + span)
       const h = Math.max(1, m * H)
       g.fillRect(x, (H - h) / 2, 1, h)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [media, cut, clip, w, project.bpm, sound, song?.bpm, clip.chop ? arr.clipSounds : null])
+  }, [media, cut, clip, Math.min(4000, Math.round(w)), project.bpm, soundKey, song?.bpm, clip.chop ? arr.clipSounds : null])
 
   const hasFade = fadeInPx > 0.5 || fadeOutPx > 0.5
 

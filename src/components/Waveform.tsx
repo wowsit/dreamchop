@@ -199,7 +199,8 @@ export function Waveform() {
   // Zoomed in, the section fills the view so cuts are easy to see and grab.
   useEffect(() => {
     const w = ws.current
-    if (!w || !ready || !box.current) return
+    // A new song may still be loading: zooming before its audio is in throws.
+    if (!w || !ready || !box.current || !w.getDuration()) return
     const z = now().zone
     const len = Math.max(0.5, z.end - z.start)
     if (zoomed) {

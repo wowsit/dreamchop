@@ -27,8 +27,14 @@ export type TrackChain = {
 export type ChainPeers = Map<Id, TrackChain>
 const globalPeers: ChainPeers = new Map()
 
-/** A short looping buffer of hiss with now and then a crackle. */
+/** A short looping buffer of hiss with now and then a crackle (made once, shared by every track). */
+let crackle: Tone.ToneAudioBuffer | null = null
 function crackleBuffer(): Tone.ToneAudioBuffer {
+  if (crackle && crackle.sampleRate === Tone.getContext().sampleRate) return crackle
+  crackle = makeCrackle()
+  return crackle
+}
+function makeCrackle(): Tone.ToneAudioBuffer {
   const rate = Tone.getContext().sampleRate
   const n = Math.floor(rate * 4)
   const data = new Float32Array(n)
@@ -43,6 +49,10 @@ function crackleBuffer(): Tone.ToneAudioBuffer {
 
 export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers = globalPeers): TrackChain {
   const input = new Tone.Gain(1)
+  // Effects sit in the path only while they are turned up: an effect at zero costs nothing.
+  // (The input itself also feeds other tracks' sidechains, so the chain starts after `head`.)
+  const head = new Tone.Gain(1)
+  input.connect(head)
   const eq = new Tone.EQ3({ low: t.fx.eq.low, mid: t.fx.eq.mid, high: t.fx.eq.high })
   const comp = new Tone.Compressor({ threshold: -0.01, ratio: 1, attack: 0.01, release: 0.2 })
   const makeup = new Tone.Gain(1)
@@ -53,26 +63,32 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
   const hard = new Tone.Distortion({ distortion: 0.9, oversample: '2x' })
   hard.wet.value = t.fx.distortion ?? 0
   const hardLevel = new Tone.Gain(1 - (t.fx.distortion ?? 0) * 0.45)
-  const crush = new Tone.BitCrusher(16)
-  crush.wet.value = 0
+  // The bitcrusher runs as an audio worklet: made only when it is first used.
+  let crush: Tone.BitCrusher | null = null
   const duck = new Tone.Gain(1)
   const channel = new Tone.Channel({ volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, channelCount: 2 })
-  input.chain(comp, makeup, lowpass, dist, hard, hardLevel, crush, duck, channel)
-  eq.connect(comp)
-  // The 3-band EQ isn't perfectly flat even at 0 dB, so it only sits in the path when it's used.
-  let eqOn = false
-  const setEq = (on: boolean) => {
-    if (on === eqOn) return
-    eqOn = on
-    if (on) {
-      input.disconnect(comp)
-      input.connect(eq)
-    } else {
-      input.disconnect(eq)
-      input.connect(comp)
+  duck.connect(channel)
+  let path: Tone.ToneAudioNode[] = []
+  const relink = (x: Track, auto: Set<string>) => {
+    const f = x.fx
+    const want: Tone.ToneAudioNode[] = []
+    if (f.eq.low !== 0 || f.eq.mid !== 0 || f.eq.high !== 0) want.push(eq)
+    if (f.comp > 0) want.push(comp, makeup)
+    if (auto.has('highCut')) want.push(lowpass)
+    if (f.saturation > 0 || auto.has('saturation')) want.push(dist)
+    if ((f.distortion ?? 0) > 0) want.push(hard, hardLevel)
+    if (f.bitcrush > 0) want.push((crush ??= new Tone.BitCrusher(16)))
+    if (want.length === path.length && want.every((n, i) => n === path[i])) return
+    head.disconnect()
+    for (const n of path) n.disconnect()
+    let at: Tone.ToneAudioNode = head
+    for (const n of want) {
+      at.connect(n)
+      at = n
     }
+    at.connect(duck)
+    path = want
   }
-  setEq(t.fx.eq.low !== 0 || t.fx.eq.mid !== 0 || t.fx.eq.high !== 0)
   channel.connect(out)
 
   // Vinyl: a quiet noise loop, only audible while the transport plays.
@@ -81,8 +97,9 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
   const noise = new Tone.Player({ url: crackleBuffer(), loop: true })
   noise.chain(vinylTone, vinylGain, duck)
   const transport = Tone.getTransport()
+  let vinylOn = t.fx.vinyl > 0
   const startNoise = () => {
-    if (noise.state !== 'started' && noise.loaded) noise.start()
+    if (vinylOn && noise.state !== 'started' && noise.loaded) noise.start()
   }
   const stopNoise = () => {
     if (noise.state === 'started') noise.stop()
@@ -129,7 +146,7 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
     eq.low.linearRampTo(f.eq.low, R)
     eq.mid.linearRampTo(f.eq.mid, R)
     eq.high.linearRampTo(f.eq.high, R)
-    setEq(f.eq.low !== 0 || f.eq.mid !== 0 || f.eq.high !== 0)
+    relink(x, auto)
     // Compressor: 0 = off (ratio 1 does nothing).
     comp.threshold.value = Math.min(-0.01, -f.comp * 36)
     comp.ratio.linearRampTo(1 + f.comp * 7, R)
@@ -138,9 +155,11 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
     hard.wet.linearRampTo(f.distortion ?? 0, R)
     hardLevel.gain.linearRampTo(1 - (f.distortion ?? 0) * 0.45, R)
     // Bitcrusher: 16 bits down to 4, fully dry at 0.
-    crush.bits.linearRampTo(16 - f.bitcrush * 12, R)
-    crush.wet.linearRampTo(f.bitcrush > 0 ? 1 : 0, R)
+    if (crush) crush.bits.linearRampTo(16 - f.bitcrush * 12, R)
     vinylGain.gain.linearRampTo(f.vinyl * 0.35, R)
+    vinylOn = f.vinyl > 0
+    if (!vinylOn) stopNoise()
+    else if (transport.state === 'started') startNoise()
     vinylTone.frequency.linearRampTo(9000 - f.vinyl * 5000, R)
     setSource(f.sidechain.amount > 0 ? f.sidechain.from : null)
     depth.gain.linearRampTo(-f.sidechain.amount, R)
@@ -158,7 +177,7 @@ export function makeTrackChain(t: Track, out: Tone.InputNode, peers: ChainPeers 
       transport.off('stop', stopNoise)
       transport.off('pause', stopNoise)
       stopNoise()
-      for (const n of [input, eq, comp, makeup, lowpass, dist, hard, hardLevel, crush, duck, channel, vinylGain, vinylTone, noise, follower, squash, depth]) n.dispose()
+      for (const n of [input, head, eq, comp, makeup, lowpass, dist, hard, hardLevel, crush, duck, channel, vinylGain, vinylTone, noise, follower, squash, depth]) n?.dispose()
     },
   }
   peers.set(t.id, chain)
