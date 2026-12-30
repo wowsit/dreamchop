@@ -6,6 +6,7 @@ GET  /jobs/{id}                         -> {"status": "queued|working|done|error
 GET  /jobs/{id}/{stem}.mp3              -> the stem audio (drums, bass, other, vocals)
 GET  /download?url=...                  -> the link's audio as MP3 (yt-dlp; the app's backup when Cobalt fails)
 """
+import asyncio
 import os
 import shutil
 import subprocess
@@ -51,6 +52,12 @@ def info():
     return {"service": "dreamchop-stems", "model": "htdemucs", "stems": STEMS}
 
 
+def _save_upload(fobj, path: str) -> None:
+    # Off the event loop, so a big upload doesn't stall other requests.
+    with open(path, "wb") as f:
+        shutil.copyfileobj(fobj, f)
+
+
 @app.post("/jobs")
 async def create(file: UploadFile):
     job_id = uuid.uuid4().hex[:12]
@@ -58,8 +65,7 @@ async def create(file: UploadFile):
     os.makedirs(folder)
     ext = os.path.splitext(file.filename or "song.mp3")[1] or ".mp3"
     src = os.path.join(folder, "input" + ext)
-    with open(src, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+    await asyncio.to_thread(_save_upload, file.file, src)
     JOBS[job_id] = {"status": "queued", "dir": folder, "src": src}
     QUEUE.put(job_id)
     return {"id": job_id}
@@ -95,10 +101,10 @@ def download(url: str):
         "--", url,  # "--": the link can never be read as an option
     ]
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        p = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
         shutil.rmtree(folder, ignore_errors=True)
-        raise HTTPException(504, "The download took too long.")
+        raise HTTPException(504, "The download took too long.") from None
     files = [f for f in os.listdir(folder) if f.endswith(".mp3")]
     if p.returncode != 0 or not files or os.path.getsize(os.path.join(folder, files[0])) == 0:
         shutil.rmtree(folder, ignore_errors=True)
