@@ -15,11 +15,20 @@ export type Rendered = { buffer: AudioBuffer; rate: number; seconds: number }
  *   remaining time factor (stretch x tempo) is done by the stretcher.
  * - otherwise rate = 1 and the stretcher (Signalsmith Stretch, run inside an
  *   OfflineAudioContext as an AudioWorklet) does stretch + pitch + formant.
- * Results are cached (LRU, 64 entries) and concurrent identical requests share one Promise.
+ * Results are cached (LRU, at most 64 entries and about 160 MB) and concurrent identical requests share one Promise.
  */
 
 const MAX_CACHE = 64
+/** One minute of 48 kHz stereo is about 23 MB, so 64 long renders could take far more than needed. */
+const MAX_CACHE_BYTES = 160e6
 const cache = new Map<string, Promise<Rendered>>()
+const cacheBytes = new Map<string, number>()
+let totalBytes = 0
+function forget(key: string) {
+  cache.delete(key)
+  totalBytes -= cacheBytes.get(key) ?? 0
+  cacheBytes.delete(key)
+}
 const bufferIds = new WeakMap<AudioBuffer, number>()
 let nextBufferId = 1
 export const idOf = (b: AudioBuffer) => {
@@ -56,8 +65,12 @@ export function renderSound(
   const seconds = (cut.end - cut.start) * lf
   const p = render(song, cut, s, factor, semitones, formant, rate, seconds).then((r) => (s.fx.length ? withFx(r, s, projectBpm) : r))
   cache.set(key, p)
-  p.catch(() => cache.delete(key))
-  while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value as string)
+  // Size from the length to come (32-bit float samples), known before the render finishes.
+  const bytes = Math.max(0, seconds) * song.sampleRate * song.numberOfChannels * 4
+  cacheBytes.set(key, bytes)
+  totalBytes += bytes
+  p.catch(() => forget(key))
+  while (cache.size > 1 && (cache.size > MAX_CACHE || totalBytes > MAX_CACHE_BYTES)) forget(cache.keys().next().value as string)
   return p
 }
 
