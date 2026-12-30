@@ -80,7 +80,7 @@ function Slot({ spot, available }: { spot: Spot; available: (id: string) => bool
 }
 
 /** One window: ink outline, header with the close and fill lights, a grip to move it, its name. */
-function Window({ def, spot, children, fixed }: { def: WinDef; spot: Spot; children: ReactNode; fixed?: boolean }) {
+function Window({ def, spot, children, fixed, onClose }: { def: WinDef; spot: Spot; children: ReactNode; fixed?: boolean; onClose?: () => void }) {
   const locked = useDeck((s) => s.locked)
   const full = useDeck((s) => s.full === def.id)
   const body = useRef<HTMLDivElement>(null)
@@ -98,12 +98,15 @@ function Window({ def, spot, children, fixed }: { def: WinDef; spot: Spot; child
   }, [])
 
   function grab(e: React.PointerEvent) {
-    if (e.button !== 0 || locked || fixed || full) return
+    if (e.button !== 0) return
+    if (fixed) return float(e)
+    if (locked || full) return
     const frame = (e.currentTarget as HTMLElement).closest('[data-spot]') as HTMLElement
     const x0 = e.clientX
     const y0 = e.clientY
     let started = false
     let target: HTMLElement | null = null
+    let mode: 'swap' | 'before' | 'after' = 'swap'
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - x0
       const dy = ev.clientY - y0
@@ -117,10 +120,18 @@ function Window({ def, spot, children, fixed }: { def: WinDef; spot: Spot; child
       frame.style.pointerEvents = 'none'
       const over = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest('[data-spot]') as HTMLElement | null
       const t = over && over !== frame && !over.dataset.fixed ? over : null
-      if (t !== target) {
-        target?.classList.remove('drop')
-        t?.classList.add('drop')
+      // Middle: trade places. Left or right quarter: go next to it.
+      let m: typeof mode = 'swap'
+      if (t) {
+        const r = t.getBoundingClientRect()
+        const x = (ev.clientX - r.left) / r.width
+        m = x < 0.25 ? 'before' : x > 0.75 ? 'after' : 'swap'
+      }
+      if (t !== target || m !== mode) {
+        target?.classList.remove('drop', 'drop-l', 'drop-r')
+        t?.classList.add(m === 'swap' ? 'drop' : m === 'before' ? 'drop-l' : 'drop-r')
         target = t
+        mode = m
       }
     }
     const up = () => {
@@ -130,9 +141,34 @@ function Window({ def, spot, children, fixed }: { def: WinDef; spot: Spot; child
       frame.classList.remove('lifted')
       frame.style.transform = ''
       frame.style.pointerEvents = ''
-      target?.classList.remove('drop')
-      if (started && target) useDeck.getState().swap(def.id, target.dataset.spot!)
+      target?.classList.remove('drop', 'drop-l', 'drop-r')
+      if (started && target) {
+        if (mode === 'swap') useDeck.getState().swap(def.id, target.dataset.spot!)
+        else useDeck.getState().move(def.id, target.dataset.spot!, mode === 'after')
+      }
     }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  /** A floating window moves freely, kept on the screen. */
+  function float(e: React.PointerEvent) {
+    const el = (e.currentTarget as HTMLElement).closest('.deck-float') as HTMLElement
+    const r = el.getBoundingClientRect()
+    const dx = e.clientX - r.left
+    const dy = e.clientY - r.top
+    const move = (ev: PointerEvent) => {
+      el.style.left = `${Math.max(0, Math.min(window.innerWidth - 120, ev.clientX - dx))}px`
+      el.style.top = `${Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - dy))}px`
+      el.style.right = 'auto'
+      el.style.bottom = 'auto'
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.classList.remove('deck-dragging')
+    }
+    document.body.classList.add('deck-dragging')
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
@@ -163,12 +199,13 @@ function Window({ def, spot, children, fixed }: { def: WinDef; spot: Spot; child
   }
 
   return (
-    <section className={`dd-window bg-${def.bg} ${full ? 'full' : ''}`} style={{ height: spot.h }} data-win={def.id} aria-label={def.title}>
+    <section className={`dd-window bg-${def.bg} ${full ? 'full' : ''}`} style={fixed ? undefined : { height: spot.h }} data-win={def.id} aria-label={def.title}>
       <div
         className="dd-head"
         onPointerDown={(e) => !(e.target as HTMLElement).closest('button') && grab(e)}
         onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && !fixed && useDeck.getState().toggleFull(def.id)}
       >
+        {fixed && onClose && <button className="dd-light" onClick={onClose} aria-label={`Close ${def.title}`} title="Close" />}
         {!fixed && !locked && <button className="dd-light" onClick={() => useDeck.getState().close(def.id)} aria-label={`Close ${def.title}`} title="Close" />}
         {!fixed && (
           <button className="dd-light fill" onClick={() => useDeck.getState().toggleFull(def.id)} aria-pressed={full} aria-label={`Fill the screen with ${def.title}`} title={full ? 'Back to the layout' : 'Fill the screen'} />
@@ -190,7 +227,7 @@ function Window({ def, spot, children, fixed }: { def: WinDef; spot: Spot; child
           <Icon d={def.icon} size={44} />
         </div>
       )}
-      {!locked && !full && (
+      {!locked && !full && !fixed && (
         <>
           <span className="dd-rs r" onPointerDown={(e) => size(e, 'r')} />
           <span className="dd-rs b" onPointerDown={(e) => size(e, 'b')} />
@@ -205,10 +242,34 @@ function Window({ def, spot, children, fixed }: { def: WinDef; spot: Spot; child
  * The deck: windows in a 12-column grid, each in its own spot. Spots are packed row by row.
  * `content` gives each window's inside; `available` says which windows can be opened now.
  */
-export function Deck({ content, available, extra }: { content: (id: string) => ReactNode; available: (id: string) => boolean; extra?: { def: WinDef; node: ReactNode; h: number } | null }) {
-  const spots = useDeck((s) => s.spots)
+export function Deck({ content, available, extra }: { content: (id: string) => ReactNode; available: (id: string) => boolean; extra?: { def: WinDef; node: ReactNode; h: number; onClose?: () => void } | null }) {
+  const spots0 = useDeck((s) => s.spots)
   const full = useDeck((s) => s.full)
   const span = (h: number) => Math.ceil((h + GAP) / 2)
+  const [vh, setVh] = useState(window.innerHeight)
+  useLayoutEffect(() => {
+    const on = () => setVh(window.innerHeight)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  // Everything fits on the screen: rows (packed left to right) shrink together when they are too tall.
+  const top = (document.querySelector('.topdeck') as HTMLElement | null)?.offsetHeight ?? 150
+  const room = vh - top - 20 - 10
+  let used = 0
+  let row = 0
+  let rowH = 0
+  for (const s of spots0) {
+    if (row + s.w > COLS) {
+      used += rowH + GAP
+      row = 0
+      rowH = 0
+    }
+    row += s.w
+    rowH = Math.max(rowH, s.h)
+  }
+  used += rowH
+  const k = used > room ? room / used : 1
+  const spots = k < 1 ? spots0.map((s) => ({ ...s, h: Math.max(MIN_H * 0.7, Math.floor(s.h * k - GAP * (1 - k))) })) : spots0
 
   if (full && winDef(full)) {
     const h = Math.max(MIN_H, window.innerHeight - 178)
@@ -236,8 +297,8 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
         </div>
       ))}
       {extra && (
-        <div className="deck-spot" data-spot={extra.def.id} data-fixed="1" style={{ gridColumn: `span ${COLS}`, gridRow: `span ${span(extra.h)}` }}>
-          <Window def={extra.def} spot={{ id: extra.def.id, w: COLS, h: extra.h }} fixed>
+        <div className="deck-float" data-spot={extra.def.id} data-fixed="1">
+          <Window def={extra.def} spot={{ id: extra.def.id, w: COLS, h: extra.h }} fixed onClose={extra.onClose}>
             {extra.node}
           </Window>
         </div>

@@ -22,7 +22,7 @@ import { toggleRecording } from './audio/recorder'
 import { ChopWindow } from './components/ChopWindow'
 import { Deck } from './components/Deck'
 import './components/DreamDeck.css'
-import { CLIP_WIN } from './ui/deck'
+import { CLIP_WIN, useDeck } from './ui/deck'
 
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLInputElement | null
@@ -127,6 +127,21 @@ export default function App() {
   }, [])
 
   const editingClip = useStore((s) => s.editing?.level === 'clip')
+  // Whatever you open always shows: its window opens (into an empty space, or at the bottom) and scrolls into view.
+  useEffect(
+    () =>
+      useStore.subscribe((s, prev) => {
+        const show = (id: string) => {
+          const d = useDeck.getState()
+          if (d.full && d.full !== id) d.toggleFull(d.full)
+          if (!d.spots.some((x) => x.id === id)) d.open(id)
+          requestAnimationFrame(() => document.querySelector(`[data-win="${id}"]`)?.scrollIntoView({ block: 'nearest' }))
+        }
+        if (s.takeEditor && s.takeEditor !== prev.takeEditor) show('beat')
+        if ((s.selectedPad !== prev.selectedPad && s.selectedPad !== null) || (s.editing !== prev.editing && s.editing && s.editing.level !== 'clip')) show('padset')
+      }),
+    [],
+  )
   const hasBank = hasSong || kitOpen
   // Which windows have something to show right now.
   const available = (id: string) => {
@@ -136,7 +151,12 @@ export default function App() {
   const content = (id: string) => {
     switch (id) {
       case 'library':
-        return <Library />
+        return (
+          <div className="library-win">
+            <Library />
+            <KitSounds />
+          </div>
+        )
       case 'song':
         return hasSong && !kitOpen && !isKit ? <Waveform /> : null
       case 'pads':
@@ -144,7 +164,6 @@ export default function App() {
           <section className="panel pads-win">
             <Pads />
             <PatternStrip />
-            <KitSounds />
           </section>
         ) : null
       case 'padset':
@@ -174,7 +193,7 @@ export default function App() {
         <Import />
       ) : (
         <>
-          <Deck content={content} available={available} extra={editingClip ? { def: CLIP_WIN, node: <ClipInspector />, h: 300 } : null} />
+          <Deck content={content} available={available} extra={editingClip ? { def: CLIP_WIN, node: <ClipInspector />, h: 300, onClose: () => useStore.getState().set({ editing: null }) } : null} />
           <ChopWindow />
         </>
       )}

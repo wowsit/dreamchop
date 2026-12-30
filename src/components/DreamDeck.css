@@ -143,3 +143,13 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 /* A group of knobs sits in one wrapping row; anything else in that group takes a full line. */
 #root :is(div, section, fieldset):not(.tb-output):has(> .dd-cell) { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 8px; }
 #root :is(div, section, fieldset):not(.tb-output):has(> .dd-cell) > :not(.dd-cell) { flex: 1 0 100%; }
+
+/* The clip editor floats over the deck, always on screen; drag its header to move it. */
+.deck-float { position: fixed; z-index: 30; right: 24px; bottom: 24px; width: min(760px, calc(100vw - 48px)); }
+.deck-float > .dd-window { max-height: min(560px, calc(100vh - 48px)); box-shadow: 0 18px 40px #3A2A5E4D; }
+.deck-float .dd-head { cursor: move; }
+.dd-body > .library-win { display: flex; flex-direction: column; min-height: 100%; }
+.library-win > .kit-sounds { flex: 1; margin: 0 12px 12px; }
+.deck-spot.drop-l::before, .deck-spot.drop-r::before { content: ''; position: absolute; top: 0; bottom: 10px; width: 4px; border-radius: 2px; background: var(--drop); z-index: 25; }
+.deck-spot.drop-l::before { left: -7px; }
+.deck-spot.drop-r::before { right: -7px; }

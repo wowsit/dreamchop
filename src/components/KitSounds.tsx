@@ -32,6 +32,7 @@ const ROLE_FILTERS = [
  * The sounds of an uploaded drum kit, to drag onto pads. Shown under the pads of that kit, and on
  * the Kit (with every uploaded kit to choose from).
  */
+/** Every drum sound of your kits, for the Library window: pick a kit, filter, drag or click a sound. */
 export function KitSounds() {
   const kitOpen = useStore((s) => s.kitOpen)
   const song = useStore((s) => currentSong(s))
@@ -40,7 +41,7 @@ export function KitSounds() {
   const [chosen, setChosen] = useState<Id | null>(null)
   const [filter, setFilter] = useState('')
   const [q, setQ] = useState('')
-  const kit = kitOpen ? (kits.find((k) => k.id === chosen) ?? kits[0]) : song?.sounds?.length ? song : undefined
+  const kit = kits.find((k) => k.id === chosen) ?? (song?.sounds?.length && !kitOpen ? song : kits[0])
   if (!kit?.sounds) return null
   const shown = kit.sounds
     .map((s, i) => ({ ...s, i, role: roleOfSound(s) }))
@@ -54,7 +55,7 @@ export function KitSounds() {
   return (
     <div className="kit-sounds">
       <div className="kit-sounds-bar">
-        {kitOpen && kits.length > 1 ? (
+        {kits.length > 1 ? (
           <select value={kit.id} onChange={(e) => setChosen(e.target.value)} aria-label="Drum kit">
             {kits.map((k) => (
               <option key={k.id} value={k.id}>

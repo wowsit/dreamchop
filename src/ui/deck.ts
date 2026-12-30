@@ -39,12 +39,13 @@ export function defaultSpots(): Spot[] {
   const top = Math.round(h * 0.44) - GAP
   return [
     { id: 'pads', w: 4, h: top },
-    { id: 'padset', w: 8, h: top },
+    { id: 'padset', w: 5, h: top },
+    { id: 'library', w: 3, h: top },
     { id: 'playlist', w: 12, h: h - top - 2 * GAP },
   ]
 }
 
-const KEY = 'dreamchop.deck1'
+const KEY = 'dreamchop.deck2'
 type Saved = { spots: Spot[]; locked: boolean }
 function load(): Saved {
   try {
@@ -69,6 +70,8 @@ type Deck = Saved & {
   open: (id: string) => void
   removeSpot: (spot: string, grow?: string) => void
   swap: (a: string, b: string) => void
+  /** Take a window out and put it right before or after another one. */
+  move: (id: string, target: string, after: boolean) => void
   resize: (id: string, w: number, h: number) => void
   toggleFull: (id: string) => void
   setLocked: (v: boolean) => void
@@ -109,6 +112,16 @@ export const useDeck = create<Deck>((set, get) => ({
     next[ia] = { ...spots[ib], w: spots[ia].w, h: spots[ia].h }
     next[ib] = { ...spots[ia], w: spots[ib].w, h: spots[ib].h }
     set({ spots: next })
+  },
+  move: (id, target, after) => {
+    const spots = get().spots
+    const me = spots.find((s) => s.id === id)
+    if (!me || id === target) return
+    const rest = spots.filter((s) => s.id !== id)
+    const i = rest.findIndex((s) => s.id === target)
+    if (i < 0) return
+    rest.splice(after ? i + 1 : i, 0, me)
+    set({ spots: rest })
   },
   resize: (id, w, h) => set({ spots: get().spots.map((s) => (s.id === id ? { ...s, w: Math.max(2, Math.min(COLS, w)), h: Math.max(MIN_H, h) } : s)) }),
   toggleFull: (id) => set({ full: get().full === id ? null : id }),
