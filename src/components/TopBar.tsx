@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { currentArrangement, useSong, useStore } from '../store'
-import { encodeMp3, renderMix, renderStems, withBusy } from '../audio/exportMix'
+import { encodeMp3Async, renderMix, renderStems, withBusy } from '../audio/exportMix'
 import { download, wavBlob } from '../audio/render'
 import { renderForExport } from '../audio/renderSound'
 import { padSound } from '../project/sound'
@@ -60,7 +60,7 @@ function ExportMenu() {
     setOpen(false)
     void withBusy(async () => {
       const buf = await renderMix({ loopOnly: kind === 'loop' })
-      if (kind === 'mp3') download(encodeMp3(buf, useStore.getState().options.mp3Kbps), `${baseName()}.mp3`)
+      if (kind === 'mp3') download(await encodeMp3Async(buf, useStore.getState().options.mp3Kbps), `${baseName()}.mp3`)
       else download(wavBlob(buf), `${baseName()}${kind === 'loop' ? ' - loop' : ''}.wav`)
     })
   }

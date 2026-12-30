@@ -1,6 +1,6 @@
 import * as Tone from 'tone'
 import { FADE_IN, FADE_OUT } from '../project/hits'
-import { Mp3Encoder } from '@breezystack/lamejs'
+import { mp3FromSamples } from './mp3Encode'
 import { currentArrangement, useStore } from '../store'
 import { beatsToSeconds } from '../project/sound'
 import { arrangementEvents } from '../project/events'
@@ -129,26 +129,30 @@ export async function renderStems(): Promise<{ name: string; buffer: AudioBuffer
 }
 
 export function encodeMp3(buf: AudioBuffer, kbps = 320): Blob {
-  const ch = Math.min(2, buf.numberOfChannels)
-  const enc = new Mp3Encoder(ch, buf.sampleRate, kbps)
-  const to16 = (f: Float32Array) => {
-    const o = new Int16Array(f.length)
-    for (let i = 0; i < f.length; i++) {
-      const v = Math.max(-1, Math.min(1, f[i]))
-      o[i] = v < 0 ? v * 0x8000 : v * 0x7fff
+  const right = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null
+  return new Blob(mp3FromSamples(buf.getChannelData(0), right, buf.sampleRate, kbps) as BlobPart[], { type: 'audio/mpeg' })
+}
+
+/** Same as encodeMp3, in a worker so the app keeps running; falls back to the main thread if workers fail. */
+export function encodeMp3Async(buf: AudioBuffer, kbps = 320): Promise<Blob> {
+  return new Promise((resolve) => {
+    let w: Worker
+    try {
+      w = new Worker(new URL('./mp3.worker.ts', import.meta.url), { type: 'module' })
+    } catch {
+      return resolve(encodeMp3(buf, kbps))
     }
-    return o
-  }
-  const left = to16(buf.getChannelData(0))
-  const right = ch === 2 ? to16(buf.getChannelData(1)) : undefined
-  const parts: Uint8Array[] = []
-  for (let i = 0; i < left.length; i += 1152) {
-    const d = enc.encodeBuffer(left.subarray(i, i + 1152), right?.subarray(i, i + 1152))
-    if (d.length) parts.push(d)
-  }
-  const end = enc.flush()
-  if (end.length) parts.push(end)
-  return new Blob(parts as BlobPart[], { type: 'audio/mpeg' })
+    const done = (b: Blob) => {
+      w.terminate()
+      resolve(b)
+    }
+    w.onmessage = (e: MessageEvent<{ parts?: Uint8Array[]; error?: string }>) => (e.data.parts ? done(new Blob(e.data.parts as BlobPart[], { type: 'audio/mpeg' })) : done(encodeMp3(buf, kbps)))
+    w.onerror = () => done(encodeMp3(buf, kbps))
+    // Copies, so the AudioBuffer stays usable here.
+    const left = buf.getChannelData(0).slice()
+    const right = buf.numberOfChannels > 1 ? buf.getChannelData(1).slice() : null
+    w.postMessage({ left, right, sampleRate: buf.sampleRate, kbps }, right ? [left.buffer, right.buffer] : [left.buffer])
+  })
 }
 
 /** Run an export with the "Exporting…" message shown. */
