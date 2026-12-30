@@ -6,6 +6,7 @@ import { SONG_COLORS, useStore } from '../store'
 import type { Draft, Song } from '../store'
 import { importSong } from '../audio/load'
 import { splitIntoStems } from '../platform/stems'
+import { STATIC_HOST } from '../platform/hosting'
 import { semitonesBetween } from '../audio/key'
 import './Library.css'
 
@@ -445,7 +446,7 @@ function SongMenu({
             Drum kit from song
           </button>
         )}
-        {!song.stemOf && !song.drums && <button
+        {!STATIC_HOST && !song.stemOf && !song.drums && <button
           disabled={!!useStore.getState().busy}
           title="Split this song into drums, bass, vocals and the rest. Each part becomes its own song you can sample."
           onClick={() => {

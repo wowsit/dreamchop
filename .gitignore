@@ -2,3 +2,5 @@ node_modules
 dist
 .env
 .claude/worktrees/
+.test/
+stems/__pycache__/

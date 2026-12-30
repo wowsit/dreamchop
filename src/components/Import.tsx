@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { fetchFromLink } from '../platform/downloader'
+import { STATIC_HOST } from '../platform/hosting'
 import { importSong } from '../audio/load'
 import { Icon } from './Deck'
 import './Import.css'
@@ -50,7 +51,7 @@ export function Import() {
     >
       <div className="import-box">
         <h1>{hasSongs ? 'Add another song' : 'Sample a song'}</h1>
-        <form onSubmit={submit} className="import-form">
+        {!STATIC_HOST && <form onSubmit={submit} className="import-form">
           <input
             autoFocus
             className="field"
@@ -72,10 +73,11 @@ export function Import() {
               'Load'
             )}
           </button>
-        </form>
+        </form>}
         <button type="button" className="import-drop" onClick={() => file.current?.click()} disabled={!!busy} title="Drop an audio or video file here, or click to choose one" aria-label="Choose a file">
           <Icon d="M8 10V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10" size={22} />
-          <span>Choose a file</span>
+          {/* No link field on a static host, so the file button shows the loading progress. */}
+          <span>{STATIC_HOST && busy ? `${busy.replace(/…$/, '')} ${Math.floor(progress)}%` : 'Choose a file'}</span>
         </button>
         {error && <p className="error">{error}</p>}
         {hasSongs && (

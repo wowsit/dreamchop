@@ -10,21 +10,25 @@ export default defineConfig(({ mode }) => {
   const apiKey = env.COBALT_API_KEY
   // Optional stem splitter (Demucs), see stems/docker-compose.yml.
   const stemsTarget = env.STEMS_URL || 'http://localhost:9100'
+  // Path the app is served from. '/' locally; on GitHub Pages (project page) '/<repo>/'.
+  const base = withSlashes(env.BASE_PATH || '/')
+  const strip = (prefix: string) => (path: string) => path.slice(prefix.length) || '/'
 
   return {
+    base,
     plugins: [react()],
     server: {
       port: 5173,
       proxy: {
-        '/stems': {
+        [`${base}stems`]: {
           target: stemsTarget,
           changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/stems/, '') || '/',
+          rewrite: strip(`${base}stems`),
         },
-        '/cobalt': {
+        [`${base}cobalt`]: {
           target,
           changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/cobalt/, '') || '/',
+          rewrite: strip(`${base}cobalt`),
           configure: (proxy) => {
             proxy.on('proxyReq', (req) => {
               if (apiKey) req.setHeader('Authorization', `Api-Key ${apiKey}`)
@@ -35,3 +39,8 @@ export default defineConfig(({ mode }) => {
     },
   }
 })
+
+/** 'dreamchop' / '/dreamchop' -> '/dreamchop/' (Vite wants a leading and trailing slash). */
+function withSlashes(p: string): string {
+  return `/${p.replace(/^\/+|\/+$/g, '')}/`.replace(/^\/\/$/, '/')
+}

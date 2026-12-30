@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_OPTIONS, PAD_KEYS, useStore, type Options as Opts } from '../store'
 import { storage } from '../platform/storage'
+import { STATIC_HOST, isHtml, service } from '../platform/hosting'
 import './Settings.css'
 
 /**
@@ -68,7 +69,7 @@ function useService(url: string, open: boolean): Status {
     const ctl = new AbortController()
     const t = setTimeout(() => ctl.abort(), 4000)
     fetch(url, { signal: ctl.signal, headers: { Accept: 'application/json' } })
-      .then((r) => setS(r.status < 500 ? 'on' : 'off'))
+      .then((r) => setS(r.status < 500 && !isHtml(r) ? 'on' : 'off'))
       .catch(() => setS('off'))
       .finally(() => clearTimeout(t))
     return () => ctl.abort()
@@ -177,8 +178,9 @@ export function Options() {
   const dialog = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(false)
-  const cobalt = useService('/cobalt/', open)
-  const stems = useService('/stems/', open)
+  // A static host (GitHub Pages) has neither service: don't ask, and hide the Connections category.
+  const cobalt = useService(service('cobalt/'), open && !STATIC_HOST)
+  const stems = useService(service('stems/'), open && !STATIC_HOST)
 
   const change = (patch: Partial<Opts>) => {
     setOption(patch)
@@ -362,7 +364,7 @@ export function Options() {
       {
         id: 'connections',
         label: 'Connections',
-        rows: [
+        rows: STATIC_HOST ? [] : [
           {
             id: 'cobalt',
             label: 'Song links',
