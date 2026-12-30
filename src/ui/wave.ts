@@ -29,6 +29,8 @@ function peakOf(buf: AudioBuffer) {
 export function zoneWave(buffer: () => AudioBuffer | undefined, zone: () => Zone, fill: () => string) {
   return (channels: Array<Float32Array | number[]>, ctx: CanvasRenderingContext2D) => {
     const cv = ctx.canvas
+    // wavesurfer cuts away the part before the cursor (to show its progress color there). Keep the audio visible.
+    cv.style.clipPath = 'none'
     const W = cv.width
     const H = cv.height
     const buf = buffer()
