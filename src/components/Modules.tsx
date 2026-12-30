@@ -3,6 +3,7 @@ import { useRange } from './overdrive'
 import { useStore, type MasterFx } from '../store'
 import { peekMaster } from '../audio/engine'
 import './Master.css'
+import { Knob } from './Knob'
 
 const setMaster = (patch: Partial<MasterFx>, key?: string) =>
   useStore.getState().update((p) => {
@@ -54,24 +55,19 @@ export function MasterPanel() {
     <div className="master compact">
       <div className="master-out">
         <Meter />
-        <label className="master-vol" title="How loud everything is. Keep the light out of the red.">
-          <input
-            type="range"
-            min={vlo}
-            max={vhi}
-            step={0.5}
-            value={master.volume}
-            aria-label="Master volume"
-            onChange={(e) => setMaster({ volume: Number(e.target.value) }, 'master-volume')}
-            onPointerUp={() => useStore.getState().endGesture()}
-            onDoubleClick={() => setMaster({ volume: 0 })}
-          />
-          <span className="knob-label">Volume</span>
-          <span className="knob-val mono">
-            {master.volume > 0 ? '+' : ''}
-            {master.volume.toFixed(1)} dB
-          </span>
-        </label>
+        <Knob
+          label="Volume"
+          size={56}
+          value={master.volume}
+          min={vlo}
+          max={vhi}
+          step={0.5}
+          def={0}
+          title="How loud everything is. Keep the light out of the red."
+          format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`}
+          onChange={(v) => setMaster({ volume: v }, 'master-volume')}
+          onCommit={() => useStore.getState().endGesture()}
+        />
       </div>
     </div>
   )

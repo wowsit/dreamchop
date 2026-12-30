@@ -3,6 +3,7 @@ import { useRange } from './overdrive'
 import { setTrack } from '../project/playlist'
 import { MasterPanel } from './Modules'
 import './Mixer.css'
+import { Knob as Dial } from './Knob'
 
 const end = () => useStore.getState().endGesture()
 
@@ -29,20 +30,7 @@ function Knob({
 }) {
   const [lo, hi] = useRange(min, max)
   return (
-    <label className="mx-row" title={title}>
-      <span className="mx-label">{label}</span>
-      <input
-        type="range"
-        min={lo}
-        max={hi}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onPointerUp={end}
-        onDoubleClick={() => onChange(reset)}
-      />
-      <span className="mx-val mono">{fmt(value)}</span>
-    </label>
+    <Dial label={label} title={title} value={value} min={lo} max={hi} step={step} def={reset} format={fmt} size={30} onChange={onChange} onCommit={end} />
   )
 }
 
