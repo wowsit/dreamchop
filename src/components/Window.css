@@ -3,7 +3,6 @@
 html body {
   background: var(--bg) radial-gradient(circle, var(--dot) 1.3px, transparent 1.6px) 0 0 / 22px 22px fixed;
 }
-#root .app { max-width: none; margin: 0; padding: 10px 10px 0; font-family: var(--font); }
 body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor: var(--drag-cursor, grabbing) !important; }
 
 /* ---------- deck: every window in its own place ---------- */
@@ -103,10 +102,6 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 @media (prefers-reduced-motion: reduce) {
   .deck-spot, .dd-window { transition: none !important; animation: none !important; }
 }
-
-/* A group of knobs sits in one wrapping row; anything else in that group takes a full line. */
-#root :is(div, section, fieldset):not(.tb-output, .output):has(> .dd-cell) { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 8px; }
-#root :is(div, section, fieldset):not(.tb-output, .output):has(> .dd-cell) > :not(.dd-cell) { flex: 1 0 100%; }
 
 /* The clip editor floats over the deck, always on screen; drag its header to move it. */
 .deck-float { position: fixed; z-index: var(--z-float); right: 24px; bottom: 24px; width: min(760px, calc(100vw - 48px)); }

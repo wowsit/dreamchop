@@ -1,7 +1,7 @@
 .mixer { padding-top: 12px; }
 .mx-strips { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; align-items: flex-start; }
 .mx-strip {
-  flex: none; width: 210px; display: flex; flex-direction: column; gap: 6px; padding: 10px;
+  flex: none; width: 210px; display: flex; flex-wrap: wrap; gap: 12px 8px; padding: 10px;
   background: var(--tint); border: 0; border-radius: var(--r-card);
 }
 .mx-name { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: var(--t-medium); min-width: 0; }
@@ -13,3 +13,4 @@
 .mx-row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 6px; font-size: var(--t); }
 .mx-label { color: var(--ink-2); }
 .mx-master { width: 250px; }
+.mx-strip > :not(.dd-cell) { width: 100%; }

@@ -27,6 +27,7 @@ export const ACTIONS = {
   'playlist.loopOff': { label: 'Loop off', keys: ['Ctrl+D'] },
   'playlist.marker': { label: 'Add a marker', keys: ['Alt+T'] },
 
+  'piano.play': { label: 'Play / stop the take', keys: ['Space'] },
   'piano.note': { label: 'Play a note', keys: [], show: 'Z – M, Q – P' },
   'piano.octaveDown': { label: 'Octave down', keys: [], show: '−' },
   'piano.octaveUp': { label: 'Octave up', keys: [], show: '=' },

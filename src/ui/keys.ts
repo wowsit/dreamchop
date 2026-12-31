@@ -73,6 +73,7 @@ export function dispatch(e: KeyboardEvent): boolean {
 }
 
 let listening = false
+let space = false
 function listen() {
   if (listening) return
   listening = true
@@ -80,8 +81,19 @@ function listen() {
     'keydown',
     (e) => {
       if (!dispatch(e)) return
+      if (e.key === ' ') space = true
       e.preventDefault()
       e.stopPropagation()
+    },
+    true,
+  )
+  // Firefox also "clicks" the focused button when Space comes up again: not when Space was used.
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      if (e.key !== ' ' || !space) return
+      space = false
+      e.preventDefault()
     },
     true,
   )

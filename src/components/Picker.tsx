@@ -13,22 +13,21 @@ import { combine, secondsToBeats, soundSeconds } from '../project/sound'
 import { renderSound } from '../audio/renderSound'
 import { getMaster, stopAllPads, wake } from '../audio/engine'
 import { zoneWave } from '../ui/wave'
-import { Knob } from './Knob'
+import { ValueControl } from '../ui/ValueControl'
+import { Button, Segmented } from '../ui/parts'
+import { Dialog } from '../ui/Dialog'
+import { barsOrBeats, pct } from '../ui/format'
+import { tip } from '../ui/actions'
+import { drag } from '../ui/drag'
 import './Picker.css'
 
 /** Lengths the − / + buttons step through, in beats. */
 const LENGTHS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]
-const fmtBeats = (b: number) => {
-  if (b >= 4 && Math.abs(b / 4 - Math.round(b / 4)) < 0.01) return `${Math.round(b / 4)} bar${Math.round(b / 4) === 1 ? '' : 's'}`
-  return `${+b.toFixed(2)} beat${Math.abs(b - 1) < 0.01 ? '' : 's'}`
-}
-
 const BAR_CSS = `.bar-grid { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
-.bar-grid.beats { background: repeating-linear-gradient(to right, #3A2A5E12 0 1px, transparent 1px var(--beat)); background-position-x: var(--phase); }
-.bar-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid #3A2A5E24; font-size: 0; }
-.bar-line.labeled { border-left-color: #B9A2DB; font: 700 10px/16px Orbitron, 'M PLUS Rounded 1c', sans-serif; color: #3A2A5E; padding-left: 3px; }`
+.bar-grid.beats { background: repeating-linear-gradient(to right, color-mix(in srgb, var(--ink) 7%, transparent) 0 1px, transparent 1px var(--beat)); background-position-x: var(--phase); }
+.bar-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); font-size: 0; }
+.bar-line.labeled { border-left-color: var(--grid-bar); font: 700 10px/16px var(--font); color: var(--ink); padding-left: 3px; }`
 
-/** Bar lines (with numbers) over the waveform, lined up with the song's first hit. */
 /** Where the song's first hit is (looked up once per song, it takes a moment). */
 const firstHits = new WeakMap<AudioBuffer, number>()
 function firstHit(buffer: AudioBuffer) {
@@ -40,6 +39,7 @@ function firstHit(buffer: AudioBuffer) {
   return t
 }
 
+/** Bar lines (with numbers) over the waveform, lined up with the song's first hit. */
 function drawBars(wrapper: HTMLElement, buffer: AudioBuffer, bpm: number) {
   const beat = 60 / bpm
   const phase = firstHit(buffer) % (beat * 4)
@@ -108,7 +108,6 @@ export function Picker() {
   const looping = useRef(false)
   /** Listening speed (1 = normal). Only for listening here; the pad isn't changed. */
   const [speed, setSpeed] = useState(1)
-  const od = useStore((s) => s.options.overdrive)
   /** Repeat point (set with a right click): Space always goes back to it. */
   const [mark, setMark] = useState<number | null>(null)
   const markRef = useRef(mark)
@@ -363,7 +362,6 @@ export function Picker() {
     const next = dir > 0 ? LENGTHS.find((x) => x > cur + 1e-3) : [...LENGTHS].reverse().find((x) => x < cur - 1e-3)
     if (next !== undefined) setLengthTo(next)
   }
-  /** Hear the part at the new length (the waveform above always plays it as it is). */
   /** The "hear it at this length" sound: only ever one at a time. */
   const lenPlayer = useRef<Tone.Player | null>(null)
   const lenRun = useRef(0)
@@ -383,6 +381,7 @@ export function Picker() {
     setLenPlaying(false)
   }
   useEffect(() => stopLength, [])
+  /** Hear the part at the new length (the waveform above always plays it as it is). */
   async function hearLength() {
     const r = rangeRef.current
     if (!r) return
@@ -454,34 +453,7 @@ export function Picker() {
     ws.current?.setPlaybackRate(speed, true)
   }, [speed, source, pad])
 
-  // Space listens, Enter keeps it, Esc closes.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
-        listen()
-      }
-      else if (e.key === 'Enter') confirm()
-      else if (e.key === 'Escape') close()
-      else return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-    }
-    // Space also "clicks" the button last pressed when the key comes up (Firefox): stop that.
-    const onUp = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-    }
-    window.addEventListener('keydown', onKey, true)
-    window.addEventListener('keyup', onUp, true)
-    return () => {
-      window.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('keyup', onUp, true)
-    }
-  })
-
-  /** Drag the yellow line along the song. */
+  /** Drag the repeat point along the song. */
   function onMarkDown(e: React.PointerEvent) {
     const w = ws.current
     const el = box.current
@@ -495,12 +467,7 @@ export function Picker() {
       setMark(t)
       if (!w.isPlaying()) w.setTime(t)
     }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    drag(move)
   }
 
   /** Top strip moves the start (green), bottom strip the end (orange); drag along to keep moving it. */
@@ -526,35 +493,23 @@ export function Picker() {
     }
     apply(e.clientX)
     const move = (ev: PointerEvent) => apply(ev.clientX)
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    drag(move)
   }
 
   // When the part is narrow on screen, the flags hang outward so they don't cover each other.
   const narrow = !!range && (range.end - range.start) * view.pps < 150
 
   return (
-    <div className="picker-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="picker panel" role="dialog" aria-label={`Choose a part for pad ${pad + 1}`}>
+    <Dialog label={`Choose a part for pad ${pad + 1}`} className="picker" onClose={close} undo keys={{ 'part.play': () => listen(), 'part.keep': () => confirm() }}>
         <div className="picker-head">
-          <span className="swatch picker-swatch" style={{ background: PAD_COLORS[pad] }} />
+          <span className="swatch" style={{ background: PAD_COLORS[pad] }} />
           <b className="picker-title">Pad {pad + 1}</b>
-          <span className="muted song">{song.name}</span>
+          <span className="picker-song">{song.name}</span>
           <div className="spacer" />
-          <div className="segmented small" aria-label="Zoom">
-            {[1, 4, 16].map((z) => (
-              <button key={z} className={Math.abs(zoom - z) / z < 0.05 ? 'on' : ''} onClick={() => zoomButton(z)}>
-                {z === 1 ? 'Whole song' : `${z}×`}
-              </button>
-            ))}
-            <button disabled={!range} onClick={() => range && zoomer.current?.fitRange(range.start, range.end)} title="Zoom to the whole part">
-              Part
-            </button>
-          </div>
+          <Segmented label="Zoom" value={[1, 4, 16].find((z) => Math.abs(zoom - z) / z < 0.05) ?? null} options={[1, 4, 16].map((v) => ({ v, label: v === 1 ? 'Whole song' : `${v}×` }))} onChange={zoomButton} />
+          <Button disabled={!range} onClick={() => range && zoomer.current?.fitRange(range.start, range.end)} title="Zoom to the whole part">
+            Part
+          </Button>
         </div>
 
         <div className="picker-stage">
@@ -602,23 +557,11 @@ export function Picker() {
         )}
         {!(range && view.pps > 0) && <div className="stretch-view" />}
 
-        <div className="toolbar">
-          <button className="icon-btn" onClick={listen} aria-label={playing ? 'Pause' : 'Play'} title="Space">
+        <div className="picker-bar">
+          <button className="picker-play" onClick={listen} aria-label={playing ? 'Pause' : 'Play'} title={tip(playing ? 'Pause' : 'Listen', 'part.play')}>
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
-          <div className="speed-ctl">
-            <Knob
-              label="Speed"
-              min={od ? 0.1 : 0.25}
-              max={od ? 2.5 : 1}
-              step={0.05}
-              def={1}
-              value={speed}
-              title="Listen slower (only here, the pad stays the same). Double click: normal speed"
-              format={(v) => `${Math.round(v * 100)}%`}
-              onChange={setSpeed}
-            />
-          </div>
+          <ValueControl label="Speed" min={0.25} max={1} over={[0.1, 2.5]} step={0.05} def={1} value={speed} title="Listen slower (only here, the pad stays the same). Double-click: normal speed" format={pct} onChange={setSpeed} />
           <div className="dd-lcd range-read" aria-live="polite">
             <div>
               <small>Start</small>
@@ -633,48 +576,41 @@ export function Picker() {
               {range ? `${(range.end - range.start).toFixed(2)} s` : '–'}
             </div>
           </div>
-          {(
-            <div className={`len-ctl ${range ? '' : 'off'}`} title="How long the part plays. Longer stretches it out, shorter squeezes it; the pitch stays the same.">
-              <span className="muted">Length</span>
-              <button className="btn len-step" onClick={() => stepLength(-1)} aria-label="Shorter">
-                −
-              </button>
-              <span className={`len-val mono ${lengthTo !== null ? 'set' : ''}`}>{range ? fmtBeats(lengthTo ?? naturalBeats(range)) : '–'}</span>
-              <button className="btn len-step" onClick={() => stepLength(1)} aria-label="Longer">
-                +
-              </button>
-              {(
-                <>
-                  <button className="btn len-step" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={hearLength} aria-label={lenPlaying ? 'Stop' : 'Hear it at this length'} title="Hear it at this length">
-                    {lenPlaying ? <PauseIcon /> : <PlayIcon />}
-                  </button>
-                  <button className="btn small" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={() => setLengthTo(null)} title="Back to its own length">
-                    As is
-                  </button>
-                </>
-              )}
-            </div>
-          )}
+          <div className={`len-ctl ${range ? '' : 'off'}`} title="How long the part plays. Longer stretches it out, shorter squeezes it; the pitch stays the same.">
+            <span className="len-name">Length</span>
+            <Button className="only-icon" onClick={() => stepLength(-1)} aria-label="Shorter" title="Shorter">
+              −
+            </Button>
+            <span className={`len-val mono ${lengthTo !== null ? 'set' : ''}`}>{range ? barsOrBeats(lengthTo ?? naturalBeats(range)) : '–'}</span>
+            <Button className="only-icon" onClick={() => stepLength(1)} aria-label="Longer" title="Longer">
+              +
+            </Button>
+            <Button className="only-icon" style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={hearLength} aria-label={lenPlaying ? 'Stop' : 'Hear it at this length'} title="Hear it at this length">
+              {lenPlaying ? <PauseIcon /> : <PlayIcon />}
+            </Button>
+            <Button style={{ visibility: lengthTo !== null ? 'visible' : 'hidden' }} onClick={() => setLengthTo(null)} title="Back to its own length">
+              Reset
+            </Button>
+          </div>
           <div className="spacer" />
           {advanced && (
             <>
-              <button className="btn" onClick={snapToBeats} disabled={!range || !song.bpm} title={song.bpm ? 'Move the start and end to the nearest beat' : 'The tempo of this song is not known'}>
+              <Button onClick={snapToBeats} disabled={!range || !song.bpm} title={song.bpm ? 'Move the start and end to the nearest beat' : 'The tempo of this song is not known'}>
                 Snap to beats
-              </button>
-              <button className="btn" onClick={fitToSounds} disabled={!range} title="Move the start and end to the nearest sound starts">
+              </Button>
+              <Button onClick={fitToSounds} disabled={!range} title="Move the start and end to the nearest sound starts">
                 Fit to sounds
-              </button>
+              </Button>
             </>
           )}
-          <button className="btn" onClick={close}>
+          <Button onClick={close}>
             Cancel
-          </button>
-          <button className="btn solid" onClick={confirm} disabled={!range} title="Enter">
+          </Button>
+          <Button look="main" onClick={confirm} disabled={!range} title={tip('Keep the part', 'part.keep')}>
             Use for pad {pad + 1}
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 

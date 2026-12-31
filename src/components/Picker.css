@@ -1,45 +1,66 @@
-/* Song view for one pad (Dream Deck): the part in the pad's color with an ink wave, a dark display for its edges. */
-.picker-backdrop { background: #3A2A5E59; }
-.picker-backdrop .picker { gap: 10px; padding: 14px 16px 16px; border: 2px solid var(--ink); border-radius: var(--r); background: var(--surface); box-shadow: 0 22px 40px #3A2A5E59; animation: picker-open 200ms var(--ease-out); }
+/* The pad chooser: the song big, the part in the pad's color with an ink wave, a dark display for its edges. */
+.picker {
+  width: min(1200px, 94vw); max-height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px 16px; outline: none;
+  border: 2px solid var(--ink); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-high); animation: picker-open 200ms var(--ease-out);
+}
 @keyframes picker-open { from { opacity: 0; scale: 0.96; } }
-.picker-backdrop .picker-head { gap: 8px; min-height: 32px; }
-.picker-backdrop .picker-swatch { width: 16px; height: 16px; border: 1.5px solid var(--ink); border-radius: 4px; }
-.picker-backdrop .picker-title { font-size: 18px; font-weight: 800; }
-.picker-backdrop .picker-head .song { font-size: 13px; color: var(--ink-2); }
-.picker-backdrop .picker-wave { border-radius: var(--r-card); background: var(--tint); }
-.picker-backdrop .picker-wave ::part(region-handle) { --hc: var(--ink); background: linear-gradient(var(--hc), var(--hc)) center / 2px 100% no-repeat; }
-.picker-backdrop .picker-wave ::part(region-handle-right) { --hc: var(--ink); }
-.picker-backdrop .picker-wave ::part(region-content) {
+.picker-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.picker-title { font-size: 18px; font-weight: 800; }
+.picker-song { max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+
+.picker-stage { position: relative; min-width: 0; padding: 24px 0 12px; }
+.picker-wave { min-width: 0; overflow: hidden; border-radius: var(--r-card); background: var(--tint); cursor: grab; }
+.picker-wave:active { cursor: grabbing; }
+.picker-wave ::part(region-handle) { width: 14px; border: none; border-radius: 0; z-index: 3; cursor: ew-resize; background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat; }
+.picker-wave ::part(region-handle-left) { left: -7px; }
+.picker-wave ::part(region-handle-right) { right: -7px; }
+/* Hovered: a small dot to grab. */
+.picker-wave ::part(region-handle):hover { background: radial-gradient(circle, var(--ink) 3.5px, transparent 4px) center top 2px / 10px 10px no-repeat, linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat; }
+.picker-wave ::part(region-handle-right):hover { background-position: center bottom 2px, center; }
+.picker-wave ::part(region-content) {
   display: inline-block; margin: 4px; padding: 0 5px; border: 1px solid var(--ink); border-radius: var(--r-clip);
   background: var(--paper); font: 700 11px/15px var(--font); color: var(--ink);
 }
-.picker-backdrop .flag { border-radius: var(--r-clip); font: 700 11px/1 var(--font); }
-.picker-backdrop .flag.start, .picker-backdrop .flag.end { background: var(--ink); color: var(--paper); }
-.picker-backdrop .flag.start::after, .picker-backdrop .flag.end::after { background: var(--ink); }
-.picker-backdrop .flag.start { border-bottom-left-radius: 0; }
-.picker-backdrop .flag.end { border-bottom-right-radius: 0; }
-.picker-backdrop .flag.start.out { border-bottom-left-radius: var(--r-clip); border-bottom-right-radius: 0; }
-.picker-backdrop .flag.end.out { border-bottom-right-radius: var(--r-clip); border-bottom-left-radius: 0; }
-.picker-backdrop .edge-strip.top:hover { background: linear-gradient(transparent 20px, #3A2A5E33 20px); }
-.picker-backdrop .edge-strip.bottom:hover { background: linear-gradient(#3A2A5E33 0 3px, transparent 3px); }
-.picker-backdrop .repeat-mark { border-left-color: var(--accent); }
-.picker-backdrop .repeat-mark::before { border-top-color: var(--accent); }
-.picker-backdrop .fine-line { border-left-color: var(--grid-fine); }
-.picker-backdrop .fine-line.group { border-left-color: var(--grid-beat); }
-.picker-backdrop .fine-line.quarter { border-left-color: var(--grid-bar); }
-.picker-backdrop .fine-line.beat { border-left-color: var(--ink-2); }
-.picker-backdrop .fine-line i { font: 700 9.5px/1 var(--font); color: var(--ink-2); background: #FFF7FBD9; }
-.picker-backdrop .fine-line.beat i { color: var(--ink); }
-.picker-backdrop .stretch-view { height: 40px; border-radius: var(--r-card); background: var(--tint); }
-.picker-backdrop .toolbar { gap: 10px; margin-top: 4px; align-items: center; }
-.picker-backdrop .toolbar > .icon-btn { width: 52px; height: 52px; }
-.picker-backdrop .toolbar > .icon-btn svg { width: 16px; height: 16px; }
-.picker-backdrop .speed-ctl { display: flex; }
-.picker-backdrop .range-read { min-width: 0; }
-.picker-backdrop .range-read > div { padding: 6px 14px; font: 400 20px/24px var(--font-lcd); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.picker-backdrop .len-ctl { gap: 4px; }
-.picker-backdrop .len-ctl > .muted { margin-right: 4px; font-weight: 500; }
-.picker-backdrop .len-step { width: 28px; padding: 0; display: inline-grid; place-items: center; font-size: 15px; }
-.picker-backdrop .len-val { min-width: 72px; padding: 0 8px; height: 28px; line-height: 28px; border-radius: var(--r-control); background: var(--quiet); font-weight: 700; }
-.picker-backdrop .len-val.set { background: var(--ink); color: var(--paper); }
-@media (prefers-reduced-motion: reduce) { .picker-backdrop .picker { animation: none; } }
+
+/* Times of the edges: they hang inward, or outward (.out) when the part is narrow. */
+.picker-flags { position: absolute; inset: 0 0 auto; height: 24px; overflow: hidden; pointer-events: none; }
+.flag { position: absolute; top: 2px; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--r-clip); background: var(--ink); font: 700 11px/1 var(--font); color: var(--paper); white-space: nowrap; }
+.flag::after { content: ''; position: absolute; top: 18px; width: 1px; height: 6px; background: var(--ink); }
+.flag:is(.start:not(.out), .end.out) { border-bottom-left-radius: 0; }
+.flag:is(.start:not(.out), .end.out)::after { left: 0; }
+.flag:is(.end:not(.out), .start.out) { border-bottom-right-radius: 0; transform: translateX(-100%); }
+.flag:is(.end:not(.out), .start.out)::after { right: 0; }
+/* Strips above and below: click to move the start (top) or end (bottom). */
+.edge-strip { position: absolute; left: 0; right: 0; z-index: 5; cursor: pointer; }
+.edge-strip.top { top: 0; height: 24px; }
+.edge-strip.bottom { bottom: 0; height: 12px; }
+.edge-strip.top:hover { background: linear-gradient(transparent 20px, var(--line-strong) 20px); }
+.edge-strip.bottom:hover { background: linear-gradient(var(--line-strong) 0 3px, transparent 3px); }
+/* Repeat point, with a wider invisible area to grab. */
+.repeat-mark { position: absolute; top: 24px; bottom: 12px; width: 0; border-left: 2px solid var(--accent); z-index: 6; cursor: ew-resize; }
+.repeat-mark::after { content: ''; position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; }
+.repeat-mark::before { content: ''; position: absolute; top: -8px; left: -7px; border: 6px solid transparent; border-top: 8px solid var(--accent); pointer-events: none; }
+
+/* The fine grid (zoomed far in), with numbers. */
+.fine-grid { position: absolute; left: 0; right: 0; top: 24px; bottom: 12px; overflow: hidden; pointer-events: none; z-index: 3; }
+.fine-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--grid-fine); }
+.fine-line.group { border-left-color: var(--grid-beat); }
+.fine-line.quarter { border-left-color: var(--grid-bar); }
+.fine-line.beat { border-left-color: var(--ink-2); }
+.fine-line i { position: absolute; top: 1px; left: 3px; padding: 1px 2px; border-radius: 2px; background: var(--paper); font: 700 10px/1 var(--font); color: var(--ink-2); white-space: nowrap; }
+.fine-line.beat i { color: var(--ink); }
+
+/* The part as it will play. */
+.stretch-view { display: block; height: 40px; margin-top: 4px; border-radius: var(--r-card); background: var(--tint); }
+
+.picker-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
+.picker-play { display: grid; place-items: center; width: 52px; height: 52px; flex: none; border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); transition: transform 160ms var(--ease-out); }
+.picker-play:hover { background: var(--tint); }
+.picker-play:active { transform: scale(0.97); }
+.range-read > div { padding: 6px 14px; font: 400 20px/24px var(--font-lcd); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.len-ctl { display: inline-flex; align-items: center; gap: 4px; }
+.len-ctl.off { opacity: 0.4; pointer-events: none; }
+.len-name { margin-right: 4px; color: var(--ink-2); }
+.len-val { min-width: 72px; height: var(--h); padding: 0 8px; border-radius: var(--r-control); background: var(--quiet); font-weight: 700; line-height: var(--h); text-align: center; }
+.len-val.set { background: var(--ink); color: var(--paper); }
+@media (prefers-reduced-motion: reduce) { .picker { animation: none; } }

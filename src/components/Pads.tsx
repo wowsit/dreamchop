@@ -10,6 +10,7 @@ import { hit, onHit, padKey, release } from '../audio/engine'
 import { bankPads, resolvePad } from '../project/sound'
 import { exportPad } from '../audio/exportMix'
 import { Button } from '../ui/parts'
+import { drag } from '../ui/drag'
 import { SoundEditor } from './SoundEditor'
 import { SoundHeader } from './SoundHeader'
 import { WinTools } from './Deck'
@@ -351,17 +352,10 @@ function PartWave({ songId, pad, cut, buffer, duration, editable }: { songId: st
     const r = el.getBoundingClientRect()
     const key = `part-${songId}-${pad}-${edge}-${Date.now()}`
     const move = (ev: PointerEvent) => setEdge(edge, view[0] + ((ev.clientX - r.left) / r.width) * (view[1] - view[0]), key)
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      useStore.getState().endGesture()
+    drag(move, () => {
       setFrozen(null)
       hit(songId, pad)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+    })
   }
   const pct = (t: number) => `${((t - a) / (b - a)) * 100}%`
   const handle = (edge: 'start' | 'end') => {

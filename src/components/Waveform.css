@@ -1,10 +1,11 @@
-/* Song waveform: a filled, mirrored wave on the light well; chop markers in pad colors. */
-.wave-panel .wave { position: relative; padding-top: 0; border-radius: var(--r-card); background: var(--tint); overflow: hidden; }
-.wave-panel .wave ::part(scroll) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.wave-panel .wave ::part(region-handle) { border-color: var(--ink) !important; }
-.wave-panel .wave ::part(region-handle-left) { border-left: 2px solid var(--ink) !important; }
-.wave-panel .wave ::part(region-handle-right) { border-right: 2px solid var(--ink) !important; }
-.wave-panel .toolbar { gap: 8px; margin-top: 10px; }
-.wave-panel .wave-loop { width: 28px; padding: 0; display: inline-grid; place-items: center; }
-.wave-panel .wave-time, .wave-panel .count { font-size: 12px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.wave-panel:focus-within .wave, .wave-panel:focus .wave { box-shadow: 0 0 0 2px var(--accent); }
+/* Song waveform: a filled, mirrored wave; cuts in pad colors. */
+.wave-panel { outline: none; }
+.wave { position: relative; border-radius: var(--r-card); background: var(--tint); overflow: hidden; }
+.wave-panel:focus-within .wave { box-shadow: 0 0 0 2px var(--accent); }
+.wave ::part(scroll) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* The section's edges are always on top of the cuts. !important: wavesurfer writes its own look into the element. */
+.wave ::part(region-handle) { z-index: 6; width: 8px !important; }
+.wave ::part(region-handle-left) { border-left: 2px solid var(--ink) !important; }
+.wave ::part(region-handle-right) { border-right: 2px solid var(--ink) !important; }
+.wave-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.wave-time, .wave-bar .count { font-size: var(--t); font-weight: 700; color: var(--ink-2); }

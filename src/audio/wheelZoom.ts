@@ -16,7 +16,7 @@ export const FINE_PX_PER_SEC = 2500
 /**
  * Mouse wheel zooms the waveform in and out around the mouse pointer.
  * Hold the middle mouse button and drag to move along the track.
- * Shift + wheel (or a sideways trackpad swipe) still scrolls.
+ * Shift + wheel (or a sideways trackpad swipe) scrolls sideways, Ctrl + wheel up and down.
  */
 export function wheelZoom(w: WaveSurfer, el: HTMLElement, onChange?: (factor: number) => void, opts: { leftPan?: boolean } = {}) {
   const fit = () => el.clientWidth / Math.max(0.001, w.getDuration())
@@ -39,6 +39,7 @@ export function wheelZoom(w: WaveSurfer, el: HTMLElement, onChange?: (factor: nu
   const onWheel = (e: WheelEvent) => {
     if (!w.getDuration() || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
     e.preventDefault()
+    if (e.ctrlKey || e.metaKey) return void el.closest('.dd-body')?.scrollBy(0, e.deltaY)
     wantX = e.clientX - el.getBoundingClientRect().left
     const cap = maxPps(w.getDuration()) / fit()
     want = Math.max(1, Math.min(cap, (want || current() / fit()) * Math.exp(-Math.max(-200, Math.min(200, e.deltaY)) * 0.0025)))
