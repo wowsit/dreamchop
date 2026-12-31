@@ -13,7 +13,7 @@ import * as pl from '../project/playlist'
 import { layout, sliceCut, totalOf } from '../project/chop'
 import { getMaster, wake } from '../audio/engine'
 import { livePosition, seek, trackChain } from '../audio/transport'
-import { useDeck } from '../ui/deck'
+import { isOpen, useDeck } from '../ui/deck'
 import { WinTools } from './Deck'
 import { Knob } from './Knob'
 import { SoundEditor } from './SoundEditor'
@@ -229,7 +229,7 @@ export function Playlist() {
   const head = useRef<HTMLDivElement>(null)
   const headMark = useRef<HTMLDivElement>(null)
   const [tool, setTool] = useState<Tool>('select')
-  const automationOpen = useDeck((s) => s.spots.some((x) => x.id === 'automation'))
+  const automationOpen = useDeck((s) => isOpen(s, 'automation'))
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
 
   const end = Math.max(barToBeat(arr, 64), pl.songEnd(arr) + barToBeat(arr, 16))

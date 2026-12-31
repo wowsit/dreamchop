@@ -79,11 +79,27 @@ describe('a clip dropped on a pad', () => {
     id = addClip('s1', 5, arr().tracks[0].id, 0, 2.5)
     expect(cutFromClip({ ...clip(), length: 1 })!.cut).toMatchObject({ start: 0, end: 1, joined: first })
     startChop(id)
-    const [b] = cutPieces(id, [1])
+    const [b] = cutPieces(id, [0.5])
     setSlices(id, [b], () => ({ reverse: true }))
     const again = cutFromClip(clip())!.cut.joined!
     expect(again.of).toEqual(first)
-    expect(again.parts[1]).toMatchObject({ from: 1, to: 2.5, at: 1, reverse: true })
+    expect(again.parts[1]).toMatchObject({ from: 0.5, to: 1, at: 0.5, reverse: true })
     expect(extendCut({ start: 0, end: 1, joined: first }, 9, project().songs[0]).end).toBe(2.5)
+  })
+
+  it('opens in Chop again with its old pieces', () => {
+    for (const pad of [0, 1]) {
+      place(pad)
+      startChop(id)
+      const [second] = cutPieces(id, [1])
+      movePieces(id, clip().chop!.slices, [second], 0.5)
+      padFromClip(clip(), 's1', 5 + pad)
+      id = addClip('s1', 5 + pad, arr().tracks[0].id, 0, 2.5)
+      startChop(id)
+      const got = clip().chop!.slices
+      expect(got).toHaveLength(2)
+      expect(got[0]).toMatchObject({ from: 0, to: 1, beat: 0 })
+      expect(got[1]).toMatchObject({ from: 1.5, to: 2.5, beat: 1.5 })
+    }
   })
 })

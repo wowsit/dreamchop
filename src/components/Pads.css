@@ -3,8 +3,14 @@
 .pads-song { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink); }
 
 /* ---------- pads ---------- */
-.pads-win .pads { max-width: 720px; gap: 8px; margin: 0 auto; }
-.pads-win .pads.numpad { max-width: 520px; }
+/* The pads share the window's height, so all of them always show. */
+.dd-body > .pads-win { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 10px; }
+.pads-win .pads, .pads-win .pads.numpad { flex: 1 1 0; min-height: 0; width: 100%; max-width: none; gap: 8px; grid-auto-rows: minmax(0, 1fr); container: pads / size; }
+.pads-win .pads .pad { aspect-ratio: auto; min-height: 0; overflow: hidden; }
+.pads-win .pad-wave { max-height: 90px; }
+.pads-win .pattern { flex: none; }
+.pads-win .takes { max-height: 76px; overflow-y: auto; }
+@container pads (max-height: 190px) { .pads .pad .pad-foot { display: none; } }
 .pads .pad {
   display: flex; flex-direction: column; gap: 2px; min-width: 0; aspect-ratio: 1.4; padding: 4px 7px 3px;
   border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: var(--r-card); background: var(--c);

@@ -1,6 +1,7 @@
 import { currentArrangement, useStore, type Arrangement, type ChopSlice, type Clip, type Id, type Project, type SoundPatch } from '../store'
 import { beatsToSeconds, combine, lengthFactor, resolvePad, secondsToBeats, uid } from './sound'
 import type { PlayEvent } from './events'
+import type { Cut } from './types'
 
 /**
  * Chopping a playlist clip: the clip plays pieces of its sound, each placed freely on a grid.
@@ -103,7 +104,18 @@ function current(clipId: Id) {
   return { s, arr, clip, src, bpm: s.project.bpm, lay: (slices = clip.chop!.slices) => layout(s.project, arr, clip, slices) }
 }
 
-/** Give a clip a chop (one slice: what it plays now). Old chops get their beats filled in. */
+/** The pieces a pad was made of, between two source times (one piece for a plain part, or when they overlap). */
+function piecesIn(cut: Cut, rev: boolean, from: number, to: number): { from: number; to: number }[] {
+  const all = (cut.joined?.parts ?? [])
+    .map((p) => (rev ? { from: cut.end - p.at - p.len, to: cut.end - p.at } : { from: p.at - cut.start, to: p.at + p.len - cut.start }))
+    .map((p) => ({ from: Math.max(from, p.from), to: Math.min(to, p.to) }))
+    .filter((p) => p.to - p.from >= 0.01)
+    .sort((a, b) => a.from - b.from)
+  const clash = all.some((p, i) => i > 0 && p.from < all[i - 1].to - 1e-4)
+  return all.length && !clash ? all : [{ from, to }]
+}
+
+/** Give a clip a chop (one slice: what it plays now, or the pieces its pad is made of). Old chops get their beats filled in. */
 export function startChop(clipId: Id) {
   const s = st()
   const arr = currentArrangement(s)
@@ -120,9 +132,11 @@ export function startChop(clipId: Id) {
   const from = Math.min(len, clip.offset / lf)
   const to = Math.min(len, from + beatsToSeconds(clip.length, s.project.bpm) / lf)
   if (to - from < 0.01) return
+  const parts = piecesIn(b.r.cut, b.rev, from, to)
+  const slices = parts.map((x, i): ChopSlice => ({ id: uid(), ...x, beat: secondsToBeats((x.from - from) * lf, s.project.bpm), n: i + 1 }))
   s.update((p) => {
     const c = arrOf(p).clips.find((x) => x.id === clipId)
-    if (c) c.chop = { slices: [{ id: uid(), from, to, beat: 0, n: 1 }], orig: { length: clip.length, offset: clip.offset } }
+    if (c) c.chop = { slices, orig: { length: clip.length, offset: clip.offset } }
   }, `chop-start-${clipId}`)
 }
 

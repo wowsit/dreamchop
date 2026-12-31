@@ -149,8 +149,8 @@ function WindowsMenu({ available }: { available: (id: string) => boolean }) {
             available={available}
             onPick={(id) => {
               const d = useDeck.getState()
-              if (d.spots.some((s) => s.id === id)) document.querySelector(`[data-win="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-              else d.open(id)
+              if (d.full && d.full !== id) d.toggleFull(d.full)
+              d.open(id)
               setOpen(false)
             }}
           />

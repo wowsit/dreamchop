@@ -169,7 +169,7 @@ export default function App() {
         const show = (id: string) => {
           const d = useDeck.getState()
           if (d.full && d.full !== id) d.toggleFull(d.full)
-          if (!d.spots.some((x) => x.id === id)) d.open(id)
+          d.open(id)
           requestAnimationFrame(() => document.querySelector(`[data-win="${id}"]`)?.scrollIntoView({ block: 'nearest' }))
         }
         if (s.takeEditor && s.takeEditor !== prev.takeEditor) show('beat')
@@ -240,7 +240,7 @@ export default function App() {
                 <Suspense fallback={null}>
                   <PianoRoll />
                 </Suspense>
-              ), h: 460, onClose: () => useStore.getState().set({ piano: null }) } : editingClip ? { def: CLIP_WIN, node: <ClipInspector />, h: 300, onClose: () => useStore.getState().set({ editing: null }) } : null} />
+              ), onClose: () => useStore.getState().set({ piano: null }) } : editingClip ? { def: CLIP_WIN, node: <ClipInspector />, onClose: () => useStore.getState().set({ editing: null }) } : null} />
           {chopOpen && (
             <Suspense fallback={null}>
               <ChopWindow />

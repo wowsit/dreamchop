@@ -225,6 +225,9 @@ export function patternPosition(): number | null {
 }
 export const runningPatternId = () => (running() ? recId : null)
 
+/** The last recorded press and the beat it was put on (counted on through every loop). */
+let lastPress: { press: { hit: Id; at: number; max: number }; abs: number; take: string } | null = null
+
 export function recordPress(bank: Id, pad: number) {
   const s = useStore.getState()
   if (!s.recording || !s.playing || !recId) return
@@ -249,7 +252,15 @@ export function recordPress(bank: Id, pad: number) {
   const hid = pat.addHit(recId, pad, beat, takeKey)
   // The press itself already sounded; if it snapped forward, don't play it again this pass.
   justAdded.set(hid, beat < raw - k * len - 1e-6 ? -1 : k)
-  held.set(`${bank}:${pad}`, { hit: hid, at: raw, max: maxBeats })
+  // This press cut the sound before it, so the recording cuts it there too.
+  const gap = lastPress && lastPress.take === takeKey ? Math.max(0.02, abs - lastPress.abs) : Infinity
+  if (lastPress && gap < lastPress.press.max) {
+    lastPress.press.max = gap
+    pat.setHit(recId, lastPress.press.hit, { length: gap }, takeKey)
+  }
+  const press = { hit: hid, at: raw, max: maxBeats }
+  lastPress = { press, abs, take: takeKey }
+  held.set(`${bank}:${pad}`, press)
 }
 
 export function recordRelease(bank: Id, pad: number) {

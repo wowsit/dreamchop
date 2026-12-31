@@ -153,8 +153,19 @@ export function trigger(songId: Id, pad: number, time?: number, duration?: numbe
   else v.ready.then(() => play(Math.max(t, Tone.now())), () => {})
 }
 
+/** The pad pressed last. Pads play one sound at a time, so the next press cuts it. */
+let pressed: string | null = null
 export function hit(songId: Id, pad: number) {
-  wake().then(() => trigger(songId, pad))
+  wake().then(() => {
+    const key = padKey(songId, pad)
+    const old = pressed !== null && pressed !== key ? voices.get(pressed) : undefined
+    if (old) {
+      old.token++ // also cancels a start that is still waiting for its render
+      stopVoice(old)
+    }
+    pressed = key
+    trigger(songId, pad)
+  })
   emit(padKey(songId, pad))
 }
 
