@@ -2,6 +2,7 @@ import { currentArrangement, useStore, type Arrangement, type ChopSlice, type Cl
 import { beatsToSeconds, combine, lengthFactor, resolvePad, secondsToBeats, uid } from './sound'
 import type { PlayEvent } from './events'
 import type { Cut } from './types'
+import { arrOf } from './util'
 
 /**
  * Chopping a playlist clip: the clip plays pieces of its sound, each placed freely on a grid.
@@ -11,7 +12,6 @@ import type { Cut } from './types'
  */
 
 const st = () => useStore.getState()
-const arrOf = (p: Project) => p.arrangements.find((a) => a.id === p.arrangementId) ?? p.arrangements[0]
 
 export type Laid = ChopSlice & { at: number; dur: number; lf: number }
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BeatEditor } from './BeatEditor'
 import * as Tone from 'tone'
-import { DREAM_CANVAS, KIT_ID, PAD_COLORS, PAD_STRIPS, useStore, type Hit, type Id } from '../store'
+import { DREAM_CANVAS, KIT_ID, PAD_COLORS, PAD_STRIPS, useStore, type Hit, type Id, type Pattern } from '../store'
 import * as pat from '../project/patterns'
 import { bankPads, beatsToSeconds, secondsToBeats, uid } from '../project/sound'
 import { extFor, hitBeats, padBeats } from '../project/hits'
@@ -9,8 +9,15 @@ import { getSound, playHit, prepareHits, wake } from '../audio/engine'
 import { isPreviewing, patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from '../ui/icons'
-import { Slider } from './SoundEditor'
-import { Icon } from '../ui/icons'
+import { ValueControl } from '../ui/ValueControl'
+import { Button, Dropdown, LabeledToggle } from '../ui/parts'
+import { bars, db, ms, pct, semis } from '../ui/format'
+import { tip } from '../ui/actions'
+import { useKeys } from '../ui/keys'
+import { useWheelZoom } from '../ui/zoom'
+import { drag } from '../ui/drag'
+import { BPB, clamp, clone } from '../project/util'
+import { WinTools } from './Deck'
 import './TakeEditor.css'
 
 /**
@@ -19,8 +26,6 @@ import './TakeEditor.css'
  * pitch per hit, select many, copy and paste, fix the timing, zoom, and play from any spot.
  */
 
-const BPB = 4
-const GEAR = 'M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4'
 const LANE = 64
 const SNAPS = [
   { v: 1, l: '1/4' },
@@ -62,68 +67,63 @@ function dedupe(hits: Hit[], prefer: Set<Id>) {
   hits.sort((a, b) => a.beat - b.beat)
 }
 const snapTo = (b: number, g: number) => (g > 0 ? Math.round(b / g) * g : b)
-const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
-const signed = (v: number) => (v > 0 ? `+${v}` : String(v))
 
+/** What stays the same from take to take. */
+type Tools = { snap: number; strength: number; swing: number }
+
+/** The Beat window: the step grid for a beat, the lanes for a take. */
 export function TakeEditor() {
   const open = useStore((s) => s.takeEditor)
-  const kitOpen = useStore((s) => s.kitOpen)
-  const songId = useStore((s) => s.songId)
-  const bank: Id | null = kitOpen ? KIT_ID : songId
+  const bank: Id | null = useStore((s) => (s.kitOpen ? KIT_ID : s.songId))
+  const p = useStore((s) => s.project.patterns.find((x) => x.id === s.patternId && x.bank === bank))
+  const [tools, setTools] = useState<Tools>({ snap: 0.25, strength: 1, swing: 0 })
+  if (!open || !bank || !p) return null
+  if (p.seq) return <BeatEditor p={p} bank={bank} />
+  return <Take key={p.id} p={p} bank={bank} tools={tools} setTools={(t) => setTools((o) => ({ ...o, ...t }))} />
+}
+
+function Take({ p, bank, tools: { snap, strength, swing }, setTools }: { p: Pattern; bank: Id; tools: Tools; setTools: (t: Partial<Tools>) => void }) {
   const project = useStore((s) => s.project)
-  const patternId = useStore((s) => s.patternId)
   const playing = useStore((s) => s.playing)
   const recording = useStore((s) => s.recording)
-  const p = project.patterns.find((x) => x.id === patternId && x.bank === bank)
   const adv = useStore((s) => s.options.teAdvanced)
   const along = useStore((s) => s.options.teAlong)
   const setOption = useStore((s) => s.setOption)
 
   const [ppb, setPpb] = useState(90)
-  const [snap, setSnap] = useState(0.25)
   const [sel, setSel] = useState<Set<Id>>(new Set())
   const [extra, setExtra] = useState<number[]>([])
   const [cursor, setCursor] = useState(0)
-  const [strength, setStrength] = useState(1)
-  const [swing, setSwing] = useState(0)
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const lanesRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLElement>(null)
 
-  useEffect(() => setSel(new Set()), [p?.id])
-  // Fit the whole take into view when a take is opened.
-  const fitLen = p ? Math.max(p.length, BPB, ...p.hits.map((h) => h.beat + hitBeats(project, p, h))) + SPARE : 0
   // How the take was when it was opened, for Reset.
-  const opened = useRef<{ id: Id; hits: Hit[]; length: number } | null>(null)
-  useEffect(() => {
-    if (!open) opened.current = null
-    else if (p && opened.current?.id !== p.id) opened.current = { id: p.id, hits: JSON.parse(JSON.stringify(p.hits)), length: p.length }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, p?.id])
+  const [opened] = useState(() => ({ hits: clone(p.hits), length: p.length }))
+  // Fit the whole take into view when it is opened.
   useEffect(() => {
     const el = scrollRef.current
-    if (!open || !el || !fitLen) return
-    setPpb(clamp(Math.floor((el.clientWidth - 8) / fitLen), MIN_PPB, MAX_PPB))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, p?.id])
+    const beats = Math.max(p.length, BPB, ...p.hits.map((h) => h.beat + hitBeats(project, p, h))) + SPARE
+    if (el) setPpb(clamp(Math.floor((el.clientWidth - 8) / beats), MIN_PPB, MAX_PPB))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const zoom = useWheelZoom(scrollRef, { scale: ppb, min: MIN_PPB, max: MAX_PPB, onScale: setPpb })
 
-  const pads = useMemo(() => (bank ? bankPads(project, bank) : []), [project, bank])
+  const pads = useMemo(() => bankPads(project, bank), [project, bank])
   const lanes = useMemo(() => {
-    const used = new Set(p?.hits.map((h) => h.pad) ?? [])
+    const used = new Set(p.hits.map((h) => h.pad))
     for (const x of extra) used.add(x)
     return [...used].sort((a, b) => a - b)
-  }, [p?.hits, extra])
+  }, [p.hits, extra])
 
   // Playhead.
   useEffect(() => {
-    if (!open) return
     let raf = 0
     const loop = () => {
       const el = headRef.current
       if (el) {
-        const pos = p && runningPatternId() === p.id ? patternPosition() : null
+        const pos = runningPatternId() === p.id ? patternPosition() : null
         el.style.display = pos === null ? 'none' : ''
         if (pos !== null) el.style.transform = `translateX(${pos * ppb}px)`
       }
@@ -131,29 +131,13 @@ export function TakeEditor() {
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [open, p, ppb])
-
-  if (!open || !bank) return null
-  if (p?.seq) return <BeatEditor p={p} bank={bank} />
-  if (!p) {
-    return (
-      <section className="panel take-editor">
-        <div className="te-bar">
-          <b>Take editor</b>
-          <button className="btn small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
-            Close
-          </button>
-        </div>
-      </section>
-    )
-  }
+  }, [p, ppb])
 
   const pid = p.id
   const len = Math.max(p.length, BPB)
   const total = Math.max(len, ...p.hits.map((h) => h.beat + hitBeats(project, p, h))) + SPARE
   const width = total * ppb
-  const snapAtOpen = opened.current?.id === pid ? opened.current : null
-  const changed = !!snapAtOpen && (snapAtOpen.length !== p.length || JSON.stringify(snapAtOpen.hits) !== JSON.stringify(p.hits))
+  const changed = opened.length !== p.length || JSON.stringify(opened.hits) !== JSON.stringify(p.hits)
   const bpm = project.bpm
   const bs = 60 / bpm
   const previewing = playing && !recording && isPreviewing() && runningPatternId() === pid
@@ -167,18 +151,9 @@ export function TakeEditor() {
     return { beat: (clientX - r.left) / ppb, lane: Math.floor((clientY - r.top) / LANE), x: clientX - r.left, y: clientY - r.top }
   }
   const focus = () => rootRef.current?.focus({ preventScroll: true })
-  const listen = (move: (e: PointerEvent) => void, up: (e: PointerEvent) => void) => {
-    const u = (e: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', u)
-      up(e)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', u)
-  }
   const update = (recipe: (hits: Hit[]) => void, key?: string) => pat.updatePattern(pid, (x) => recipe(x.hits), key)
   /** How long every hit plays right now: moving hits keeps these, so nothing stretches or shrinks. */
-  const heardNow = () => new Map(p!.hits.map((h) => [h.id, hitBeats(project, p!, h)]))
+  const heardNow = () => new Map(p.hits.map((h) => [h.id, hitBeats(project, p, h)]))
   const keepLengths = (hits: Hit[], heard: Map<Id, number>) => {
     for (const h of hits) if (h.length === undefined && heard.has(h.id)) h.length = heard.get(h.id)
   }
@@ -186,10 +161,10 @@ export function TakeEditor() {
   async function audition(h: Hit) {
     if (previewing) return
     await wake()
-    await prepareHits(bank!, [h])
+    await prepareHits(bank, [h])
     const cur = pat.patternById(pid)
     const hh = cur?.hits.find((x) => x.id === h.id) ?? h
-    playHit(bank!, hh, Tone.now() + 0.01, (cur ? hitBeats(project, cur, hh) : 1) * bs)
+    playHit(bank, hh, Tone.now() + 0.01, (cur ? hitBeats(project, cur, hh) : 1) * bs)
   }
 
   function playFrom(beat: number) {
@@ -212,16 +187,16 @@ export function TakeEditor() {
     }
     const ids = sel.has(h.id) ? [...sel] : [h.id]
     if (!sel.has(h.id)) setSel(new Set([h.id]))
-    const start = p!.hits.filter((x) => ids.includes(x.id)).map((x) => ({ id: x.id, beat: x.beat, lane: laneOf(x.pad), pad: x.pad, trim: x.trim, ext: x.ext }))
+    const start = p.hits.filter((x) => ids.includes(x.id)).map((x) => ({ id: x.id, beat: x.beat, lane: laneOf(x.pad), pad: x.pad, trim: x.trim, ext: x.ext }))
     const minB = Math.min(...start.map((s) => s.beat))
     const maxB = Math.max(...start.map((s) => s.beat))
     const x0 = e.clientX
     const y0 = e.clientY
     const heard = heardNow()
-    const len0 = p!.length
+    const len0 = p.length
     const key = `te-move-${Date.now()}`
     let moved = false
-    listen(
+    drag(
       (ev) => {
         if (!moved && Math.abs(ev.clientX - x0) < 3 && Math.abs(ev.clientY - y0) < 3) return
         moved = true
@@ -261,18 +236,17 @@ export function TakeEditor() {
     e.preventDefault()
     if (e.button !== 0) return
     const x0 = e.clientX
-    const heard = hitBeats(project, p!, h)
+    const heard = hitBeats(project, p, h)
     const trim0 = h.trim ?? 0
     const key = `te-trim-${h.id}-${Date.now()}`
     setSel(new Set([h.id]))
-    listen(
+    drag(
       (ev) => {
         const g = ev.altKey ? 0 : snap
         let d = snapTo(h.beat + (ev.clientX - x0) / ppb, g) - h.beat
         d = clamp(d, Math.max(-secondsToBeats(trim0, bpm), -h.beat), heard - 0.05)
         pat.setHit(pid, h.id, { beat: h.beat + d, trim: Math.max(0, trim0 + beatsToSeconds(d, bpm)), length: h.length !== undefined ? h.length - d : undefined }, key)
       },
-      () => useStore.getState().endGesture(),
     )
   }
 
@@ -282,15 +256,15 @@ export function TakeEditor() {
     e.preventDefault()
     if (e.button !== 0) return
     const x0 = e.clientX
-    const l0 = hitBeats(project, p!, h)
+    const l0 = hitBeats(project, p, h)
     const plain = { ...h, ext: undefined }
     // Longer than the pad: the song carries on after the pad's end (as far as the song goes).
-    const max = padBeats(project, bank!, h.pad, h.pitch, extFor(project, bank!, plain, 1e9)) - secondsToBeats(h.trim ?? 0, bpm)
+    const max = padBeats(project, bank, h.pad, h.pitch, extFor(project, bank, plain, 1e9)) - secondsToBeats(h.trim ?? 0, bpm)
     const key = `te-len-${h.id}-${Date.now()}`
     const heard = heardNow()
-    const len0 = p!.length
+    const len0 = p.length
     setSel(new Set([h.id]))
-    listen(
+    drag(
       (ev) => {
         const g = ev.altKey ? 0 : snap
         const end = snapTo(h.beat + l0 + (ev.clientX - x0) / ppb, g)
@@ -301,14 +275,14 @@ export function TakeEditor() {
           const x = take.hits.find((y) => y.id === h.id)
           if (!x) return
           x.length = length
-          x.ext = extFor(project, bank!, plain, length) || undefined
+          x.ext = extFor(project, bank, plain, length) || undefined
           fitLength(take, len0, new Set([h.id]))
         }, key)
       },
       () => {
         useStore.getState().endGesture()
         const hh = pat.patternById(pid)?.hits.find((x) => x.id === h.id)
-        if (hh) void prepareHits(bank!, [hh])
+        if (hh) void prepareHits(bank, [hh])
       },
     )
   }
@@ -320,15 +294,14 @@ export function TakeEditor() {
     if (e.button !== 0) return
     const x0 = e.clientX
     const f0 = h[which] ?? 0
-    const dur = beatsToSeconds(hitBeats(project, p!, h), bpm)
+    const dur = beatsToSeconds(hitBeats(project, p, h), bpm)
     const key = `te-${which}-${h.id}-${Date.now()}`
     setSel(new Set([h.id]))
-    listen(
+    drag(
       (ev) => {
         const dx = beatsToSeconds((ev.clientX - x0) / ppb, bpm) * (which === 'fadeIn' ? 1 : -1)
         pat.setHit(pid, h.id, { [which]: +clamp(f0 + dx, 0, dur * 0.95).toFixed(3) }, key)
       },
-      () => useStore.getState().endGesture(),
     )
   }
 
@@ -340,7 +313,7 @@ export function TakeEditor() {
     const add = e.shiftKey || e.ctrlKey || e.metaKey
     const base = add ? new Set(sel) : new Set<Id>()
     let moved = false
-    listen(
+    drag(
       (ev) => {
         const b = posOf(ev.clientX, ev.clientY)
         if (!moved && Math.abs(b.x - a.x) < 4 && Math.abs(b.y - a.y) < 4) return
@@ -348,10 +321,10 @@ export function TakeEditor() {
         const r = { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) }
         setBox(r)
         const n = new Set(base)
-        for (const h of p!.hits) {
+        for (const h of p.hits) {
           const l = laneOf(h.pad)
           const hx0 = h.beat * ppb
-          const hx1 = hx0 + hitBeats(project, p!, h) * ppb
+          const hx1 = hx0 + hitBeats(project, p, h) * ppb
           if (hx1 >= r.x0 && hx0 <= r.x1 && (l + 1) * LANE >= r.y0 && l * LANE <= r.y1) n.add(h.id)
         }
         setSel(n)
@@ -378,47 +351,49 @@ export function TakeEditor() {
   }
 
   // ---------- keyboard ----------
-  function onKey(e: React.KeyboardEvent) {
-    const mod = e.ctrlKey || e.metaKey
-    const k = e.key.toLowerCase()
-    let handled = true
-    if (k === 'delete' || k === 'backspace') {
-      if (sel.size) pat.removeHits(pid, [...sel])
-      setSel(new Set())
-    } else if (mod && k === 'a') setSel(new Set(p!.hits.map((h) => h.id)))
-    else if (mod && k === 'c') copySel()
-    else if (mod && k === 'x') {
-      copySel()
-      pat.removeHits(pid, [...sel])
-      setSel(new Set())
-    } else if (mod && k === 'v') paste(cursor)
-    else if (mod && k === 'd') duplicateSel()
-    else if (k === 'escape') setSel(new Set())
-    else if (k === ' ') previewing ? stopPlaylist() : playFrom(cursor)
-    else if ((k === 'arrowleft' || k === 'arrowright') && sel.size) {
-      const step = (e.altKey ? 0.01 : snap || 0.0625) * (k === 'arrowleft' ? -1 : 1)
-      const minB = Math.min(...selHits.map((h) => h.beat))
-      const maxB = Math.max(...selHits.map((h) => h.beat))
-      const d = clamp(step, -minB, len - 0.001 - maxB)
-      const heard = heardNow()
-      update((hits) => {
-        keepLengths(hits, heard)
-        hits.forEach((h) => sel.has(h.id) && (h.beat += d))
-        dedupe(hits, sel)
-      }, `te-nudge-${[...sel].join()}`)
-    } else if ((k === 'arrowup' || k === 'arrowdown') && sel.size) {
-      const dl = k === 'arrowup' ? -1 : 1
-      if (selHits.every((h) => lanes[laneOf(h.pad) + dl] !== undefined))
-        update((hits) => {
-          hits.forEach((h) => sel.has(h.id) && setPad(h, lanes[laneOf(h.pad) + dl]))
-          dedupe(hits, sel)
-        })
-    } else handled = false
-    if (handled) {
-      e.preventDefault()
-      e.stopPropagation()
-    }
+  const deleteSel = () => {
+    if (sel.size) pat.removeHits(pid, [...sel])
+    setSel(new Set())
   }
+  /** Move the selected hits by one snap step (Alt: fine). */
+  const nudge = (dir: number) => (e: KeyboardEvent) => {
+    if (!sel.size) return false
+    const at = selHits.map((h) => h.beat)
+    const d = clamp((e.altKey ? 0.01 : snap || 0.0625) * dir, -Math.min(...at), len - 0.001 - Math.max(...at))
+    const heard = heardNow()
+    update((hits) => {
+      keepLengths(hits, heard)
+      hits.forEach((h) => sel.has(h.id) && (h.beat += d))
+      dedupe(hits, sel)
+    }, `te-nudge-${[...sel].join()}`)
+  }
+  const toLane = (dl: number) => () => {
+    if (!sel.size) return false
+    if (selHits.every((h) => lanes[laneOf(h.pad) + dl] !== undefined))
+      update((hits) => {
+        hits.forEach((h) => sel.has(h.id) && setPad(h, lanes[laneOf(h.pad) + dl]))
+        dedupe(hits, sel)
+      })
+  }
+  const play = () => (previewing ? stopPlaylist() : playFrom(cursor))
+  useKeys(
+    'window',
+    {
+      'take.play': play,
+      'take.delete': deleteSel,
+      'take.all': () => setSel(new Set(p.hits.map((h) => h.id))),
+      'take.copy': () => copySel(),
+      'take.cut': () => (copySel(), deleteSel()),
+      'take.paste': () => paste(cursor),
+      'take.duplicate': () => duplicateSel(),
+      'take.deselect': () => setSel(new Set()),
+      'take.left': nudge(-1),
+      'take.right': nudge(1),
+      'take.up': toLane(-1),
+      'take.down': toLane(1),
+    },
+    { when: (e) => !!rootRef.current?.contains(e.target as Node) },
+  )
 
   function copySel() {
     if (!selHits.length) return
@@ -443,7 +418,7 @@ export function TakeEditor() {
   function duplicateSel() {
     if (!selHits.length) return
     const min = Math.min(...selHits.map((h) => h.beat))
-    const end = Math.max(...selHits.map((h) => h.beat + hitBeats(project, p!, h)))
+    const end = Math.max(...selHits.map((h) => h.beat + hitBeats(project, p, h)))
     const g = snap || 0.25
     copySel()
     paste(min + Math.ceil((end - min) / g - 1e-6) * g)
@@ -452,7 +427,7 @@ export function TakeEditor() {
   // ---------- whole-take tools ----------
   function fixTiming() {
     const g = snap || 0.25
-    const ids = sel.size ? sel : new Set(p!.hits.map((h) => h.id))
+    const ids = sel.size ? sel : new Set(p.hits.map((h) => h.id))
     const heard = heardNow()
     update((hits) => {
       keepLengths(hits, heard)
@@ -467,109 +442,98 @@ export function TakeEditor() {
     })
   }
   function trimSilence() {
-    if (!p!.hits.length) return
-    const first = Math.min(...p!.hits.map((h) => h.beat))
+    if (!p.hits.length) return
+    const first = Math.min(...p.hits.map((h) => h.beat))
     const shift = Math.floor(first / 0.25 + 1e-6) * 0.25
-    const end = Math.max(...p!.hits.map((h) => h.beat - shift + hitBeats(project, p!, h)))
+    const end = Math.max(...p.hits.map((h) => h.beat - shift + hitBeats(project, p, h)))
     pat.updatePattern(pid, (x) => {
       for (const h of x.hits) h.beat -= shift
       x.length = Math.max(BPB, Math.ceil(end / BPB - 0.02) * BPB)
     })
   }
   const setLength = (bars: number) => pat.updatePattern(pid, (x) => void (x.length = bars * BPB))
-  const zoom = (f: number) => setPpb((z) => clamp(Math.round(z * f), MIN_PPB, MAX_PPB))
   const setSelected = (patch: Partial<Hit>, field: string) => update((hits) => hits.forEach((h) => sel.has(h.id) && Object.assign(h, patch)), `te-set-${field}-${[...sel].join()}`)
   const first = selHits[0]
-  const bars = len / BPB
+  const barCount = len / BPB
 
   return (
-    <section className="panel take-editor" ref={rootRef} tabIndex={0} onKeyDown={onKey} aria-label="Take editor">
-      <div className="te-bar">
-        <button className="icon-btn" onClick={() => (previewing ? stopPlaylist() : playFrom(cursor))} disabled={recording || p.length <= 0} aria-label={previewing ? 'Stop' : 'Play'} title="Play from the marker (Space)">
-          {previewing ? <StopIcon /> : <PlayIcon />}
-        </button>
-        <b className="te-name" style={{ '--c': p.color } as React.CSSProperties}>
-          {p.name}
-        </b>
-        <div className="te-zoom" role="group" aria-label="Zoom">
-          <button className="btn small" onClick={() => zoom(1 / 1.5)} aria-label="Zoom out" title="Zoom out (Ctrl + wheel)">
-            −
-          </button>
-          <button className="btn small" onClick={() => zoom(1.5)} aria-label="Zoom in" title="Zoom in (Ctrl + wheel)">
-            +
-          </button>
-        </div>
-        <label className="check te-along" title="On: the playlist or song you chose under Record plays along. Off: only this take plays.">
-          <input type="checkbox" checked={along} onChange={() => setOption({ teAlong: !along })} />
-          Play along
-        </label>
-        <button
-          className="btn small"
+    <section className="panel take-editor" ref={rootRef} tabIndex={0} aria-label="Take">
+      <WinTools win="beat" slot="title">
+        <span className="swatch" style={{ background: p.color }} aria-hidden />
+        <b>{p.name}</b>
+      </WinTools>
+      <WinTools win="beat">
+        <Button
+          look="quiet"
           disabled={!changed}
-          onClick={() => snapAtOpen && pat.updatePattern(pid, (x) => {
-            x.hits = JSON.parse(JSON.stringify(snapAtOpen.hits))
-            x.length = snapAtOpen.length
-          })}
+          onClick={() =>
+            pat.updatePattern(pid, (x) => {
+              x.hits = clone(opened.hits)
+              x.length = opened.length
+            })
+          }
           title="Back to how this take was when you opened it"
         >
           Reset
-        </button>
-        <button className={`btn small ${adv ? 'chosen' : ''}`} aria-pressed={adv} onClick={() => setOption({ teAdvanced: !adv })} title="Show or hide the settings (stays as you leave it)">
-          <Icon d={GEAR} size={14} /> Settings
-        </button>
-        <button className="btn small te-close" onClick={() => useStore.setState({ takeEditor: false })}>
-          Close
-        </button>
+        </Button>
+        <Button icon="gear" chosen={adv} onClick={() => setOption({ teAdvanced: !adv })} title="Settings" />
+      </WinTools>
+      <div className="te-bar">
+        <Button className="only-icon" onClick={play} disabled={recording || p.length <= 0} aria-label={previewing ? 'Stop' : 'Play'} title={tip(previewing ? 'Stop' : 'Play from the marker', 'take.play')}>
+          {previewing ? <StopIcon /> : <PlayIcon />}
+        </Button>
+        <Button className="only-icon" onClick={() => zoom(1 / 1.5)} aria-label="Zoom out" title="Zoom out (wheel)">
+          −
+        </Button>
+        <Button className="only-icon" onClick={() => zoom(1.5)} aria-label="Zoom in" title="Zoom in (wheel)">
+          +
+        </Button>
+        <LabeledToggle label="Play along" title="On: the playlist or song you chose under Record plays along. Off: only this take plays." on={along} onChange={(teAlong) => setOption({ teAlong })} />
       </div>
 
       {adv && (
         <div className="te-bar te-adv">
         <label className="te-field" title="How long the take is before it goes round">
           Length
-          <select className="select" value={bars} onChange={(e) => setLength(Number(e.target.value))}>
-            {[...new Set([1, 2, 4, 8, 16, bars])].sort((a, b) => a - b).map((b) => (
+          <Dropdown label="Length" value={barCount} onChange={(e) => setLength(Number(e.target.value))}>
+            {[...new Set([1, 2, 4, 8, 16, barCount])].sort((a, b) => a - b).map((b) => (
               <option key={b} value={b}>
-                {+b.toFixed(2)} {b === 1 ? 'bar' : 'bars'}
+                {bars(b)}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </label>
-        <button className="btn small" onClick={trimSilence} title="Move the first hit to the start and cut the empty end off (whole bars)">
+        <Button onClick={trimSilence} title="Move the first hit to the start and cut the empty end off (whole bars)">
           Trim silence
-        </button>
+        </Button>
         <label className="te-field" title="Hits move in these steps (hold Alt while dragging for free movement)">
           Snap
-          <select className="select" value={snap} onChange={(e) => setSnap(Number(e.target.value))}>
+          <Dropdown label="Snap" value={snap} onChange={(e) => setTools({ snap: Number(e.target.value) })}>
             {SNAPS.map((s) => (
               <option key={s.v} value={s.v}>
                 {s.l}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </label>
-        <button
-          className="btn small"
-          onClick={() => {
+        <Button
+                    onClick={() => {
             const id = pat.duplicatePattern(pid)
             if (id) useStore.setState({ patternId: id })
           }}
           title="Copy this take to make a variation"
         >
           Copy take
-        </button>
+        </Button>
         </div>
       )}
       {adv && (
       <div className="te-bar te-timing">
-        <button className="btn small" onClick={fixTiming} title={sel.size ? 'Pull the selected hits onto the snap grid' : 'Pull every hit onto the snap grid'}>
+        <Button onClick={fixTiming} title={sel.size ? 'Pull the selected hits onto the snap grid' : 'Pull every hit onto the snap grid'}>
           Fix timing{sel.size ? ` (${sel.size})` : ''}
-        </button>
-        <div className="te-slider">
-          <Slider label="Strength" title="100% = exactly on the grid; less keeps some of your feel" min={0} max={1} step={0.05} value={strength} format={(v) => `${Math.round(v * 100)}%`} onChange={setStrength} reset={() => setStrength(1)} />
-        </div>
-        <div className="te-slider">
-          <Slider label="Swing" title="Pushes every second step a little later, for a bouncy groove" min={0} max={0.75} step={0.05} value={swing} format={(v) => `${Math.round(v * 100)}%`} onChange={setSwing} reset={() => setSwing(0)} />
-        </div>
+        </Button>
+        <ValueControl over label="Strength" title="100% = exactly on the grid; less keeps some of your feel" min={0} max={1} step={0.05} value={strength} format={pct} onChange={(v) => setTools({ strength: v })} def={1} />
+        <ValueControl over label="Swing" title="Pushes every second step a little later, for a bouncy groove" min={0} max={0.75} step={0.05} value={swing} format={pct} onChange={(v) => setTools({ swing: v })} def={0} />
       </div>
       )}
 
@@ -577,15 +541,15 @@ export function TakeEditor() {
         <div className="te-heads">
           <div className="te-ruler-pad" />
           {lanes.map((i) => (
-            <button key={i} className="te-head" style={{ height: LANE, '--c': PAD_COLORS[i] } as React.CSSProperties} onPointerDown={() => void wake().then(() => playHit(bank, { id: '', pad: i, beat: 0 }, Tone.now(), padBeats(project, bank, i) * bs))} title={`${padName(i)} — click to hear`}>
+            <button key={i} className="te-head" style={{ height: LANE, '--c': PAD_COLORS[i] } as React.CSSProperties} onPointerDown={() => void wake().then(() => playHit(bank, { id: '', pad: i, beat: 0 }, Tone.now(), padBeats(project, bank, i) * bs))} title={`Hear ${padName(i)}`}>
               <span className="te-sw" />
               <span className="te-head-name">{padName(i)}</span>
             </button>
           ))}
-          <select
-            className="select te-add-lane"
+          <Dropdown
+            className="te-add-lane"
             value=""
-            aria-label="Add a lane"
+            label="Add a lane"
             onChange={(e) => {
               const v = Number(e.target.value)
               if (!Number.isNaN(v)) setExtra((x) => [...x, v])
@@ -599,16 +563,11 @@ export function TakeEditor() {
                   {i + 1} · {padName(i)}
                 </option>
               ))}
-          </select>
+          </Dropdown>
         </div>
         <div
           className="te-scroll"
           ref={scrollRef}
-          onWheel={(e) => {
-            if (!e.ctrlKey) return
-            e.preventDefault()
-            zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2)
-          }}
         >
           <div className="te-content" style={{ width }}>
             <Ruler len={total} ppb={ppb} onPick={(b) => playFrom(clamp(snapTo(b, snap), 0, len - 0.001))} />
@@ -628,7 +587,7 @@ export function TakeEditor() {
                 const durSec = beats * bs
                 const fi = Math.min(w, secondsToBeats(h.fadeIn ?? 0, bpm) * ppb)
                 const fo = Math.min(w, secondsToBeats(h.fadeOut ?? 0, bpm) * ppb)
-                const tags = [h.gain ? `${signed(+h.gain.toFixed(1))} dB` : '', h.pitch ? `${signed(h.pitch)} st` : ''].filter(Boolean).join(' · ')
+                const tags = [h.gain ? db(h.gain) : '', h.pitch ? semis(h.pitch) : ''].filter(Boolean).join(' · ')
                 return (
                   <div
                     key={h.id}
@@ -672,8 +631,8 @@ export function TakeEditor() {
           <b>{selHits.length === 1 ? 'Hit' : `${selHits.length} hits`}</b>
           <label className="te-field">
             Pad
-            <select
-              className="select"
+            <Dropdown
+              label="Pad"
               value={selHits.every((h) => h.pad === first.pad) ? first.pad : ''}
               onChange={(e) => {
                 const pad = Number(e.target.value)
@@ -691,33 +650,22 @@ export function TakeEditor() {
                   {i + 1} · {padName(i)}
                 </option>
               ))}
-            </select>
+            </Dropdown>
           </label>
-          <div className="te-slider">
-            <Slider label="Volume" min={-24} max={12} step={0.5} value={first.gain ?? 0} unit=" dB" onChange={(gain) => setSelected({ gain: gain || undefined }, 'gain')} onEnd={() => void audition(first)} reset={() => setSelected({ gain: undefined }, 'gain')} title="Louder or quieter, just for this hit" />
-          </div>
-          <div className="te-slider">
-            <Slider label="Pitch" min={-12} max={12} step={1} value={first.pitch ?? 0} onChange={(pitch) => setSelected({ pitch: pitch || undefined }, 'pitch')} onEnd={() => void audition(first)} reset={() => setSelected({ pitch: undefined }, 'pitch')} title="Higher or lower, in piano keys, just for this hit" />
-          </div>
-          <div className="te-slider">
-            <Slider label="Start" min={0} max={Math.max(0.05, beatsToSeconds(padBeats(project, bank, first.pad, first.pitch), bpm) - 0.05)} step={0.005} value={first.trim ?? 0} format={(v) => `${Math.round(v * 1000)} ms`} onChange={(trim) => setSelected({ trim: trim || undefined }, 'trim')} onEnd={() => void audition(first)} reset={() => setSelected({ trim: undefined }, 'trim')} title="Skips the beginning of the sound" />
-          </div>
-          <div className="te-slider">
-            <Slider label="Fade in" min={0} max={0.5} step={0.005} value={first.fadeIn ?? 0} format={(v) => `${Math.round(v * 1000)} ms`} onChange={(fadeIn) => setSelected({ fadeIn: fadeIn || undefined }, 'fadeIn')} onEnd={() => void audition(first)} reset={() => setSelected({ fadeIn: undefined }, 'fadeIn')} />
-          </div>
-          <div className="te-slider">
-            <Slider label="Fade out" min={0} max={1} step={0.005} value={first.fadeOut ?? 0} format={(v) => `${Math.round(v * 1000)} ms`} onChange={(fadeOut) => setSelected({ fadeOut: fadeOut || undefined }, 'fadeOut')} onEnd={() => void audition(first)} reset={() => setSelected({ fadeOut: undefined }, 'fadeOut')} />
-          </div>
-          <button
-            className="btn small"
-            onClick={() => {
+          <ValueControl over label="Volume" min={-24} max={12} step={0.5} value={first.gain ?? 0} def={0} format={db} onChange={(gain) => setSelected({ gain: gain || undefined }, 'gain')} onCommit={() => void audition(first)} onReset={() => setSelected({ gain: undefined }, 'gain')} title="Louder or quieter, just for this hit" />
+          <ValueControl over label="Pitch" min={-12} max={12} step={1} value={first.pitch ?? 0} def={0} format={semis} onChange={(pitch) => setSelected({ pitch: pitch || undefined }, 'pitch')} onCommit={() => void audition(first)} onReset={() => setSelected({ pitch: undefined }, 'pitch')} title="Higher or lower, in piano keys, just for this hit" />
+          <ValueControl over label="Start" min={0} max={Math.max(0.05, beatsToSeconds(padBeats(project, bank, first.pad, first.pitch), bpm) - 0.05)} step={0.005} value={first.trim ?? 0} format={ms} onChange={(trim) => setSelected({ trim: trim || undefined }, 'trim')} onCommit={() => void audition(first)} onReset={() => setSelected({ trim: undefined }, 'trim')} title="Skips the beginning of the sound" />
+          <ValueControl over label="Fade in" min={0} max={0.5} step={0.005} value={first.fadeIn ?? 0} format={ms} onChange={(fadeIn) => setSelected({ fadeIn: fadeIn || undefined }, 'fadeIn')} onCommit={() => void audition(first)} onReset={() => setSelected({ fadeIn: undefined }, 'fadeIn')} />
+          <ValueControl over label="Fade out" min={0} max={1} step={0.005} value={first.fadeOut ?? 0} format={ms} onChange={(fadeOut) => setSelected({ fadeOut: fadeOut || undefined }, 'fadeOut')} onCommit={() => void audition(first)} onReset={() => setSelected({ fadeOut: undefined }, 'fadeOut')} />
+          <Button
+                        onClick={() => {
               setSelected({ gain: undefined, pitch: undefined, trim: undefined, fadeIn: undefined, fadeOut: undefined, length: undefined }, 'reset')
               useStore.getState().endGesture()
             }}
             title="Back to how the hit was recorded (full length, no changes)"
           >
             Reset
-          </button>
+          </Button>
         </div>
       )}
     </section>

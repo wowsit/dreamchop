@@ -1,15 +1,14 @@
 import { useState } from 'react'
-import { overdriven } from './overdrive'
 import { useStore, type Id } from '../store'
 import { NOTE_NAMES } from '../project/notes'
 import { DRUM_KINDS, DRUM_KIND_LIST, drumVoice, type DrumKind, type DrumVoice, type Knob } from '../audio/drumSynth'
 import { setDrum } from '../project/drums'
 import { hit } from '../audio/engine'
-import { Knob as KnobCtl } from './Knob'
-import { Icon } from '../ui/icons'
+import { ValueControl } from '../ui/ValueControl'
+import { Button, Dropdown } from '../ui/parts'
+import { pct } from '../ui/format'
 import { PlayIcon } from '../ui/icons'
-
-const GEAR = 'M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4'
+import './BeatEditor.css'
 
 /** Hear the pad a moment after a change (once the new sound is made). */
 let hearTimer: ReturnType<typeof setTimeout> | undefined
@@ -29,7 +28,6 @@ function keyRoot(key: string | null): number | null {
   return (n + 12) % 12
 }
 
-/** The drum sound of one pad of a drum kit made in the app: kind and knobs. */
 /** Ready 808 sounds: knob settings, the note is kept. */
 const SOUNDS_808: Record<string, { name: string; p: Record<string, number> }> = {
   clean: { name: 'Clean sub', p: { length: 0.55, slide: 0, glide: 0.3, drive: 0, click: 0.1 } },
@@ -40,12 +38,12 @@ const SOUNDS_808: Record<string, { name: string; p: Record<string, number> }> = 
   drill: { name: 'Drill slide', p: { length: 0.75, slide: 0.6, glide: 0.45, drive: 0.4, click: 0.3 } },
 }
 
+/** The drum sound of one pad of a drum kit made in the app: kind and knobs. */
 export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; voice: DrumVoice }) {
   const [more, setMore] = useState(false)
   const spec = DRUM_KINDS[voice.kind]
   const songs = useStore((s) => s.project.songs)
   const keyed = songs.filter((s) => !s.drums && s.key)
-  const od = useStore((s) => s.options.overdrive)
 
   const change = (p: Record<string, number>, key: string) => {
     setDrum(songId, pad, { ...voice, p: { ...voice.p, ...p } }, `drum-${songId}-${pad}-${key}`)
@@ -54,20 +52,19 @@ export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; 
   const knob = (k: Knob) => {
     const v = voice.p[k.k] ?? k.def
     const note = k.k === 'note'
-    const [lo, hi] = overdriven(od, k.min ?? 0, k.max ?? 1)
     return (
-      <KnobCtl
+      <ValueControl
+        over
         key={k.k}
         label={k.label}
         title={k.tip}
-        min={lo}
-        max={hi}
+        min={k.min ?? 0}
+        max={k.max ?? 1}
         step={k.step ?? 0.01}
         def={k.def}
         value={v}
-        format={(x) => (note ? `${NOTE_NAMES[((Math.round(x) % 12) + 12) % 12]}${1 + Math.floor(Math.round(x) / 12)}` : String(Math.round(x * 100)))}
+        format={(x) => (note ? `${NOTE_NAMES[((Math.round(x) % 12) + 12) % 12]}${1 + Math.floor(Math.round(x) / 12)}` : pct(x))}
         onChange={(x) => change({ [k.k]: x }, k.k)}
-        onCommit={() => useStore.getState().endGesture()}
       />
     )
   }
@@ -75,9 +72,9 @@ export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; 
   return (
     <div className="drum-designer">
       <div className="drum-head">
-        <select
+        <Dropdown
           value={voice.kind}
-          aria-label="Drum sound"
+          label="Drum sound"
           onChange={(e) => {
             setDrum(songId, pad, drumVoice(e.target.value as DrumKind))
             hearSoon(songId, pad)
@@ -88,15 +85,14 @@ export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; 
               {DRUM_KINDS[k].label}
             </option>
           ))}
-        </select>
-        <button className="btn small drum-ico" onClick={() => hit(songId, pad)} title="Hear it" aria-label="Hear it">
+        </Dropdown>
+        <Button className="only-icon" onClick={() => hit(songId, pad)} title="Hear it" aria-label="Hear it">
           <PlayIcon />
-        </button>
+        </Button>
         {voice.kind === '808' && (
-          <select
-            className="drum-key"
+          <Dropdown
             value=""
-            aria-label="808 sound"
+            label="808 sound"
             title="Pick an 808 sound (keeps its note)"
             onChange={(e) => {
               const v = SOUNDS_808[e.target.value]
@@ -109,13 +105,12 @@ export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; 
                 {v.name}
               </option>
             ))}
-          </select>
+          </Dropdown>
         )}
         {voice.kind === '808' && keyed.length > 0 && (
-          <select
-            className="drum-key"
+          <Dropdown
             value=""
-            aria-label="Tune to a song's key"
+            label="Tune to a song's key"
             title="Tune the 808 to a song's key"
             onChange={(e) => {
               const root = keyRoot(songs.find((s) => s.id === e.target.value)?.key ?? null)
@@ -128,14 +123,10 @@ export function DrumDesigner({ songId, pad, voice }: { songId: Id; pad: number; 
                 {s.key} · {s.name.split(' - ')[0]}
               </option>
             ))}
-          </select>
+          </Dropdown>
         )}
         <div className="spacer" />
-        {spec.more.length > 0 && (
-          <button className={`btn small drum-ico ${more ? 'chosen' : ''}`} onClick={() => setMore(!more)} aria-pressed={more} title="More knobs" aria-label="More knobs">
-            <Icon d={GEAR} />
-          </button>
-        )}
+        {spec.more.length > 0 && <Button icon="gear" chosen={more} onClick={() => setMore(!more)} title="More knobs" />}
       </div>
       <div className="drum-knobs">
         {spec.simple.map(knob)}
@@ -150,9 +141,8 @@ export function DrumAdd({ songId, pad }: { songId: Id; pad: number }) {
   return (
     <div className="drum-add" role="group" aria-label="Add a drum sound">
       {DRUM_KIND_LIST.map((k) => (
-        <button
+        <Button
           key={k}
-          className="btn small"
           onClick={() => {
             setDrum(songId, pad, drumVoice(k))
             useStore.getState().set({ selectedPad: pad })
@@ -160,7 +150,7 @@ export function DrumAdd({ songId, pad }: { songId: Id; pad: number }) {
           }}
         >
           {DRUM_KINDS[k].label}
-        </button>
+        </Button>
       ))}
     </div>
   )

@@ -1,4 +1,5 @@
 import { openSong } from './open'
+import { clone } from './util'
 import { PAD_COLORS, SONG_COLORS, emptyPads, useStore, type Cut, type Hit, type Id, type Pattern, type Seq, type SeqCell, type Song } from '../store'
 import { DRUM_KINDS, MAX_LEN, SR, drumVoice, renderDrum, type DrumKind, type DrumVoice } from '../audio/drumSynth'
 import { wavBlob } from '../audio/render'
@@ -17,7 +18,6 @@ import type { SoundPatch } from './types'
 
 export const SLOT = 3.5
 const st = () => useStore.getState()
-const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 
 // ---------- making the audio ----------
 
@@ -577,7 +577,7 @@ export function addDrumSound(patId: Id, kind: DrumKind): number | null {
 
 /** Beats you saved: kept in this browser, usable on any kit (rows are matched by drum part). */
 export type MyBeat = { name: string; res: number; bars: number; swing: number; human: number; rows: { name: string; role: Role | null; steps: (SeqCell | null)[] }[] }
-const MY_KEY = 'dreamchop.myBeats'
+export const MY_KEY = 'dreamchop.myBeats'
 export function myBeats(): MyBeat[] {
   try {
     return JSON.parse(localStorage.getItem(MY_KEY) ?? '[]') as MyBeat[]

@@ -1,7 +1,7 @@
 import { useStore, type Project } from '../store'
 import { decode } from '../audio/load'
 import { download } from '../audio/render'
-import { myBeats, type MyBeat } from './drums'
+import { MY_KEY, myBeats, type MyBeat } from './drums'
 import { upgradeProject } from './upgrade'
 
 /**
@@ -145,7 +145,7 @@ export async function openProject(file: Blob) {
   if (data.beats?.length) {
     const mine = myBeats()
     const names = new Set(mine.map((b) => b.name))
-    localStorage.setItem('dreamchop.myBeats', JSON.stringify([...mine, ...data.beats.filter((b) => !names.has(b.name))]))
+    localStorage.setItem(MY_KEY, JSON.stringify([...mine, ...data.beats.filter((b) => !names.has(b.name))]))
   }
   useStore.setState({ project: data.project, media, songId: data.project.songs[0]?.id ?? null, kitOpen: false, selectedPad: null, editing: null, selectedClips: [], past: [], future: [], playhead: 0 })
 }

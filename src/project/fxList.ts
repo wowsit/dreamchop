@@ -1,11 +1,11 @@
 import type { FxSlot, FxType } from './types'
 import { uid } from './sound'
+import { db, pct } from '../ui/format'
 
 /** A knob of an effect. Values are stored as-is; `steps` makes it a choice list instead of a knob. */
 export type FxParam = { key: string; label: string; min: number; max: number; def: number; hint: string; steps?: { v: number; l: string }[]; fmt?: (v: number) => string }
 export type FxInfo = { type: FxType; name: string; group: string; hint: string; params: FxParam[] }
 
-const pct = (v: number) => `${Math.round(v * 100)}%`
 const mix: FxParam = { key: 'mix', label: 'Mix', min: 0, max: 1, def: 0.35, hint: 'How much of the effect you hear', fmt: pct }
 const NOTE = [
   { v: 0.25, l: '1/16' },
@@ -25,10 +25,10 @@ export const FX: FxInfo[] = [
     group: 'Color',
     hint: 'More or less bass, middle and treble',
     params: [
-      { key: 'low', label: 'Bass', min: -12, max: 12, def: 0, hint: 'Below about 120 Hz', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB` },
-      { key: 'mid', label: 'Middle', min: -12, max: 12, def: 0, hint: 'Around the frequency below', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB` },
+      { key: 'low', label: 'Bass', min: -12, max: 12, def: 0, hint: 'Below about 120 Hz', fmt: db },
+      { key: 'mid', label: 'Middle', min: -12, max: 12, def: 0, hint: 'Around the frequency below', fmt: db },
       { key: 'freq', label: 'Where', min: 0, max: 1, def: 0.5, hint: 'Which middle: low and boxy … high and cracking', fmt: (v) => `${Math.round(eqHz(v))} Hz` },
-      { key: 'high', label: 'Treble', min: -12, max: 12, def: 0, hint: 'Above about 6 kHz', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB` },
+      { key: 'high', label: 'Treble', min: -12, max: 12, def: 0, hint: 'Above about 6 kHz', fmt: db },
     ],
   },
   { type: 'saturation', name: 'Saturation', group: 'Color', hint: 'Warm, gritty overdrive: from tape warmth to full distortion', params: [{ key: 'drive', label: 'Drive', min: 0, max: 1, def: 0.35, hint: 'How hard it is pushed', fmt: pct }, { ...mix, def: 1 }] },

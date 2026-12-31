@@ -1,4 +1,5 @@
 import { openSong } from './open'
+import { clone } from './util'
 import type { Joined, JoinedPart } from './types'
 import { chopEvents } from './chop'
 import { KIT_ID, SONG_COLORS, currentArrangement, useStore, type Clip, type Cut, type Id, type SoundPatch } from '../store'
@@ -10,7 +11,6 @@ import { combine, lengthFactor, resolvePad, uid } from './sound'
  */
 
 const st = () => useStore.getState()
-const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 
 /** One sound patch that does what the two do together (only the fields either of them sets). */
 function mergePatch(a: SoundPatch, b: SoundPatch | undefined): SoundPatch {

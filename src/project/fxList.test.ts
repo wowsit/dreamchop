@@ -54,7 +54,7 @@ describe('effect list', () => {
 
   it('formats values for display', () => {
     const eq = fxInfo('eq').params
-    expect(eq[0].fmt!(3)).toBe('+3.0 dB')
+    expect(eq[0].fmt!(3)).toBe('+3 dB')
     expect(eq[0].fmt!(-1.5)).toBe('-1.5 dB')
     expect(eq[2].fmt!(0)).toBe('150 Hz')
     expect(fxInfo('reverb').params[0].fmt!(0.4)).toBe('40%')
