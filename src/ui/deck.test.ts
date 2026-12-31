@@ -82,4 +82,35 @@ describe('moving windows', () => {
     expect(at(next, 'padset').x).toBeCloseTo(7 / 12)
     expect(at(next, 'playlist')).toMatchObject({ x: 0, y: 0.5, w: 1, h: 0.5 })
   })
+
+  it('a closed window is gone, the others fill its place, and opening it again puts it back', () => {
+    for (const { id } of defaultSpots()) {
+      deck().reset()
+      const before = deck().spots
+      deck().close(id)
+      expect(deck().spots).toHaveLength(3)
+      expect(area(deck().spots)).toBeCloseTo(1)
+      expect(valid(deck().spots)).toBe(true)
+      deck().open(id)
+      expect(deck().spots).toEqual(before)
+    }
+    for (const { id } of defaultSpots()) deck().close(id)
+    expect(deck().spots).toEqual([])
+    deck().open('mixer')
+    expect(deck().spots).toEqual([{ id: 'mixer', x: 0, y: 0, w: 1, h: 1 }])
+  })
+  it('a place no side covers exactly is still filled', () => {
+    // four windows turning around the one in the middle
+    const s: Spot[] = [
+      { id: 'pads', x: 0, y: 0, w: 0.6, h: 0.3 },
+      { id: 'padset', x: 0.6, y: 0, w: 0.4, h: 0.6 },
+      { id: 'library', x: 0.3, y: 0.6, w: 0.7, h: 0.4 },
+      { id: 'mixer', x: 0, y: 0.3, w: 0.3, h: 0.7 },
+      { id: 'song', x: 0.3, y: 0.3, w: 0.3, h: 0.3 },
+    ]
+    deck().setSpots(s)
+    deck().close('song')
+    expect(valid(deck().spots)).toBe(true)
+    expect(deck().spots).toHaveLength(4)
+  })
 })

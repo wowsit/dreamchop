@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { GAP, WINDOWS, half, isOpen, resizeSide, useDeck, winDef, type Float, type Group, type Rect, type Side, type Spot, type WinDef } from '../ui/deck'
+import { GAP, WINDOWS, half, isOpen, resizeSide, useDeck, winDef, type Float, type Group, type Rect, type Side, type WinDef } from '../ui/deck'
 
 export function Icon({ d, size = 16 }: { d: string; size?: number }) {
   return (
@@ -23,7 +23,7 @@ export function WindowList({ onPick, available }: { onPick: (id: string) => void
           {WINDOWS.filter((w) => w.group === g && available(w.id)).map((w) => {
             const on = isOpen(deck, w.id)
             return (
-              <button key={w.id} className="dd-item" onClick={() => onPick(w.id)} title={on ? `Move ${w.title} here` : `Open ${w.title} here`}>
+              <button key={w.id} className="dd-item" onClick={() => onPick(w.id)} title={on ? `Show ${w.title}` : `Open ${w.title}`}>
                 <i>
                   <Icon d={w.icon} />
                 </i>
@@ -34,41 +34,6 @@ export function WindowList({ onPick, available }: { onPick: (id: string) => void
           })}
         </div>
       ))}
-    </div>
-  )
-}
-
-/** The dashed outline a closed window left. Its plus turns the outline itself into the list. */
-function Slot({ spot, available }: { spot: Spot; available: (id: string) => boolean }) {
-  const [choosing, setChoosing] = useState(false)
-  const locked = useDeck((s) => s.locked)
-  // A click that lands here right after closing the window was meant for that window, not for this space.
-  const [born] = useState(() => performance.now())
-  return (
-    <div className={`dd-slot ${choosing ? 'choosing' : ''}`}>
-      {!locked && (
-        <button
-          className="dd-light small"
-          title="Remove this space"
-          aria-label="Remove this space"
-          onClick={() => useDeck.getState().removeSpot(spot.id)}
-        />
-      )}
-      {choosing ? (
-        <WindowList
-          available={available}
-          onPick={(id) => {
-            useDeck.getState().openAt(id, spot.id)
-            setChoosing(false)
-          }}
-        />
-      ) : (
-        <button className="add" onClick={() => performance.now() - born > 700 && setChoosing(true)} aria-label="Choose what goes here" title="Choose what goes here">
-          <svg width="30" height="30" viewBox="0 0 30 30" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-            <path d="M15 5v20M5 15h20" />
-          </svg>
-        </button>
-      )}
     </div>
   )
 }
@@ -280,7 +245,7 @@ function Window({ def, children, fixed, floating, pinned = false, onClose }: { d
           </button>
         }
         {!fixed && !allLocked && (
-          <button className="dd-light" onClick={() => useDeck.getState().close(def.id)} aria-label={`Close ${def.title}`} title="Close">
+          <button className="dd-light" onClick={() => glide(() => useDeck.getState().close(def.id))} aria-label={`Close ${def.title}`} title="Close">
             <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
           </button>
         )}
@@ -373,9 +338,9 @@ function Edges({ id }: { id: string }) {
 
 /**
  * The deck: the windows in their places below the top deck, and the floating windows above them.
- * `content` gives each window's inside; `available` says which windows can be opened now.
+ * `content` gives each window's inside.
  */
-export function Deck({ content, available, extra }: { content: (id: string) => ReactNode; available: (id: string) => boolean; extra?: { def: WinDef; node: ReactNode; onClose?: () => void } | null }) {
+export function Deck({ content, extra }: { content: (id: string) => ReactNode; extra?: { def: WinDef; node: ReactNode; onClose?: () => void } | null }) {
   const spots = useDeck((s) => s.spots)
   const floats = useDeck((s) => s.floats)
   const full = useDeck((s) => s.full)
@@ -421,20 +386,16 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
           key={s.id}
           className="deck-spot"
           data-spot={s.id}
-          style={narrow ? { order: order.indexOf(s), height: s.slot ? 120 : 400 } : {
+          style={narrow ? { order: order.indexOf(s), height: 400 } : {
             left: `calc((100% + ${GAP}px) * ${s.x})`,
             top: s.y * (room + GAP),
             width: `calc((100% + ${GAP}px) * ${s.w} - ${GAP}px)`,
             height: s.h * (room + GAP) - GAP,
           }}
         >
-          {s.slot ? (
-            <Slot spot={s} available={available} />
-          ) : (
-            <Window def={winDef(s.id)!} pinned={!!s.pin}>
-              <Inside id={s.id} content={content} />
-            </Window>
-          )}
+          <Window def={winDef(s.id)!} pinned={!!s.pin}>
+            <Inside id={s.id} content={content} />
+          </Window>
           {!locked && !narrow && !s.pin && <Edges id={s.id} />}
         </div>
       ))}

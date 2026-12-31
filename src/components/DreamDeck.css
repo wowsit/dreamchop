@@ -68,7 +68,7 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 /* ---------- deck: every window in its own place ---------- */
 .deck { position: relative; }
 .deck-spot { position: absolute; min-width: 0; box-sizing: border-box; }
-.deck-spot > .dd-window, .deck-spot > .dd-slot { width: 100%; height: 100%; box-sizing: border-box; }
+.deck-spot > .dd-window { width: 100%; height: 100%; box-sizing: border-box; }
 .deck-spot.lifted { z-index: 20; opacity: 0.8; pointer-events: none; }
 .deck-spot.lifted > .dd-window { box-shadow: 0 22px 40px #3A2A5E59; }
 /* Where a dragged window will land. */
@@ -132,16 +132,7 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 .dd-body > .playlist-panel { padding: 0; display: flex; flex-direction: column; height: 100%; }
 .dd-body > .playlist-panel > .pl-scroll { flex: 1 1 0; max-height: none; min-height: 80px; }
 
-/* ---------- outline of a closed window ---------- */
-.dd-slot { position: relative; border: 2px dashed var(--ink); border-radius: var(--r); background: #FFF7FB33; overflow: auto; }
-.dd-slot > button.add {
-  position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; display: grid; place-items: center;
-  border: 2px solid var(--ink); border-radius: 50%; background: #FFF7FB99; color: var(--ink); cursor: pointer;
-}
-.dd-slot > button.add:hover { background: var(--paper); }
-.dd-slot > button.add svg { width: 22px; height: 22px; }
-.dd-slot.choosing { background: #F1E4F9; }
-.dd-slot > .dd-light { position: absolute; left: 8px; top: 8px; z-index: 2; }
+/* ---------- list of windows ---------- */
 .dd-list { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 14px 12px 38px; }
 .dd-group { flex: 1 1 150px; display: flex; flex-direction: column; gap: 3px; }
 .dd-group > span { font-size: 12px; line-height: 20px; font-weight: 500; color: var(--ink-2); }

@@ -22,7 +22,7 @@ import { toggleRecording } from './audio/recorder'
 import './components/ChopWindow.css'
 import { Deck } from './components/Deck'
 import './components/DreamDeck.css'
-import { CLIP_WIN, PIANO_WIN, useDeck } from './ui/deck'
+import { CLIP_WIN, PIANO_WIN, isOpen, useDeck } from './ui/deck'
 import './components/PianoRoll.css'
 
 // Windows that aren't open at start load on demand (their CSS stays above, so styles and their order don't change).
@@ -162,18 +162,23 @@ export default function App() {
     document.addEventListener('click', click, true)
     return () => document.removeEventListener('click', click, true)
   }, [])
-  // Whatever you open always shows: its window opens (into an empty space, or at the bottom) and scrolls into view.
+  // Opening a take or a song's sound shows its window. Pressing a pad doesn't bring back a closed one.
   useEffect(
     () =>
       useStore.subscribe((s, prev) => {
-        const show = (id: string) => {
-          const d = useDeck.getState()
-          if (d.full && d.full !== id) d.toggleFull(d.full)
-          d.open(id)
-        }
-        if (s.takeEditor && s.takeEditor !== prev.takeEditor) show('beat')
-        if ((s.selectedPad !== prev.selectedPad && s.selectedPad !== null) || (s.editing !== prev.editing && s.editing && s.editing.level !== 'clip')) show('padset')
+        const id = s.takeEditor && !prev.takeEditor ? 'beat' : s.editing?.level === 'song' && s.editing !== prev.editing ? 'padset' : null
+        if (!id) return
+        const d = useDeck.getState()
+        if (d.full && d.full !== id) d.toggleFull(d.full)
+        d.open(id)
       }),
+    [],
+  )
+  // Closing the beat editor's window closes the take in it, so opening a take again brings the window back.
+  useEffect(
+    () => useDeck.subscribe((d, prev) => {
+      if (isOpen(prev, 'beat') && !isOpen(d, 'beat')) useStore.setState({ takeEditor: false })
+    }),
     [],
   )
   const hasBank = hasSong || kitOpen
@@ -235,7 +240,7 @@ export default function App() {
         <Import />
       ) : (
         <>
-          <Deck content={content} available={available} extra={pianoOpen ? { def: PIANO_WIN, node: (
+          <Deck content={content} extra={pianoOpen ? { def: PIANO_WIN, node: (
                 <Suspense fallback={null}>
                   <PianoRoll />
                 </Suspense>
