@@ -1,42 +1,13 @@
 import { currentArrangement, useStore, type Track, type TrackFx } from '../store'
-import { useRange } from './overdrive'
 import { setTrack } from '../project/playlist'
 import { Output } from './Output'
 import './Mixer.css'
-import { Knob as Dial } from './Knob'
+import { ValueControl, type ValueProps } from '../ui/ValueControl'
+import { Dropdown, MuteSolo } from '../ui/parts'
+import { db, pan, pct } from '../ui/format'
 
-const end = () => useStore.getState().endGesture()
-
-function Knob({
-  label,
-  title,
-  value,
-  min,
-  max,
-  step,
-  fmt,
-  reset,
-  onChange,
-}: {
-  label: string
-  title: string
-  value: number
-  min: number
-  max: number
-  step: number
-  fmt: (v: number) => string
-  reset: number
-  onChange: (v: number) => void
-}) {
-  const [lo, hi] = useRange(min, max)
-  return (
-    <Dial label={label} title={title} value={value} min={lo} max={hi} step={step} def={reset} format={fmt} size={30} onChange={onChange} onCommit={end} />
-  )
-}
-
-const db = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(v % 1 ? 1 : 0)}`
-const pct = (v: number) => `${Math.round(v * 100)}`
-const panText = (v: number) => (Math.abs(v) < 0.01 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.round(Math.abs(v) * 100)}`)
+/** A small knob; everything in the mixer rests at 0. */
+const Small = (p: Omit<ValueProps, 'size' | 'def' | 'over'>) => <ValueControl size={30} def={0} over {...p} />
 
 function Strip({ track, all }: { track: Track; all: Track[] }) {
   const key = (k: string) => `mix-${track.id}-${k}`
@@ -50,55 +21,42 @@ function Strip({ track, all }: { track: Track; all: Track[] }) {
       </div>
 
       <div className="mx-main">
-        <input
-          className="mx-fader"
-          type="range"
+        <ValueControl
+          look="fader"
+          label="Volume"
+          title="Volume. Drag up to make the track louder. Double-click for 0 dB."
           min={-30}
           max={6}
+          over={[-66, 6]}
           step={0.5}
+          def={0}
           value={track.volume}
-          title="Volume. Drag up to make the track louder. Double-click for 0 dB."
-          onChange={(e) => setTrack(track.id, { volume: Number(e.target.value) }, key('vol'))}
-          onPointerUp={end}
-          onDoubleClick={() => setTrack(track.id, { volume: 0 })}
+          format={db}
+          onChange={(v) => setTrack(track.id, { volume: v }, key('vol'))}
         />
         <div className="mx-main-side">
-          <span className="mono mx-val">{db(track.volume)} dB</span>
-          <button
-            className={`mx-btn${track.mute ? ' on' : ''}`}
-            title="Mute: silence this track"
-            onClick={() => setTrack(track.id, { mute: !track.mute })}
-          >
-            M
-          </button>
-          <button
-            className={`mx-btn${track.solo ? ' on' : ''}`}
-            title="Solo: hear only this track"
-            onClick={() => setTrack(track.id, { solo: !track.solo })}
-          >
-            S
-          </button>
+          <MuteSolo mute={track.mute} solo={track.solo} onMute={() => setTrack(track.id, { mute: !track.mute })} onSolo={() => setTrack(track.id, { solo: !track.solo })} />
         </div>
       </div>
 
-      <Knob label="Pan" title="Move the sound to the left or right speaker" value={track.pan} min={-1} max={1} step={0.01} reset={0} fmt={panText} onChange={(v) => setTrack(track.id, { pan: v }, key('pan'))} />
+      <Small label="Pan" title="Move the sound to the left or right speaker" value={track.pan} min={-1} max={1} step={0.01} format={pan} onChange={(v) => setTrack(track.id, { pan: v }, key('pan'))} />
 
       <div className="mx-group">Tone</div>
-      <Knob label="Bass" title="Turn the low sounds up or down" value={fx.eq.low} min={-12} max={12} step={0.5} reset={0} fmt={db} onChange={(v) => setFx({ eq: { ...fx.eq, low: v } }, 'eqlow')} />
-      <Knob label="Mids" title="Turn the middle sounds (voices, instruments) up or down" value={fx.eq.mid} min={-12} max={12} step={0.5} reset={0} fmt={db} onChange={(v) => setFx({ eq: { ...fx.eq, mid: v } }, 'eqmid')} />
-      <Knob label="Treble" title="Turn the high, bright sounds up or down" value={fx.eq.high} min={-12} max={12} step={0.5} reset={0} fmt={db} onChange={(v) => setFx({ eq: { ...fx.eq, high: v } }, 'eqhigh')} />
+      <Small label="Bass" title="Turn the low sounds up or down" value={fx.eq.low} min={-12} max={12} step={0.5} format={db} onChange={(v) => setFx({ eq: { ...fx.eq, low: v } }, 'eqlow')} />
+      <Small label="Middle" title="Turn the middle sounds (voices, instruments) up or down" value={fx.eq.mid} min={-12} max={12} step={0.5} format={db} onChange={(v) => setFx({ eq: { ...fx.eq, mid: v } }, 'eqmid')} />
+      <Small label="Treble" title="Turn the high, bright sounds up or down" value={fx.eq.high} min={-12} max={12} step={0.5} format={db} onChange={(v) => setFx({ eq: { ...fx.eq, high: v } }, 'eqhigh')} />
 
       <div className="mx-group">Effects</div>
-      <Knob label="Comp" title="Compressor: evens out loud and quiet parts so the track sounds tighter" value={fx.comp} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ comp: v }, 'comp')} />
-      <Knob label="Saturate" title="Saturation: adds warm grit, like pushing an old amp" value={fx.saturation} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ saturation: v }, 'sat')} />
-      <Knob label="Distort" title="Distortion: loud, dirty grit, much stronger than Saturate" value={fx.distortion ?? 0} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ distortion: v }, 'distort')} />
-      <Knob label="Crush" title="Bitcrusher: makes the sound crunchy and lo-fi, like an old game console" value={fx.bitcrush} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ bitcrush: v }, 'crush')} />
-      <Knob label="Vinyl" title="Vinyl: dusty crackle and hiss, like an old record (only while playing)" value={fx.vinyl} min={0} max={1} step={0.01} reset={0} fmt={pct} onChange={(v) => setFx({ vinyl: v }, 'vinyl')} />
+      <Small label="Compression" title="Compression: evens out loud and quiet parts so the track sounds tighter" value={fx.comp} min={0} max={1} step={0.01} format={pct} onChange={(v) => setFx({ comp: v }, 'comp')} />
+      <Small label="Saturation" title="Saturation: adds warm grit, like pushing an old amp" value={fx.saturation} min={0} max={1} step={0.01} format={pct} onChange={(v) => setFx({ saturation: v }, 'sat')} />
+      <Small label="Distortion" title="Distortion: loud, dirty grit, much stronger than Saturation" value={fx.distortion ?? 0} min={0} max={1} step={0.01} format={pct} onChange={(v) => setFx({ distortion: v }, 'distort')} />
+      <Small label="Bitcrush" title="Bitcrush: makes the sound crunchy and lo-fi, like an old game console" value={fx.bitcrush} min={0} max={1} step={0.01} format={pct} onChange={(v) => setFx({ bitcrush: v }, 'crush')} />
+      <Small label="Vinyl" title="Vinyl: dusty crackle and hiss, like an old record (only while playing)" value={fx.vinyl} min={0} max={1} step={0.01} format={pct} onChange={(v) => setFx({ vinyl: v }, 'vinyl')} />
 
       <div className="mx-group">Ducking</div>
-      <label className="mx-row mx-select" title="Sidechain: this track gets quieter whenever the chosen track plays, so they do not fight (like a pumping kick)">
+      <label className="mx-row" title="Sidechain: this track gets quieter whenever the chosen track plays, so they do not fight (like a pumping kick)">
         <span className="mx-label">Duck for</span>
-        <select value={fx.sidechain.from ?? ''} onChange={(e) => setFx({ sidechain: { ...fx.sidechain, from: e.target.value || null } }, 'scfrom')}>
+        <Dropdown label="Duck for" value={fx.sidechain.from ?? ''} onChange={(e) => setFx({ sidechain: { ...fx.sidechain, from: e.target.value || null } }, 'scfrom')}>
           <option value="">Nothing</option>
           {all
             .filter((t) => t.id !== track.id)
@@ -107,17 +65,16 @@ function Strip({ track, all }: { track: Track; all: Track[] }) {
                 {t.name}
               </option>
             ))}
-        </select>
+        </Dropdown>
       </label>
-      <Knob
+      <Small
         label="Amount"
         title="How much quieter this track gets when the other one plays"
         value={fx.sidechain.amount}
         min={0}
         max={1}
         step={0.01}
-        reset={0}
-        fmt={pct}
+        format={pct}
         onChange={(v) => setFx({ sidechain: { ...fx.sidechain, amount: v } }, 'scamt')}
       />
     </div>

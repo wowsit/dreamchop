@@ -4,7 +4,12 @@ import { barToBeat, beatToBar, beatsPerBar } from '../project/sound'
 import { snap } from '../project/playlist'
 import { livePosition } from '../audio/transport'
 import { PARAMS, valueAt } from '../audio/automation'
+import { Button, Dropdown, Segmented } from '../ui/parts'
+import { db, hz, pan, pct } from '../ui/format'
+import { useWheelZoom } from '../ui/zoom'
+import { drag } from '../ui/drag'
 import './Automation.css'
+import { arrOf } from '../project/util'
 
 const LANE_H = 150
 const PAD_Y = 10
@@ -20,8 +25,7 @@ const fromNorm = (p: AutomationParam, n: number) => {
   const c = Math.max(0, Math.min(1, n))
   return p === 'highCut' ? min * Math.pow(max / min, c) : min + c * (max - min)
 }
-const fmt = (p: AutomationParam, v: number) =>
-  p === 'volume' ? `${v.toFixed(1)} dB` : p === 'pan' ? (Math.abs(v) < 0.005 ? 'Center' : `${v < 0 ? 'L' : 'R'} ${Math.round(Math.abs(v) * 100)}`) : p === 'highCut' ? (v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`) : `${Math.round(v * 100)}%`
+const fmt = (p: AutomationParam, v: number) => (p === 'volume' ? db(v) : p === 'pan' ? pan(v) : p === 'highCut' ? hz(v) : pct(v))
 
 const yOf = (p: AutomationParam, v: number) => PAD_Y + (1 - toNorm(p, v)) * (LANE_H - 2 * PAD_Y)
 const valOf = (p: AutomationParam, y: number) => {
@@ -29,7 +33,6 @@ const valOf = (p: AutomationParam, y: number) => {
   return p === 'highCut' ? Math.round(v) : Math.round(v * 1000) / 1000
 }
 
-const arrOf = (p: Draft<Project>) => p.arrangements.find((a) => a.id === p.arrangementId) ?? p.arrangements[0]
 const laneOf = (p: Draft<Project>, trackId: Id, param: AutomationParam) => arrOf(p).tracks.find((t) => t.id === trackId)?.automation.find((l) => l.param === param)
 
 const AU_HINTS: Record<string, string> = {
@@ -40,10 +43,6 @@ const AU_HINTS: Record<string, string> = {
 }
 
 export function Automation() {
-  return <Panel />
-}
-
-function Panel() {
   const arr = useArrangement()
   const update = useStore((s) => s.update)
   const [trackId, setTrackId] = useState<Id>('')
@@ -52,8 +51,7 @@ function Panel() {
   const [hover, setHover] = useState<{ x: number; y: number; text: string } | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const playhead = useRef<HTMLDivElement>(null)
-  const ppbRef = useRef(ppb)
-  ppbRef.current = ppb
+  useWheelZoom(scroller, { scale: ppb, min: 2, max: 400, onScale: setPpb })
 
   const track = arr.tracks.find((t) => t.id === trackId) ?? arr.tracks[0]
   const lane = track?.automation.find((l) => l.param === param)
@@ -84,24 +82,6 @@ function Panel() {
     tick()
     return () => cancelAnimationFrame(raf)
   }, [ppb])
-
-  // Wheel zooms around the mouse.
-  useEffect(() => {
-    const sc = scroller.current
-    if (!sc) return
-    const onWheel = (e: WheelEvent) => {
-      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
-      e.preventDefault()
-      const x = e.clientX - sc.getBoundingClientRect().left + sc.scrollLeft
-      const beat = x / ppbRef.current
-      const next = Math.max(2, Math.min(400, ppbRef.current * Math.exp(-e.deltaY * 0.0025)))
-      ppbRef.current = next
-      setPpb(next)
-      requestAnimationFrame(() => (sc.scrollLeft = Math.max(0, beat * next - (x - sc.scrollLeft))))
-    }
-    sc.addEventListener('wheel', onWheel, { passive: false })
-    return () => sc.removeEventListener('wheel', onWheel)
-  })
 
   if (!track) return null
   const tid = track.id
@@ -150,7 +130,7 @@ function Panel() {
     let cur = original
     const move = (ev: PointerEvent) => {
       const r = body.getBoundingClientRect()
-      const beat = Math.max(0, snap((ev.clientX - r.left) / ppbRef.current))
+      const beat = Math.max(0, snap((ev.clientX - r.left) / ppb))
       const value = valOf(param, Math.max(0, Math.min(LANE_H, ev.clientY - r.top)))
       update((p) => {
         const l = laneOf(p, tid, param)
@@ -163,13 +143,7 @@ function Panel() {
       }, key)
       cur = { beat, value }
     }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      useStore.getState().endGesture()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    drag(move)
   }
 
   const removePoint = (e: React.SyntheticEvent, idx: number) => {
@@ -198,32 +172,40 @@ function Panel() {
   return (
     <section className="au">
       <div className="au-bar">
-        <h3>Automation</h3>
-        <select value={track.id} onChange={(e) => setTrackId(e.target.value)} aria-label="Track">
+        <Dropdown label="Track" value={track.id} onChange={(e) => setTrackId(e.target.value)}>
           {arr.tracks.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
             </option>
           ))}
-        </select>
-        <div className="au-params">
-          {KEYS.map((k) => (
-            <button key={k} className={k === param ? 'on' : ''} onClick={() => setParam(k)} title={AU_HINTS[k]}>
-              {PARAMS[k].label}
-              {track.automation.find((l) => l.param === k)?.points.length ? <span className="au-dot" /> : null}
-            </button>
-          ))}
-        </div>
-        <span className="au-spacer" />
+        </Dropdown>
+        <Segmented
+          label="What changes over time"
+          value={param}
+          options={KEYS.map((k) => ({
+            v: k,
+            title: AU_HINTS[k],
+            label: (
+              <>
+                {PARAMS[k].label}
+                {track.automation.find((l) => l.param === k)?.points.length ? <span className="au-dot" /> : null}
+              </>
+            ),
+          }))}
+          onChange={setParam}
+        />
+        <span className="spacer" />
         {lane ? (
           <>
-            <button onClick={clearLane} disabled={!points.length}>
+            <Button onClick={clearLane} disabled={!points.length} title="Clear every point">
               Clear
-            </button>
-            <button onClick={removeLane}>Remove lane</button>
+            </Button>
+            <Button look="danger" onClick={removeLane}>
+              Delete lane
+            </Button>
           </>
         ) : (
-          <button onClick={addLane}>Add lane</button>
+          <Button onClick={addLane}>Add lane</Button>
         )}
       </div>
       <div className="au-scroll" ref={scroller}>

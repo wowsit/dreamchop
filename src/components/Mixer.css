@@ -4,23 +4,12 @@
   flex: none; width: 210px; display: flex; flex-direction: column; gap: 6px; padding: 10px;
   background: var(--tint); border: 0; border-radius: var(--r-card);
 }
-.mx-name { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; min-width: 0; }
-.mx-swatch { width: 12px; height: 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--c, var(--ink-2)); flex: none; }
+.mx-name { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: var(--t-medium); min-width: 0; }
+.mx-swatch { width: 12px; height: 12px; border: 1px solid var(--ink); border-radius: var(--r-clip); background: var(--c, var(--ink-2)); flex: none; }
 .mx-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mx-main { display: flex; gap: 14px; align-items: stretch; justify-content: center; padding: 4px 0; }
-.mx-fader { writing-mode: vertical-lr; direction: rtl; width: 24px; height: 130px; margin: 0; accent-color: var(--accent); }
 .mx-main-side { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; align-items: flex-start; }
-.mx-btn {
-  width: 34px; height: 28px; border-radius: var(--r-control); border: 0; background: var(--quiet);
-  font-size: 12px; font-weight: 700; color: var(--ink);
-}
-.mx-btn:hover { filter: brightness(0.95); }
-.mx-btn.on { background: var(--live); box-shadow: inset 0 0 0 1.5px var(--ink); }
-.mx-group { margin-top: 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
-.mx-row { display: grid; grid-template-columns: 52px 1fr 40px; align-items: center; gap: 6px; font-size: 12px; }
+.mx-group { margin-top: 6px; font-size: var(--t); font-weight: 500; color: var(--ink-2); }
+.mx-row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 6px; font-size: var(--t); }
 .mx-label { color: var(--ink-2); }
-.mx-val { text-align: right; color: var(--ink-2); font-size: 11px; }
-.mx-main-side .mx-val { text-align: left; }
-.mx-select { grid-template-columns: 52px 1fr; }
-.mx-select select { min-width: 0; height: 26px; font-size: 12px; font-weight: 700; border: 0; border-radius: var(--r-control); background: var(--quiet); color: var(--ink); }
 .mx-master { width: 250px; }

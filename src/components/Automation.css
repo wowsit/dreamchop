@@ -1,13 +1,6 @@
 .au { background: var(--paper); }
 .au-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
-.au-bar h3 { margin: 0; font-size: 13px; font-weight: 800; color: var(--ink); }
-.au-bar select { height: 28px; padding: 0 6px; font-size: 12px; font-weight: 700; border: 0; border-radius: var(--r-control); background: var(--quiet); color: var(--ink); }
-.au-bar button { height: 28px; padding: 0 10px; font-size: 12px; font-weight: 700; border: 0; border-radius: var(--r-control); background: var(--quiet); color: var(--ink); cursor: pointer; }
-.au-bar button:disabled { opacity: 0.4; cursor: default; }
-.au-params { display: flex; flex-wrap: wrap; gap: 4px; }
-.au-params button.on { background: var(--ink); color: var(--paper); }
 .au-dot { display: inline-block; width: 5px; height: 5px; margin-left: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
-.au-spacer { flex: 1; }
 .au-scroll { overflow-x: auto; overflow-y: hidden; }
 .au-inner { position: relative; }
 .au-ruler { position: relative; height: 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
