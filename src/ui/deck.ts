@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 
 /**
- * The deck: rows of windows that always fill the screen exactly. What one window gains, its neighbor
- * gives up. A closed window leaves a dashed outline in its place, and any window can be taken out to
- * float freely above the others.
+ * The deck: every window has its own place on the screen. Making one bigger takes the space only from
+ * the windows in its way. A closed window leaves a dashed outline in its place, any window can be
+ * locked, and any window can be taken out to float freely above the others.
  */
 
 export type Group = 'Play' | 'Arrange' | 'Sound'
@@ -27,151 +27,195 @@ export const CLIP_WIN: WinDef = { id: 'clip', title: 'Clip', group: 'Arrange', b
 export const PIANO_WIN: WinDef = { id: 'piano', title: 'Piano', group: 'Play', bg: 'surface', icon: 'M2 3h12v10H2zM5 3v6M8 3v6M11 3v6M5 9v4M8 9v4M11 9v4' }
 export const winDef = (id: string) => WINDOWS.find((w) => w.id === id) ?? (id === 'clip' ? CLIP_WIN : id === 'piano' ? PIANO_WIN : undefined)
 
-/**
- * A spot: a window, or the outline a closed window left (slot). w: its share of the row's 12 parts
- * (any fraction). h: the row's height, as a weight: rows are scaled together to fill the screen.
- */
-export type Spot = { id: string; w: number; h: number; slot?: boolean }
 export type Rect = { x: number; y: number; w: number; h: number }
-/** A floating window. before: the layout it was taken out of, so it can go back to its place. */
-export type Float = Rect & { id: string; before?: Spot[] }
+/**
+ * A spot: a window, or the outline a closed window left (slot). Its place is in parts of the screen
+ * area (0…1). Spots never overlap. pin: locked, nothing moves or resizes it.
+ */
+export type Spot = Rect & { id: string; slot?: boolean; pin?: boolean }
+/** A floating window (px). before: the layout it was taken out of, so it can go back to its place. */
+export type Float = Rect & { id: string; pin?: boolean; before?: Spot[] }
 export type Side = 'l' | 'r' | 't' | 'b'
+/** Smallest size a window can be dragged to, in parts of the screen area. */
+export type Min = { w: number; h: number }
 
 export const GAP = 10
-export const COLS = 12
-const MIN_W = 2
-export const MIN_ROW = 120
+const EPS = 1e-4
 
 export const defaultSpots = (): Spot[] => [
-  { id: 'pads', w: 4, h: 100 },
-  { id: 'padset', w: 5, h: 100 },
-  { id: 'library', w: 3, h: 100 },
-  { id: 'playlist', w: 12, h: 100 },
+  { id: 'pads', x: 0, y: 0, w: 4 / 12, h: 0.5 },
+  { id: 'padset', x: 4 / 12, y: 0, w: 5 / 12, h: 0.5 },
+  { id: 'library', x: 9 / 12, y: 0, w: 3 / 12, h: 0.5 },
+  { id: 'playlist', x: 0, y: 0.5, w: 1, h: 0.5 },
 ]
 
-/** Spots are stored as one list; a row ends when its 12 parts are full. */
-export function rowsOf(spots: Spot[]): Spot[][] {
-  const rows: Spot[][] = []
-  let used = COLS
-  for (const s of spots) {
-    if (used + s.w > COLS + 1e-3) {
+export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS
+
+/** A rect as start and end along the axis a side moves on, and across it. */
+const along = (r: Rect, side: Side) => (side === 'l' || side === 'r' ? { a: r.x, b: r.x + r.w, c: r.y, d: r.y + r.h } : { a: r.y, b: r.y + r.h, c: r.x, d: r.x + r.w })
+const withEnds = <T extends Rect>(r: T, side: Side, a: number, b: number): T => (side === 'l' || side === 'r' ? { ...r, x: a, w: b - a } : { ...r, y: a, h: b - a })
+
+/**
+ * Move one side of a window to a place (0…1). Only windows in the way change: they give up the
+ * space, down to their smallest size, and a locked one stops the side. Moving a side inwards, the
+ * windows that sit against it (and nothing else) come along.
+ */
+export function resizeSide(spots: Spot[], id: string, side: Side, to: number, min: Min): Spot[] {
+  const me = spots.find((s) => s.id === id)
+  if (!me || me.pin) return spots
+  const m = side === 'l' || side === 'r' ? min.w : min.h
+  const fwd = side === 'r' || side === 'b'
+  const p = along(me, side)
+  const edge = fwd ? p.b : p.a
+  const small = (s: { a: number; b: number }) => Math.min(m, s.b - s.a)
+  const others = spots.filter((s) => s !== me).map((s) => ({ s, q: along(s, side) }))
+  const crosses = (q: { c: number; d: number }) => q.c < p.d - EPS && p.c < q.d - EPS
+  if (fwd ? to > edge : to < edge) {
+    const ahead = others.filter(({ q }) => crosses(q) && (fwd ? q.a >= edge - EPS : q.b <= edge + EPS))
+    let e = fwd ? Math.min(1, to) : Math.max(0, to)
+    for (const { s, q } of ahead) e = fwd ? Math.min(e, s.pin ? q.a : q.b - small(q)) : Math.max(e, s.pin ? q.b : q.a + small(q))
+    if (fwd ? e <= edge : e >= edge) return spots
+    return spots.map((s) => {
+      if (s === me) return fwd ? withEnds(s, side, p.a, e) : withEnds(s, side, e, p.b)
+      const hit = ahead.find((x) => x.s === s)
+      if (!hit || (fwd ? hit.q.a >= e : hit.q.b <= e)) return s
+      return fwd ? withEnds(s, side, e, hit.q.b) : withEnds(s, side, hit.q.a, e)
+    })
+  }
+  const e = fwd ? Math.max(to, p.a + small(p)) : Math.min(to, p.b - small(p))
+  return spots.map((s) => {
+    if (s === me) return fwd ? withEnds(s, side, p.a, e) : withEnds(s, side, e, p.b)
+    const q = along(s, side)
+    const against = !s.pin && Math.abs((fwd ? q.a : q.b) - edge) < EPS && q.c >= p.c - EPS && q.d <= p.d + EPS
+    return !against ? s : fwd ? withEnds(s, side, e, q.b) : withEnds(s, side, q.a, e)
+  })
+}
+
+/** Close a hole: the windows along one of its sides grow into it, if they cover that side exactly. */
+export function fill(spots: Spot[], hole: Rect): Spot[] {
+  let best: { side: Side; list: Spot[]; len: number } | null = null
+  for (const side of ['l', 'r', 't', 'b'] as Side[]) {
+    const h = along(hole, side)
+    const list = spots.filter((s) => {
+      const q = along(s, side)
+      return Math.abs(side === 'l' || side === 't' ? q.b - h.a : q.a - h.b) < EPS && q.c >= h.c - EPS && q.d <= h.d + EPS
+    })
+    const len = list.reduce((a, s) => a + along(s, side).d - along(s, side).c, 0)
+    if (!list.length || list.some((s) => s.pin) || Math.abs(len - (h.d - h.c)) > EPS) continue
+    if (!best || len > best.len + EPS) best = { side, list, len }
+  }
+  if (!best) return spots
+  const { side, list } = best
+  const h = along(hole, side)
+  return spots.map((s) => {
+    if (!list.includes(s)) return s
+    const q = along(s, side)
+    return side === 'l' || side === 't' ? withEnds(s, side, q.a, h.b) : withEnds(s, side, h.a, q.b)
+  })
+}
+
+const without = (spots: Spot[], id: string) => {
+  const me = spots.find((s) => s.id === id)
+  return me ? fill(spots.filter((s) => s !== me), me) : spots
+}
+
+/** The half of a place at one side. */
+export function half(r: Rect, side: Side): Rect {
+  const o = { x: r.x, y: r.y, w: r.w, h: r.h }
+  if (side === 'l' || side === 'r') return { ...o, w: r.w / 2, x: side === 'r' ? r.x + r.w / 2 : r.x }
+  return { ...o, h: r.h / 2, y: side === 'b' ? r.y + r.h / 2 : r.y }
+}
+const across: Record<Side, Side> = { l: 'r', r: 'l', t: 'b', b: 't' }
+
+/** Put a window beside another one: that one gives up half its place. */
+export function insertAt(spots: Spot[], id: string, target: string, side: Side): Spot[] {
+  const me = spots.find((s) => s.id === id)
+  const t = spots.find((s) => s.id === target)
+  if (!me || !t || me === t || me.pin || t.pin) return spots
+  const next = spots.map((s) => (s === me ? { ...s, ...half(t, side) } : s === t ? { ...s, ...half(t, across[side]) } : s))
+  return fill(next, me)
+}
+
+/** The largest empty place. */
+function emptyPlace(spots: Spot[]): Rect | null {
+  const xs = [...new Set([0, 1, ...spots.flatMap((s) => [s.x, s.x + s.w])])].sort((a, b) => a - b)
+  const ys = [...new Set([0, 1, ...spots.flatMap((s) => [s.y, s.y + s.h])])].sort((a, b) => a - b)
+  let best: Rect | null = null
+  for (const x of xs)
+    for (const y of ys)
+      for (const x1 of xs)
+        for (const y1 of ys) {
+          const r = { x, y, w: x1 - x, h: y1 - y }
+          if (r.w < 0.15 || r.h < 0.15 || (best && r.w * r.h <= best.w * best.h) || spots.some((s) => overlaps(s, r))) continue
+          best = r
+        }
+  return best
+}
+
+/** Add a window: into empty space, or into half of the largest window that isn't locked. */
+export function add(spots: Spot[], id: string): Spot[] {
+  const free = emptyPlace(spots)
+  if (free) return [...spots, { id, ...free }]
+  const big = spots.filter((s) => !s.pin).sort((a, b) => b.w * b.h - a.w * a.h)[0]
+  if (!big) return spots
+  const side: Side = big.w >= big.h ? 'r' : 'b'
+  return [...spots.map((s) => (s === big ? { ...s, ...half(s, across[side]) } : s)), { id, ...half(big, side) }]
+}
+
+/** A layout saved as rows (w: of 12 parts, h: a weight), from before windows had their own place. */
+export function fromRows(old: { id: string; w: number; h: number; slot?: boolean }[]): Spot[] {
+  const rows: (typeof old)[] = []
+  let used = 12
+  for (const s of old) {
+    if (used + s.w > 12.001) {
       rows.push([])
       used = 0
     }
     rows[rows.length - 1].push(s)
     used += s.w
   }
-  return rows
-}
-
-/** Back to one list: every row gets one height and exactly 12 parts (its windows share what's free). */
-export function pack(rows: Spot[][]): Spot[] {
-  return rows
-    .filter((r) => r.length)
-    .flatMap((r) => {
-      const sum = r.reduce((a, s) => a + s.w, 0)
-      const h = Math.max(...r.map((s) => s.h))
-      return r.map((s) => ({ ...s, w: (s.w * COLS) / sum, h }))
+  const hs = rows.map((r) => Math.max(...r.map((s) => s.h)))
+  const all = hs.reduce((a, h) => a + h, 0)
+  let y = 0
+  return rows.flatMap((r, i) => {
+    const sum = r.reduce((a, s) => a + s.w, 0)
+    let x = 0
+    const out = r.map((s) => {
+      const spot: Spot = { id: s.id, x, y, w: s.w / sum, h: hs[i] / all, ...(s.slot ? { slot: true } : {}) }
+      x += spot.w
+      return spot
     })
+    y += hs[i] / all
+    return out
+  })
 }
 
-/** Each row's height in px, so that together they fill `room` exactly. None gets too small to use. */
-export function rowHeights(spots: Spot[], room: number): number[] {
-  const hs = rowsOf(spots).map((r) => Math.max(1, ...r.map((s) => s.h)))
-  const space = Math.max(1, room - GAP * (hs.length - 1))
-  const min = Math.min(MIN_ROW, space / hs.length)
-  const fixed = new Set<number>()
-  for (;;) {
-    const free = hs.reduce((a, h, i) => (fixed.has(i) ? a : a + h), 0)
-    const k = (space - fixed.size * min) / free
-    const low = hs.findIndex((h, i) => !fixed.has(i) && h * k < min - 1e-6)
-    if (low < 0) return hs.map((h, i) => (fixed.has(i) ? min : h * k))
-    fixed.add(low)
-  }
-}
-
-/** Move the line under row i by d px: only the two rows it separates change. */
-export function moveRowLine(spots: Spot[], heights: number[], i: number, d: number): Spot[] {
-  if (i < 0 || i + 1 >= heights.length) return spots
-  const hs = heights.slice()
-  const both = hs[i] + hs[i + 1]
-  const min = Math.min(MIN_ROW, both / 2)
-  hs[i] = Math.max(min, Math.min(both - min, hs[i] + d))
-  hs[i + 1] = both - hs[i]
-  return rowsOf(spots).flatMap((r, k) => r.map((s) => ({ ...s, h: hs[k] })))
-}
-
-/** Move the line right of a window by d parts: only it and the window right of it change. */
-export function moveColLine(spots: Spot[], id: string, d: number): Spot[] {
-  const row = rowsOf(spots).find((r) => r.some((s) => s.id === id))
-  const i = row?.findIndex((s) => s.id === id) ?? -1
-  if (!row || i + 1 >= row.length) return spots
-  const [a, b] = [row[i], row[i + 1]]
-  const both = a.w + b.w
-  const min = Math.min(MIN_W, both / 2)
-  const w = Math.max(min, Math.min(both - min, a.w + d))
-  return spots.map((s) => (s.id === a.id ? { ...s, w } : s.id === b.id ? { ...s, w: both - w } : s))
-}
-
-const without = (spots: Spot[], id: string) => pack(rowsOf(spots).map((r) => r.filter((s) => s.id !== id)))
-
-const meanHeight = (rows: Spot[][]) => (rows.length ? rows.reduce((a, r) => a + r[0].h, 0) / rows.length : 100)
-
-/** Put a window next to another one (sharing its width), or in a row of its own above or below that row. */
-export function insertAt(spots: Spot[], me: Spot, target: string, side: Side): Spot[] {
-  if (me.id === target) return spots
-  const rows = rowsOf(without(spots, me.id)).map((r) => r.map((s) => ({ ...s })))
-  const ri = rows.findIndex((r) => r.some((s) => s.id === target))
-  if (ri < 0) return spots
-  const row = rows[ri]
-  const i = row.findIndex((s) => s.id === target)
-  if (side === 'l' || side === 'r') {
-    row[i].w /= 2
-    row.splice(side === 'r' ? i + 1 : i, 0, { ...me, w: row[i].w, h: row[i].h })
-  } else {
-    rows.splice(side === 'b' ? ri + 1 : ri, 0, [{ ...me, w: COLS, h: meanHeight(rows) }])
-  }
-  return pack(rows)
-}
-
-const addRow = (spots: Spot[], id: string): Spot[] => {
-  return [...spots, { id, w: COLS, h: meanHeight(rowsOf(spots)) }]
-}
-
-const KEY = 'dreamchop.deck3'
-const OLD_KEY = 'dreamchop.deck2'
+const KEY = 'dreamchop.deck4'
 type Saved = { spots: Spot[]; floats: Float[]; locked: boolean }
 
-/** A layout saved before rows filled the screen: the same rows, with at least half the height for the pads. */
-export function fromOld(spots: Spot[]): Spot[] {
-  const next = pack(rowsOf(spots))
-  const rows = rowsOf(next)
-  const mine = rows.find((r) => r.some((s) => s.id === 'pads'))
-  if (!mine) return next
-  const others = rows.reduce((a, r) => (r === mine ? a : a + r[0].h), 0)
-  return next.map((s) => (mine.some((m) => m.id === s.id) ? { ...s, h: Math.max(s.h, others) } : s))
-}
+const known = (x: { id: string; slot?: boolean }) => x.slot || !!winDef(x.id)
+const isRect = (r: Rect) => [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 0 && r.h > 0
+const sound = (l: Spot[]) => l.every((s, i) => isRect(s) && s.x > -EPS && s.y > -EPS && s.x + s.w < 1 + EPS && s.y + s.h < 1 + EPS && !l.some((o, k) => k > i && overlaps(s, o)))
 
 function load(): Saved {
-  const read = (key: string) => {
+  for (const key of [KEY, 'dreamchop.deck3', 'dreamchop.deck2']) {
     try {
       const s = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Saved> | null
-      return s && Array.isArray(s.spots) ? { ...s, spots: s.spots } : null
+      if (!Array.isArray(s?.spots)) continue
+      const spots = key === KEY ? s.spots.filter(known) : fromRows(s.spots.filter(known))
+      const floats = (s.floats ?? []).filter((f) => known(f) && isRect(f)).map((f) => (key === KEY ? f : { ...f, before: undefined }))
+      if ((spots.length || floats.length) && sound(spots)) return { spots, floats, locked: !!s.locked }
     } catch {
-      return null
+      /* the next one */
     }
   }
-  const known = (x: { id: string; slot?: boolean }) => x.slot || !!winDef(x.id)
-  const now = read(KEY)
-  if (now && (now.spots.length || now.floats?.length)) return { spots: pack(rowsOf(now.spots.filter(known))), floats: (now.floats ?? []).filter(known), locked: !!now.locked }
-  const old = read(OLD_KEY)
-  if (old?.spots.length) return { spots: fromOld(old.spots.filter(known)), floats: [], locked: !!old.locked }
   return { spots: defaultSpots(), floats: [], locked: false }
 }
 
 let n = 0
 const slotId = () => `slot-${Date.now().toString(36)}-${n++}`
-const slotOf = (s: Spot): Spot => ({ id: slotId(), w: s.w, h: s.h, slot: true })
+const rectOf = ({ x, y, w, h }: Rect): Rect => ({ x, y, w, h })
+const slotOf = (s: Spot): Spot => ({ id: slotId(), ...rectOf(s), slot: true })
 
 type Deck = Saved & {
   /** The window filling the screen, if any. */
@@ -179,18 +223,20 @@ type Deck = Saved & {
   close: (id: string) => void
   /** Put a window into a spot (an outline); if it was open elsewhere, that spot becomes an outline. */
   openAt: (id: string, spot: string) => void
-  /** Open a window: into the first outline, or a new row at the bottom. One that floats comes to the front. */
+  /** Open a window: into the first outline, empty space, or half of the largest window. One that floats comes to the front. */
   open: (id: string) => void
   removeSpot: (spot: string) => void
   /** Two windows trade places; the places keep their size. */
   swap: (a: string, b: string) => void
   move: (id: string, target: string, side: Side) => void
   setSpots: (spots: Spot[]) => void
-  /** Take a window out of the rows, to float at this place. */
+  /** Lock one window where it is, or let it go. */
+  pin: (id: string) => void
+  /** Take a window out, to float at this place (px). */
   float: (id: string, at: Rect) => void
   setFloat: (id: string, at: Rect) => void
   front: (id: string) => void
-  /** Put a floating window back into the rows. */
+  /** Put a floating window back into the layout. */
   dock: (id: string) => void
   toggleFull: (id: string) => void
   setLocked: (v: boolean) => void
@@ -210,7 +256,7 @@ export const useDeck = create<Deck>((set, get) => ({
     }),
   openAt: (id, spot) =>
     set({
-      spots: get().spots.map((s) => (s.id === spot ? { id, w: s.w, h: s.h } : s.id === id ? slotOf(s) : s)),
+      spots: get().spots.map((s) => (s.id === spot ? { id, ...rectOf(s) } : s.id === id ? slotOf(s) : s)),
       floats: get().floats.filter((f) => f.id !== id),
     }),
   open: (id) => {
@@ -219,21 +265,22 @@ export const useDeck = create<Deck>((set, get) => ({
     if (spots.some((s) => s.id === id)) return
     const slot = spots.find((s) => s.slot)
     if (slot) return get().openAt(id, slot.id)
-    set({ spots: addRow(spots, id) })
+    set({ spots: add(spots, id) })
   },
   removeSpot: (spot) => set({ spots: without(get().spots, spot) }),
   swap: (a, b) => {
-    const spots = get().spots
+    const { spots } = get()
     const sa = spots.find((s) => s.id === a)
     const sb = spots.find((s) => s.id === b)
-    if (!sa || !sb) return
-    set({ spots: spots.map((s) => (s === sa ? { ...sb, w: s.w, h: s.h } : s === sb ? { ...sa, w: s.w, h: s.h } : s)) })
+    if (!sa || !sb || sa.pin || sb.pin) return
+    set({ spots: spots.map((s) => (s === sa ? { ...s, ...rectOf(sb) } : s === sb ? { ...s, ...rectOf(sa) } : s)) })
   },
-  move: (id, target, side) => {
-    const me = get().spots.find((s) => s.id === id)
-    if (me) set({ spots: insertAt(get().spots, me, target, side) })
-  },
+  move: (id, target, side) => set({ spots: insertAt(get().spots, id, target, side) }),
   setSpots: (spots) => set({ spots }),
+  pin: (id) => {
+    const turn = <T extends { id: string; pin?: boolean }>(l: T[]) => l.map((s) => (s.id === id ? { ...s, pin: !s.pin } : s))
+    set({ spots: turn(get().spots), floats: turn(get().floats) })
+  },
   float: (id, at) => {
     const { spots, floats } = get()
     if (!spots.some((s) => s.id === id)) return
@@ -249,9 +296,10 @@ export const useDeck = create<Deck>((set, get) => ({
     const { spots, floats } = get()
     const me = floats.find((f) => f.id === id)
     if (!me) return
-    // Nothing else moved in the meantime: exactly where it was. Otherwise a row of its own.
-    const ids = (l: Spot[]) => l.filter((s) => s.id !== id).map((s) => s.id).join()
-    set({ spots: me.before && ids(me.before) === ids(spots) ? me.before : addRow(spots, id), floats: floats.filter((f) => f !== me) })
+    // Nothing else changed in the meantime: exactly where it was. Otherwise wherever there is room.
+    const same = me.before && JSON.stringify(without(me.before, id)) === JSON.stringify(spots)
+    const next = same ? me.before! : add(spots, id)
+    if (next !== spots) set({ spots: next, floats: floats.filter((f) => f !== me) })
   },
   toggleFull: (id) => set({ full: get().full === id ? null : id }),
   setLocked: (v) => set({ locked: v }),

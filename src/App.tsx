@@ -170,7 +170,6 @@ export default function App() {
           const d = useDeck.getState()
           if (d.full && d.full !== id) d.toggleFull(d.full)
           d.open(id)
-          requestAnimationFrame(() => document.querySelector(`[data-win="${id}"]`)?.scrollIntoView({ block: 'nearest' }))
         }
         if (s.takeEditor && s.takeEditor !== prev.takeEditor) show('beat')
         if ((s.selectedPad !== prev.selectedPad && s.selectedPad !== null) || (s.editing !== prev.editing && s.editing && s.editing.level !== 'clip')) show('padset')

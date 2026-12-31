@@ -1,6 +1,6 @@
-import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { COLS, GAP, WINDOWS, isOpen, moveColLine, moveRowLine, rowHeights, rowsOf, useDeck, winDef, type Float, type Group, type Rect, type Side, type Spot, type WinDef } from '../ui/deck'
+import { GAP, WINDOWS, half, isOpen, resizeSide, useDeck, winDef, type Float, type Group, type Rect, type Side, type Spot, type WinDef } from '../ui/deck'
 
 export function Icon({ d, size = 16 }: { d: string; size?: number }) {
   return (
@@ -130,29 +130,24 @@ function glide(change: () => void) {
 }
 
 type Drop = { id: string; side: Side | null; rect: Rect }
-/** Where a window dragged to this point lands: near an edge of another window next to it, else in its place. */
+/** Where a window dragged to this point lands: near a side of another window beside it, else in its place. */
 function dropAt(deck: HTMLElement, me: string, x: number, y: number): Drop | null {
   const d = deck.getBoundingClientRect()
-  const spots = [...deck.querySelectorAll<HTMLElement>(':scope > .deck-spot')].map((el) => ({ id: el.dataset.spot!, r: new DOMRect(el.offsetLeft + d.left, el.offsetTop + d.top, el.offsetWidth, el.offsetHeight) }))
+  const { spots } = useDeck.getState()
+  const cw = d.width + GAP
+  const ch = d.height + GAP
+  const px = (r: Rect): Rect => ({ x: r.x * cw, y: r.y * ch, w: r.w * cw - GAP, h: r.h * ch - GAP })
+  const mx = x - d.left
+  const my = y - d.top
   // The nearest one counts, so gaps and the space around the deck work too.
-  const away = (r: DOMRect) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))
-  const t = spots.sort((a, b) => away(a.r) - away(b.r))[0]
-  if (!t || t.id === me) return null
-  const u = Math.max(0, Math.min(1, (x - t.r.left) / t.r.width))
-  const v = Math.max(0, Math.min(1, (y - t.r.top) / t.r.height))
+  const away = (r: Rect) => Math.hypot(Math.max(r.x - mx, 0, mx - r.x - r.w), Math.max(r.y - my, 0, my - r.y - r.h))
+  const t = spots.map((s) => ({ s, r: px(s) })).sort((a, b) => away(a.r) - away(b.r))[0]
+  if (!t || t.s.id === me || t.s.pin) return null
+  const u = Math.max(0, Math.min(1, (mx - t.r.x) / t.r.w))
+  const v = Math.max(0, Math.min(1, (my - t.r.y) / t.r.h))
   const near = ([['l', u], ['r', 1 - u], ['t', v], ['b', 1 - v]] as [Side, number][]).sort((a, b) => a[1] - b[1])[0]
-  const rect = { x: t.r.left - d.left, y: t.r.top - d.top, w: t.r.width, h: t.r.height }
-  if (near[1] > 0.25) return { id: t.id, side: null, rect }
-  const side = near[0]
-  if (side === 'l' || side === 'r') rect.w /= 2
-  else {
-    rect.h /= 2
-    rect.x = 0
-    rect.w = d.width
-  }
-  if (side === 'r') rect.x += rect.w
-  if (side === 'b') rect.y += rect.h
-  return { id: t.id, side, rect }
+  if (near[1] > 0.25) return { id: t.s.id, side: null, rect: t.r }
+  return { id: t.s.id, side: near[0], rect: px(half(t.s, near[0])) }
 }
 
 const MIN_FLOAT = { w: 280, h: 160 }
@@ -173,8 +168,9 @@ const moved = (r: Rect, dx: number, dy: number): Rect => ({ ...r, x: Math.max(0,
  * One window: ink outline, header with its lights, a grip to move it, its name. `floating`: it lies
  * freely above the rows. `fixed`: the clip and piano windows, which float and have no place in the rows.
  */
-function Window({ def, children, fixed, floating, onClose }: { def: WinDef; children: ReactNode; fixed?: boolean; floating?: Float; onClose?: () => void }) {
-  const locked = useDeck((s) => s.locked)
+function Window({ def, children, fixed, floating, pinned = false, onClose }: { def: WinDef; children: ReactNode; fixed?: boolean; floating?: Float; pinned?: boolean; onClose?: () => void }) {
+  const allLocked = useDeck((s) => s.locked)
+  const locked = allLocked || pinned
   const full = useDeck((s) => s.full === def.id)
   const body = useRef<HTMLDivElement>(null)
   const [empty, setEmpty] = useState(false)
@@ -282,7 +278,7 @@ function Window({ def, children, fixed, floating, onClose }: { def: WinDef; chil
             <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
           </button>
         }
-        {!fixed && !locked && (
+        {!fixed && !allLocked && (
           <button className="dd-light" onClick={() => useDeck.getState().close(def.id)} aria-label={`Close ${def.title}`} title="Close">
             <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
           </button>
@@ -295,6 +291,11 @@ function Window({ def, children, fixed, floating, onClose }: { def: WinDef; chil
         {!fixed && !locked && (
           <button className="dd-light float" onClick={toggleFloat} aria-pressed={!!floating} aria-label={floating ? `Put ${def.title} back into the layout` : `Make ${def.title} a floating window`} title={floating ? 'Put it back into the layout' : 'Make it a floating window'}>
             <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M4 1.5h4.5V6H4zM6 6v2.5H1.5V4H4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinejoin="round" /></svg>
+          </button>
+        )}
+        {!fixed && !allLocked && (
+          <button className="dd-light pin" onClick={() => useDeck.getState().pin(def.id)} aria-pressed={pinned} aria-label={`Lock ${def.title}`} title={pinned ? 'Locked: nothing moves or resizes it. Click to unlock' : 'Lock it where it is'}>
+            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d={pinned ? 'M3 4.5V3a2 2 0 0 1 4 0v1.5' : 'M3 4.5V3a2 2 0 0 1 3.8-.8'} stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" /><rect x="1.8" y="4.5" width="6.4" height="4.3" rx="1" fill="currentColor" /></svg>
           </button>
         )}
         {!fixed && !locked && (
@@ -325,36 +326,50 @@ const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1)
 /** A window's inside. It only redraws when the app does, not on every step of a drag. */
 const Inside = memo(({ id, content }: { id: string; content: (id: string) => ReactNode }) => <>{content(id)}</>)
 
-/** The lines between a window and the ones right of and below it: drag them to share out the space. */
-function Lines({ id, right, below, room }: { id: string; right: boolean; below: boolean; room: number }) {
-  function pull(e: React.PointerEvent, x: boolean, y: boolean) {
+const SIDES = ['l', 'r', 't', 'b', 'lt', 'rt', 'lb', 'rb']
+const cursorOf = (side: string) => (side.length === 1 ? (side === 'l' || side === 'r' ? 'ew-resize' : 'ns-resize') : side === 'lt' || side === 'rb' ? 'nwse-resize' : 'nesw-resize')
+const MIN_PX = { w: 170, h: 110 }
+
+/** Every side and corner of a window: drag it to resize that window. */
+function Edges({ id }: { id: string }) {
+  function pull(e: React.PointerEvent, sides: string) {
     if (e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
     const deck = (e.currentTarget as HTMLElement).closest('.deck') as HTMLElement
-    const part = (deck.clientWidth + GAP) / COLS
+    const size = { x: deck.clientWidth + GAP, y: deck.clientHeight + GAP }
+    const min = { w: MIN_PX.w / size.x, h: MIN_PX.h / size.y }
     const from = useDeck.getState().spots
-    const heights = rowHeights(from, room)
-    const row = rowsOf(from).findIndex((r) => r.some((s) => s.id === id))
-    dragging()
-    follow(e, x && y ? 'nwse-resize' : x ? 'ew-resize' : 'ns-resize', (dx, dy) => {
+    const me = from.find((s) => s.id === id)
+    if (!me) return
+    const others = from.filter((s) => s !== me)
+    let on = false
+    follow(e, cursorOf(sides), (dx, dy) => {
+      // Pressing alone never changes anything.
+      if (!on && Math.hypot(dx, dy) < 3) return
+      if (!on) dragging()
+      on = true
       let next = from
-      if (x) next = moveColLine(next, id, dx / part)
-      if (y) next = moveRowLine(next, heights, row, dy)
+      for (const side of sides as Iterable<Side>) {
+        const x = side === 'l' || side === 'r'
+        const full = x ? size.x : size.y
+        const d = x ? dx : dy
+        const edge = { l: me.x, r: me.x + me.w, t: me.y, b: me.y + me.h }[side]
+        let to = edge + d / full
+        // Close to where it started or to another window's side, it lines up with that.
+        const marks = [edge, ...others.flatMap((s) => (x ? [s.x, s.x + s.w] : [s.y, s.y + s.h]))]
+        const near = marks.map((m) => ({ m, off: Math.abs(m - to) * full })).sort((a, b) => a.off - b.off)[0]
+        if (near.off < 6 && Math.abs(d) >= 6) to = near.m
+        next = resizeSide(next, id, side, to, min)
+      }
       useDeck.getState().setSpots(next)
     })
   }
-  return (
-    <>
-      {right && <span className="deck-line r" onPointerDown={(e) => pull(e, true, false)} />}
-      {below && <span className="deck-line b" onPointerDown={(e) => pull(e, false, true)} />}
-      {right && below && <span className="deck-line rb" onPointerDown={(e) => pull(e, true, true)} />}
-    </>
-  )
+  return SIDES.map((side) => <span key={side} className={`deck-edge ${side}`} style={{ cursor: cursorOf(side) }} onPointerDown={(e) => pull(e, side)} />)
 }
 
 /**
- * The deck: rows of windows filling the screen below the top deck, and the floating windows above them.
+ * The deck: the windows in their places below the top deck, and the floating windows above them.
  * `content` gives each window's inside; `available` says which windows can be opened now.
  */
 export function Deck({ content, available, extra }: { content: (id: string) => ReactNode; available: (id: string) => boolean; extra?: { def: WinDef; node: ReactNode; onClose?: () => void } | null }) {
@@ -381,7 +396,7 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
     return (
       <main className="deck full" ref={main} style={{ height: room }}>
         <div className="deck-spot" data-spot={full} style={{ left: 0, top: 0, width: '100%', height: room }}>
-          <Window def={winDef(full)!} floating={floats.find((f) => f.id === full)}>
+          <Window def={winDef(full)!} floating={floats.find((f) => f.id === full)} pinned={[...spots, ...floats].some((s) => s.id === full && s.pin)}>
             <Inside id={full} content={content} />
           </Window>
         </div>
@@ -389,36 +404,31 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
     )
   }
 
-  const heights = rowHeights(spots, room)
-  const place = new Map<string, { style: CSSProperties; right: boolean; below: boolean }>()
-  let y = 0
-  rowsOf(spots).forEach((r, i) => {
-    let x = 0
-    r.forEach((s, k) => {
-      const style = { left: `calc((100% + ${GAP}px) * ${x / COLS})`, top: y, width: `calc((100% + ${GAP}px) * ${s.w / COLS} - ${GAP}px)`, height: heights[i] }
-      place.set(s.id, { style, right: k + 1 < r.length, below: i + 1 < heights.length })
-      x += s.w
-    })
-    y += heights[i] + GAP
-  })
   return (
     <main className="deck" ref={main} style={{ height: room }}>
       {/* In a steady order: a window that moves is never taken out of the page, so it keeps its state. */}
-      {[...spots].sort(byId).map((s) => {
-        const p = place.get(s.id)!
-        return (
-          <div key={s.id} className="deck-spot" data-spot={s.id} style={p.style}>
-            {s.slot ? (
-              <Slot spot={s} available={available} />
-            ) : (
-              <Window def={winDef(s.id)!}>
-                <Inside id={s.id} content={content} />
-              </Window>
-            )}
-            {!locked && <Lines id={s.id} right={p.right} below={p.below} room={room} />}
-          </div>
-        )
-      })}
+      {[...spots].sort(byId).map((s) => (
+        <div
+          key={s.id}
+          className="deck-spot"
+          data-spot={s.id}
+          style={{
+            left: `calc((100% + ${GAP}px) * ${s.x})`,
+            top: s.y * (room + GAP),
+            width: `calc((100% + ${GAP}px) * ${s.w} - ${GAP}px)`,
+            height: s.h * (room + GAP) - GAP,
+          }}
+        >
+          {s.slot ? (
+            <Slot spot={s} available={available} />
+          ) : (
+            <Window def={winDef(s.id)!} pinned={!!s.pin}>
+              <Inside id={s.id} content={content} />
+            </Window>
+          )}
+          {!locked && !s.pin && <Edges id={s.id} />}
+        </div>
+      ))}
       {[...floats]
         .sort(byId)
         .map((f) => (
@@ -429,7 +439,7 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
             style={{ left: Math.max(0, Math.min(f.x, window.innerWidth - 120)), top: Math.max(0, Math.min(f.y, window.innerHeight - 40)), right: 'auto', bottom: 'auto', width: f.w, height: f.h, zIndex: 21 + floats.indexOf(f) }}
             onPointerDownCapture={() => useDeck.getState().front(f.id)}
           >
-            <Window def={winDef(f.id)!} floating={f}>
+            <Window def={winDef(f.id)!} floating={f} pinned={!!f.pin}>
               <Inside id={f.id} content={content} />
             </Window>
           </div>

@@ -65,7 +65,7 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 .dd-meter { position: relative; display: block; width: 12px; height: 72px; border-radius: 2px; overflow: hidden; background: var(--well); }
 .dd-meter i { position: absolute; inset: 0; background: linear-gradient(var(--hot) 41%, var(--live) 41%); clip-path: inset(calc(100% - var(--level, 0%)) 0 0); }
 
-/* ---------- deck: rows of windows that fill the screen ---------- */
+/* ---------- deck: every window in its own place ---------- */
 .deck { position: relative; }
 .deck-spot { position: absolute; min-width: 0; box-sizing: border-box; }
 .deck-spot > .dd-window, .deck-spot > .dd-slot { width: 100%; height: 100%; box-sizing: border-box; }
@@ -73,15 +73,23 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 .deck-spot.lifted > .dd-window { box-shadow: 0 22px 40px #3A2A5E59; }
 /* Where a dragged window will land. */
 .deck-drop { position: absolute; z-index: 19; box-sizing: border-box; border: 3px solid var(--drop); border-radius: var(--r); background: color-mix(in srgb, var(--drop) 25%, transparent); pointer-events: none; }
-/* The lines between windows. */
-.deck-line { position: absolute; z-index: 6; touch-action: none; }
-.deck-line.r { top: 12px; bottom: 12px; right: -13px; width: 16px; cursor: ew-resize; }
-.deck-line.b { left: 12px; right: 12px; bottom: -13px; height: 16px; cursor: ns-resize; }
-.deck-line.rb { right: -17px; bottom: -17px; width: 24px; height: 24px; cursor: nwse-resize; }
-.deck-line::after { content: ''; position: absolute; border-radius: 3px; background: var(--accent); opacity: 0; transition: opacity 120ms ease; }
-.deck-line.r::after { top: 0; bottom: 0; left: 6px; width: 4px; }
-.deck-line.b::after { left: 0; right: 0; top: 6px; height: 4px; }
-.deck-line:hover::after, .deck-line:active::after { opacity: 1; }
+/* The sides of a window: half of the gap around it and a bit of its border. */
+.deck-edge { position: absolute; z-index: 6; touch-action: none; }
+.deck-edge.l, .deck-edge.r { top: 10px; bottom: 10px; width: 11px; }
+.deck-edge.t, .deck-edge.b { left: 10px; right: 10px; height: 11px; }
+.deck-edge.l, .deck-edge.lt, .deck-edge.lb { left: -5px; }
+.deck-edge.r, .deck-edge.rt, .deck-edge.rb { right: -5px; }
+.deck-edge.t, .deck-edge.lt, .deck-edge.rt { top: -5px; }
+.deck-edge.b, .deck-edge.lb, .deck-edge.rb { bottom: -5px; }
+.deck-edge.lt, .deck-edge.rt, .deck-edge.lb, .deck-edge.rb { width: 16px; height: 16px; }
+.deck-edge:not(.lt, .rt, .lb, .rb)::after { content: ''; position: absolute; border-radius: 3px; background: var(--accent); opacity: 0; transition: opacity 120ms ease; }
+.deck-edge.l::after, .deck-edge.r::after { top: 0; bottom: 0; width: 4px; }
+.deck-edge.t::after, .deck-edge.b::after { left: 0; right: 0; height: 4px; }
+.deck-edge.l::after { left: 4px; }
+.deck-edge.r::after { right: 4px; }
+.deck-edge.t::after { top: 4px; }
+.deck-edge.b::after { bottom: 4px; }
+.deck-edge:hover::after, .deck-edge:active::after { opacity: 1; }
 
 .dd-window {
   position: relative; display: flex; flex-direction: column; overflow: hidden; min-height: 0;
@@ -106,7 +114,8 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 .dd-light.fill { background: #C6B5F3; }
 .dd-light.fill[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 .dd-light.float { background: var(--paper); }
-.dd-light.float[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.dd-light.pin { background: var(--paper); }
+.dd-light.float[aria-pressed='true'], .dd-light.pin[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 .dd-light.small { width: 15px; height: 15px; }
 .dd-grip { display: grid; place-items: center; width: 18px; color: var(--ink-2); cursor: grab; }
 .dd-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
