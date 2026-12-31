@@ -13,20 +13,29 @@ function upDown(el: HTMLElement): HTMLElement {
  * Returns zoom(factor) for + and − buttons, which keep the middle in place.
  */
 export function useWheelZoom(box: RefObject<HTMLElement | null>, { scale, min, max, onScale, left = 0 }: { scale: number; min: number; max: number; onScale: (v: number) => void; left?: number }) {
+  const drawn = useRef(scale)
+  drawn.current = scale
   const now = useRef(scale)
-  now.current = scale
+  const frame = useRef(0)
+  if (!frame.current) now.current = scale
   const keep = useRef<{ t: number; x: number } | null>(null)
+  const set = useRef(onScale)
+  set.current = onScale
   const zoom = (factor: number, clientX?: number) => {
     const el = box.current
     if (!el) return
     const r = el.getBoundingClientRect()
     const x = clientX === undefined ? left + (r.width - left) / 2 : clientX - r.left
-    const t = keep.current?.x === x ? keep.current.t : (el.scrollLeft + x - left) / now.current
+    const t = keep.current?.x === x ? keep.current.t : (el.scrollLeft + x - left) / drawn.current
     const next = clamp(now.current * factor, min, max)
     if (next === now.current) return
     keep.current = { t, x }
     now.current = next
-    onScale(next)
+    // One redraw per screen frame, however many wheel steps come in.
+    frame.current ||= requestAnimationFrame(() => {
+      frame.current = 0
+      set.current(now.current)
+    })
   }
   // Once it is drawn at the new size, put the same moment back under the mouse.
   useLayoutEffect(() => {
@@ -36,12 +45,14 @@ export function useWheelZoom(box: RefObject<HTMLElement | null>, { scale, min, m
   }, [scale]) // eslint-disable-line react-hooks/exhaustive-deps
   const wheel = (e: WheelEvent) => {
     const el = box.current
-    if (!el) return
+    // A knob inside turns with the wheel itself.
+    if (!el || e.defaultPrevented) return
     e.preventDefault()
     if (e.ctrlKey || e.metaKey) upDown(el).scrollTop += e.deltaY
     else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) el.scrollLeft += e.deltaY || e.deltaX
     else zoom(Math.exp(-e.deltaY * 0.0025), e.clientX)
   }
+  useEffect(() => () => (cancelAnimationFrame(frame.current), void (frame.current = 0)), [])
   const live = useRef(wheel)
   live.current = wheel
   // A native listener, so the page doesn't scroll too. Without deps: the box may appear later.

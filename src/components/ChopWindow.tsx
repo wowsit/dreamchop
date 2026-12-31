@@ -30,7 +30,16 @@ import { renderSound } from '../audio/renderSound'
 import { getMaster, wake } from '../audio/engine'
 import { stopPlaylist } from '../audio/transport'
 import { clipLabel } from './Playlist'
-import { Knob } from './Knob'
+import { drag as follow } from '../ui/drag'
+import { useWheelZoom } from '../ui/zoom'
+import { Dialog } from '../ui/Dialog'
+import type { Handlers } from '../ui/keys'
+import { ValueControl } from '../ui/ValueControl'
+import { Button, CloseLight, Dropdown, Segmented, Swatches } from '../ui/parts'
+import { Icon, PlayIcon, StopIcon } from '../ui/icons'
+import { beats, semis, signed } from '../ui/format'
+import { tip } from '../ui/actions'
+import { clamp } from '../project/util'
 import './ChopWindow.css'
 
 /**
@@ -56,7 +65,12 @@ const SLICE_OPTS: Record<SliceMode, [string, number][]> = {
     ['16 parts', 16],
   ],
 }
+const MODES: { v: SliceMode; label: string }[] = [
+  { v: 'grid', label: 'Grid' },
+  { v: 'equal', label: 'Equal parts' },
+]
 const SWATCHES = 10
+const COLORS = PAD_COLORS.slice(0, SWATCHES)
 const SRH = 20 // sound ruler
 const SWH = 126 // sound wave
 const SBH = 14 // bar under the sound (which parts the pieces use)
@@ -101,12 +115,11 @@ function level(d: Float32Array, sr: number, t0: number, t1: number): number {
 function colorsOf(s: ChopSlice) {
   let i = s.color ? PAD_COLORS.indexOf(s.color) : -1
   if (i < 0) i = ((s.n ?? 1) - 1) % SWATCHES
-  return { body: PAD_COLORS[i], strip: PAD_STRIPS[i], i }
+  return { body: PAD_COLORS[i], strip: PAD_STRIPS[i] }
 }
 
 /** Beat label like 1, 1.2, 2.3 (bar.beat). */
 const beatLabel = (k: number) => (k % 4 === 0 ? String(k / 4 + 1) : `${Math.floor(k / 4) + 1}.${(k % 4) + 1}`)
-const fmtBeats = (b: number) => `${+b.toFixed(2)} ${Math.abs(b - 1) < 1e-6 ? 'beat' : 'beats'}`
 
 function ChopEditor({ clipId }: { clipId: Id }) {
   const project = useStore((s) => s.project)
@@ -153,7 +166,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   useEffect(() => {
     if (fit === null && total > 0) setFit(Math.max(8, Math.ceil(secondsToBeats(total, bpm) / 4) * 4))
   }, [fit, total, bpm])
-  const ppb = (width / (fit ?? 8)) * zoom
+  const ppb1 = width / (fit ?? 8) // pixels per beat when everything fits
+  const ppb = ppb1 * zoom
+  useWheelZoom(scroller, { scale: ppb, min: ppb1 * 0.5, max: ppb1 * 400, onScale: (v) => setZoom(v / ppb1) })
   const pps = ppb / spb
   const endBeats = secondsToBeats(total, bpm)
   const W = Math.min(5e6, Math.max(width, Math.ceil((Math.ceil(endBeats / 4) * 4 + 4) * ppb)))
@@ -355,7 +370,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
         g.font = `800 11px ${FONT}`
         g.fillStyle = on && !isNow ? C.lane : C.ink
         g.fillText(String(s.n ?? ''), x0 + 6, y0 + 13)
-        const signs = [s.mute ? 'M' : '', s.reverse ? 'R' : '', s.pitch ? `${s.pitch > 0 ? '+' : ''}${s.pitch}` : ''].filter(Boolean).join(' ')
+        const signs = [s.mute ? 'M' : '', s.reverse ? 'R' : '', s.pitch ? signed(s.pitch) : ''].filter(Boolean).join(' ')
         if (signs && w > 40) {
           const tw = g.measureText(signs).width
           g.fillText(signs, x0 + w - tw - 6, y0 + 13)
@@ -573,14 +588,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       }
       onMove(ev)
     }
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      onUp(ev, moved)
-      useStore.getState().endGesture()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    follow(move, (ev) => onUp(ev, moved))
   }
 
   function onDown(e: React.PointerEvent) {
@@ -787,30 +795,6 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     )
   }
 
-  // wheel: Ctrl zooms around the mouse, otherwise scrolls sideways
-  useEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) {
-        e.preventDefault()
-        const r = el.getBoundingClientRect()
-        const mx = e.clientX - r.left
-        const beat = (mx + el.scrollLeft) / ppb
-        setZoom((z) => {
-          const nz = Math.max(0.5, Math.min(400, z * (e.deltaY < 0 ? 1.25 : 0.8)))
-          requestAnimationFrame(() => (el.scrollLeft = beat * (ppb / z) * nz - mx))
-          return nz
-        })
-      } else if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        e.preventDefault()
-        el.scrollLeft += e.deltaY
-      }
-    }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
-  }, [ppb])
-
   // ---------- actions ----------
   /** Cut points (source seconds) for slicing [a, b] the chosen way. */
   function partsFor(a: number, b: number, m: SliceMode, amt: number): number[] {
@@ -896,7 +880,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       const all = selected.length > 0 && selected.every((x) => x.reverse)
       setSlices(clipId, sel, () => ({ reverse: !all || undefined }))
     },
-    pitch: (d: number) => setSlices(clipId, sel, (x) => ({ pitch: Math.max(-12, Math.min(12, (x.pitch ?? 0) + d)) || undefined })),
+    pitch: (d: number) => setSlices(clipId, sel, (x) => ({ pitch: clamp((x.pitch ?? 0) + d, -12, 12) || undefined })),
     color: (c: string) => setSlices(clipId, sel, () => ({ color: c })),
     all: () => setSel(lay.map((x) => x.id)),
     step: (dir: number) => {
@@ -919,89 +903,60 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     loop: () => setLoop((v) => !v),
   }
 
-  // keys (they don't reach the rest of the app while the window is open)
-  const actRef = useRef(act)
-  actRef.current = act
-  const playRef = useRef(togglePlay)
-  playRef.current = togglePlay
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName
-      if (tag === 'INPUT' || tag === 'SELECT') return
-      const a = actRef.current
-      const k = e.key.toLowerCase()
-      const ctrl = e.ctrlKey || e.metaKey
-      let done = true
-      if (e.key === ' ') playRef.current()
-      else if (e.key === 'Escape') close()
-      else if (e.key === 'Delete' || e.key === 'Backspace') a.del()
-      else if (e.key === 'Enter') a.add()
-      else if (ctrl && k === 'd') a.dup()
-      else if (ctrl && k === 'c') a.copy()
-      else if (ctrl && k === 'v') a.paste()
-      else if (ctrl && k === 'a') a.all()
-      else if (ctrl && (k === 'z' || k === 'y')) done = false
-      else if (!ctrl && e.key === 'ArrowRight') e.shiftKey ? a.nudge(1) : a.step(1)
-      else if (!ctrl && e.key === 'ArrowLeft') e.shiftKey ? a.nudge(-1) : a.step(-1)
-      else if (!ctrl && /^[1-9]$/.test(e.key)) a.pick(+e.key - 1)
-      else if (!ctrl && k === 'l') a.loop()
-      else if (!ctrl && k === 's') a.cut()
-      else if (!ctrl && k === 'j') a.join()
-      else if (!ctrl && k === 'm') a.mute()
-      else if (!ctrl && k === 'r') a.reverse()
-      else if (!ctrl && (e.key === '+' || e.key === '=')) a.pitch(1)
-      else if (!ctrl && e.key === '-') a.pitch(-1)
-      else done = false
-      if (done) e.preventDefault()
-      if (done || !ctrl) e.stopPropagation()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Not while a cut between two pieces has the focus: there the arrows move the cut. */
+  const offSeam = (f: () => unknown) => (e: KeyboardEvent) => ((e.target as Element | null)?.closest?.('.chop-seam') ? false : f())
+  const keys: Handlers = {
+    'chop.play': togglePlay,
+    'chop.add': () => (pick ? act.add() : false),
+    'chop.split': act.cut,
+    'chop.join': act.join,
+    'chop.mute': act.mute,
+    'chop.reverse': act.reverse,
+    'chop.loop': act.loop,
+    'chop.duplicate': act.dup,
+    'chop.copy': act.copy,
+    'chop.paste': act.paste,
+    'chop.all': act.all,
+    'chop.delete': act.del,
+    'chop.pitchUp': () => act.pitch(1),
+    'chop.pitchDown': () => act.pitch(-1),
+    'chop.prev': offSeam(() => act.step(-1)),
+    'chop.next': offSeam(() => act.step(1)),
+    'chop.left': offSeam(() => act.nudge(-1)),
+    'chop.right': offSeam(() => act.nudge(1)),
+    'chop.pick': (e) => act.pick(Number(e.key) - 1),
+  }
 
   if (!clip) return null
   const has = selected.length > 0
   const pitchV = chosen?.pitch ?? 0
-  const colorI = chosen ? colorsOf(chosen).i : -1
   const pickBeats = pick ? ((pick.b - pick.a) * lf0) / spb : src ? (src.len * lf0) / spb : 0
   const allMute = has && selected.every((x) => x.mute)
   const allRev = has && selected.every((x) => x.reverse)
   const joinable = !!chosen && selected.length === 1 && canJoin(chosen, nextOf(chosen))
 
   return (
-    <div className="chop-back" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="chop-win" role="dialog" aria-label="Chop">
+    <Dialog label="Chop" className="chop-win" onClose={close} keys={keys} undo>
         <header className="chop-head">
-          <button className="chop-light" onClick={close} title="Close (Esc)" aria-label="Close">
-            <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-              <path d="M2 2l4 4M6 2L2 6" />
-            </svg>
-          </button>
-          <span className="chop-swatch" style={{ background: padColor }} aria-hidden="true" />
+          <CloseLight onClick={close} title={tip('Close', 'app.close')} />
+          <span className="swatch" style={{ background: padColor }} aria-hidden="true" />
           <h2>Chop</h2>
           <span className="chop-name">{clipLabel(project, clip)}</span>
-          <span className="chop-space" />
+          <span className="spacer" />
           <span className="chop-label">Slice by</span>
-          <div className="chop-seg" role="group" aria-label="Slice by">
-            {(['grid', 'equal'] as SliceMode[]).map((m) => (
-              <button
-                key={m}
-                className={mode === m ? 'chosen' : ''}
-                aria-pressed={mode === m}
-                onClick={() => {
-                  setMode(m)
-                  slice(m, amount[m])
-                }}
-                title={has ? 'Slice the chosen pieces' : 'Slice the whole sound'}
-              >
-                {m === 'grid' ? 'Grid' : 'Equal parts'}
-              </button>
-            ))}
-          </div>
-          <select
-            className="chop-select"
+          <Segmented
+            label="Slice by"
+            title={has ? 'Slice the chosen pieces' : 'Slice the whole sound'}
+            value={mode}
+            options={MODES}
+            onChange={(m) => {
+              setMode(m)
+              slice(m, amount[m])
+            }}
+          />
+          <Dropdown
             value={amount[mode]}
-            aria-label="How many"
+            label="How many"
             title={has ? 'Slice the chosen pieces' : 'Slice the whole sound'}
             onChange={(e) => {
               const v = Number(e.target.value)
@@ -1014,25 +969,25 @@ function ChopEditor({ clipId }: { clipId: Id }) {
                 {n}
               </option>
             ))}
-          </select>
-          <button className="chop-btn ghost" onClick={() => useStore.getState().undo()} disabled={!canUndo} title="Undo (Ctrl+Z)">
+          </Dropdown>
+          <Button look="quiet" onClick={() => useStore.getState().undo()} disabled={!canUndo} title={tip('Undo', 'app.undo')}>
             Undo
-          </button>
+          </Button>
         </header>
 
         <div className="chop-body">
           <div className="chop-lanehead">
             <span>Sound</span>
-            <span className="chop-space" />
+            <span className="spacer" />
             <span className="chop-lcdtext" title={pick ? 'Picked part' : 'Whole sound'}>
-              {fmtBeats(pickBeats)}
+              {beats(pickBeats)}
             </span>
-            <button className="chop-btn" disabled={!pick} onClick={() => pick && hearPick(pick.a, pick.b)} title="Hear the picked part">
+            <Button disabled={!pick} onClick={() => pick && hearPick(pick.a, pick.b)} title="Hear the picked part">
               Hear part
-            </button>
-            <button className="chop-btn" disabled={!pick} onClick={act.add} title="Put it at the end. Or drag it into the pieces (Enter)">
+            </Button>
+            <Button disabled={!pick} onClick={act.add} title={tip('Put it at the end. Or drag it into the pieces', 'chop.add')}>
               Add part
-            </button>
+            </Button>
           </div>
           <div className="chop-sound" ref={sndEl} style={{ height: SH }} onPointerDown={onSndDown}>
             <canvas ref={sndCanvas} style={{ width, height: SH }} />
@@ -1064,64 +1019,49 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             </div>
           </div>
 
-          <div className={`chop-actions ${has || range ? '' : 'idle'}`}>
+          <div className="chop-actions">
             <span className="chop-no">
               No. <b>{selected.length === 1 ? chosen?.n : selected.length > 1 ? `${selected.length}×` : '–'}</b>
             </span>
-            <button className="chop-btn" disabled={!has} onClick={act.dup} title="Play it again right after (Ctrl+D)">
-              <RepeatIcon />
-              Repeat
-            </button>
-            <button className={`chop-btn ${allMute ? 'chosen' : ''}`} aria-pressed={allMute} disabled={!has} onClick={act.mute} title="Silent, but keeps its space (M)">
-              <MuteIcon />
+            <Button icon="repeat" disabled={!has} onClick={act.dup} title={tip('Play it again right after', 'chop.duplicate')}>
+              Duplicate
+            </Button>
+            <Button icon="mute" on={allMute} disabled={!has} onClick={act.mute} title={tip('Silent, but keeps its space', 'chop.mute')}>
               Mute
-            </button>
-            <button className={`chop-btn ${allRev ? 'chosen' : ''}`} aria-pressed={allRev} disabled={!has} onClick={act.reverse} title="Plays backwards (R)">
-              <ReverseIcon />
+            </Button>
+            <Button icon="reverse" on={allRev} disabled={!has} onClick={act.reverse} title={tip('Plays backwards', 'chop.reverse')}>
               Reverse
-            </button>
-            <button className="chop-btn" disabled={!joinable} onClick={act.join} title="Join with the next piece (J)">
-              <JoinIcon />
+            </Button>
+            <Button icon="join" disabled={!joinable} onClick={act.join} title={tip('Join with the next piece', 'chop.join')}>
               Join
-            </button>
-            <button className="chop-btn" disabled={!has && !range} onClick={act.cut} title={range ? 'Make the picked part its own piece (S)' : 'Cut it in half (S)'}>
-              <CutIcon />
-              Cut
-            </button>
-            <button className="chop-btn" disabled={!has && !range} onClick={act.del} title="Delete (Del)">
-              <DeleteIcon />
+            </Button>
+            <Button icon="split" disabled={!has && !range} onClick={act.cut} title={tip(range ? 'Make the picked part its own piece' : 'Cut it in half', 'chop.split')}>
+              Split
+            </Button>
+            <Button icon="trash" disabled={!has && !range} onClick={act.del} title={tip('Delete', 'chop.delete')}>
               Delete
-            </button>
-            <span className="chop-knob">
-              <Knob
-                label="Pitch"
-                value={pitchV}
-                min={-12}
-                max={12}
-                step={1}
-                def={0}
-                disabled={!has}
-                format={(v) => `${v > 0 ? '+' : ''}${v} st`}
-                onChange={(v) => setSlices(clipId, sel, () => ({ pitch: v || undefined }), `chop-pitch-${clipId}`)}
-                onCommit={() => useStore.getState().endGesture()}
-                title="Pitch in semitones (− / +)"
-              />
-            </span>
-            <span className="chop-colors" role="group" aria-label="Color">
-              {PAD_COLORS.slice(0, SWATCHES).map((c, i) => (
-                <button key={c} className={colorI === i ? 'on' : ''} disabled={!has} style={{ background: c }} onClick={() => act.color(c)} aria-label={`Color ${i + 1}`} title="Color" />
-              ))}
-            </span>
+            </Button>
+            <ValueControl
+              label="Pitch"
+              value={pitchV}
+              min={-12}
+              max={12}
+              step={1}
+              def={0}
+              disabled={!has}
+              format={semis}
+              onChange={(v) => setSlices(clipId, sel, () => ({ pitch: v || undefined }), `chop-pitch-${clipId}`)}
+              title="Pitch in semitones (− / +)"
+            />
+            <Swatches colors={COLORS} value={chosen && colorsOf(chosen).body} disabled={!has} onPick={act.color} />
           </div>
 
           <footer className="chop-foot">
-            <button className={`chop-play ${playing ? 'on' : ''}`} onClick={togglePlay} aria-label={playing ? 'Stop' : 'Play'} title={playing ? 'Stop (Space)' : 'Play (Space)'}>
-              <svg width="26" height="26" viewBox="0 0 34 34" aria-hidden="true">
-                <path d={playing ? 'M8 8h18v18H8z' : 'M10 4L29 17L10 30Z'} />
-              </svg>
+            <button className={`chop-play ${playing ? 'on' : ''}`} onClick={togglePlay} aria-label={playing ? 'Stop' : 'Play'} title={tip(playing ? 'Stop' : 'Play', 'chop.play')}>
+              {playing ? <StopIcon size={26} /> : <PlayIcon size={26} />}
             </button>
-            <button className={`chop-loop ${loop ? 'on' : ''}`} onClick={act.loop} aria-pressed={loop} aria-label="Loop" title="Loop (L)">
-              <LoopIcon />
+            <button className={`chop-loop ${loop ? 'on' : ''}`} onClick={act.loop} aria-pressed={loop} aria-label="Loop" title={tip('Loop', 'chop.loop')}>
+              <Icon name="loop" />
             </button>
             <div className="chop-lcd">
               <div className="wide">
@@ -1134,32 +1074,18 @@ function ChopEditor({ clipId }: { clipId: Id }) {
               </div>
               <div>
                 <small>Length</small>
-                <span>{fmtBeats(endBeats)}</span>
+                <span>{beats(endBeats)}</span>
               </div>
             </div>
-            <span className="chop-space" />
-            <button className="chop-btn ghost" onClick={() => (stopPreview(), resetChop(clipId), close())} title="Throw the chop away: the clip plays like before">
+            <span className="spacer" />
+            <Button look="quiet" onClick={() => (stopPreview(), resetChop(clipId), close())} title="Throw the chop away: the clip plays like before">
               Reset
-            </button>
-            <button className="chop-btn main" onClick={close} title="Done (Esc)">
+            </Button>
+            <Button look="main" size="large" onClick={close} title={tip('Done', 'app.close')}>
               Done
-            </button>
+            </Button>
           </footer>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
-
-const Icon = ({ d }: { d: string }) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={d} />
-  </svg>
-)
-const RepeatIcon = () => <Icon d="M3 7a4 4 0 0 1 4-4h5M10 1l2 2-2 2M13 9a4 4 0 0 1-4 4H4M6 15l-2-2 2-2" />
-const MuteIcon = () => <Icon d="M2 6v4h2.5L8 13V3L4.5 6zM11 6l4 4M15 6l-4 4" />
-const ReverseIcon = () => <Icon d="M7 4L2.5 8 7 12zM13.5 4L9 8l4.5 4z" />
-const JoinIcon = () => <Icon d="M2 4h4v8H2M14 4h-4v8h4M6 8h4" />
-const CutIcon = () => <Icon d="M8 1v14M4 5L1.5 8 4 11M12 5l2.5 3L12 11" />
-const DeleteIcon = () => <Icon d="M3 4h10M6 4V2.5h4V4M4.5 4l.6 9.5h5.8L11.5 4" />
-const LoopIcon = () => <Icon d="M3 7V6a2 2 0 0 1 2-2h7l-2-2M13 9v1a2 2 0 0 1-2 2H4l2 2" />
