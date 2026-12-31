@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { add, defaultSpots, fromRows, insertAt, overlaps, resizeSide, useDeck, type Spot } from './deck'
+import { add, defaultSpots, drumSpots, fromRows, insertAt, overlaps, resizeSide, useDeck, type Spot } from './deck'
 
 const min = { w: 0.1, h: 0.1 }
 const deck = () => useDeck.getState()
@@ -112,5 +112,35 @@ describe('moving windows', () => {
     deck().close('song')
     expect(valid(deck().spots)).toBe(true)
     expect(deck().spots).toHaveLength(4)
+  })
+})
+
+describe('a layout for songs and one for drum kits', () => {
+  it('the drum layout has the beat editor open and fills the screen', () => {
+    expect(at(drumSpots(), 'beat')).toBeTruthy()
+    expect(valid(drumSpots())).toBe(true)
+    expect(area(drumSpots())).toBeCloseTo(1)
+  })
+  it('each keeps its own changes, also after a reload', () => {
+    deck().show('song')
+    deck().reset()
+    deck().close('library')
+    const song = deck().spots
+    deck().show('drums')
+    deck().reset()
+    expect(deck().spots).toEqual(drumSpots())
+    deck().close('playlist')
+    const drums = deck().spots
+    deck().show('song')
+    expect(deck().spots).toEqual(song)
+    const saved = JSON.parse(localStorage.getItem('dreamchop.deck4')!)
+    expect(saved.spots).toEqual(song)
+    expect(saved.drums.spots).toEqual(drums)
+    deck().show('drums')
+    expect(deck().spots).toEqual(drums)
+    // Which one is on screen doesn't change which is which.
+    expect(JSON.parse(localStorage.getItem('dreamchop.deck4')!)).toMatchObject({ spots: song, drums: { spots: drums } })
+    deck().show('song')
+    deck().reset()
   })
 })

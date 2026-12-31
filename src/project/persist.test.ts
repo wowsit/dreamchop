@@ -238,3 +238,21 @@ describe('autosave', () => {
     expect(project()).toEqual(p)
   })
 })
+
+describe('saving never loses anything', () => {
+  it('deleting a song and undoing it stores its audio again', async () => {
+    useStore.setState({ project: makeProject(), media: {} })
+    startAutosave()
+    st().set({ media: { x1: media('sound') } })
+    st().update((p) => void p.songs.push(makeSong('x1')))
+    await vi.advanceTimersByTimeAsync(700)
+    expect(db.has(AUDIO('x1'))).toBe(true)
+    st().removeSong('x1')
+    await vi.advanceTimersByTimeAsync(700)
+    expect(db.has(AUDIO('x1'))).toBe(false)
+    st().undo()
+    await vi.advanceTimersByTimeAsync(700)
+    expect(project().songs.map((s) => s.id)).toContain('x1')
+    expect(db.has(AUDIO('x1'))).toBe(true)
+  })
+})

@@ -1,3 +1,4 @@
+import { NOTE_NAMES } from '../project/notes'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { produce } from 'immer'
 import { PAD_COLORS, useStore, type Hit, type Id } from '../store'
@@ -7,7 +8,7 @@ import * as pn from '../project/piano'
 import { padTune, playNote, prepareNotes } from '../audio/engine'
 import { patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
-import { PlayIcon, StopIcon } from './Waveform'
+import { PlayIcon, StopIcon } from '../ui/icons'
 import { WinTools } from './Deck'
 import './PianoRoll.css'
 
@@ -604,7 +605,7 @@ export function PianoRoll() {
         </select>
         <span className="pr-group" title="Scale: its notes are lit, and new notes land on them">
           <select className="select" value={pc(root + tune)} onChange={(e) => setPiano({ root: pc(Number(e.target.value) - tune) })} aria-label="Scale root" disabled={!scaleOn}>
-            {pn.NOTE_NAMES.map((n, i) => (
+            {NOTE_NAMES.map((n, i) => (
               <option key={n} value={i}>
                 {n}
               </option>

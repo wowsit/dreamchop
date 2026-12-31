@@ -1,3 +1,4 @@
+import { openSong } from './open'
 import { KIT_ID, SONG_COLORS, emptyPads, useStore, type Cut, type Id } from '../store'
 import { wavBlob } from '../audio/render'
 import { roleOfName } from './drums'
@@ -186,7 +187,7 @@ export async function importDrumKit(files: File[], name?: string): Promise<Id | 
     })
   })
   useStore.setState((s) => ({ media: { ...s.media, [id]: { blob: wavBlob(out), buffer: out } } }))
-  st().set({ songId: id, kitOpen: false, selectedPad: null, editing: null, picking: null, adding: false })
+  openSong(id)
   return id
 }
 

@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { overdriven } from './overdrive'
 import { useStore, type Id } from '../store'
-import { DRUM_KINDS, DRUM_KIND_LIST, NOTE_NAMES, drumVoice, type DrumKind, type DrumVoice, type Knob } from '../audio/drumSynth'
+import { NOTE_NAMES } from '../project/notes'
+import { DRUM_KINDS, DRUM_KIND_LIST, drumVoice, type DrumKind, type DrumVoice, type Knob } from '../audio/drumSynth'
 import { setDrum } from '../project/drums'
 import { hit } from '../audio/engine'
 import { Knob as KnobCtl } from './Knob'
-import { Icon } from './Deck'
-import { PlayIcon } from './Waveform'
+import { Icon } from '../ui/icons'
+import { PlayIcon } from '../ui/icons'
 
 const GEAR = 'M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4'
 

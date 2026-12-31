@@ -49,6 +49,16 @@ export const defaultSpots = (): Spot[] => [
   { id: 'playlist', x: 0, y: 0.5, w: 1, h: 0.5 },
 ]
 
+/** For drum kits: the beat editor is open from the start, right beside the pads. */
+export const drumSpots = (): Spot[] => [
+  { id: 'pads', x: 0, y: 0, w: 4 / 12, h: 0.56 },
+  { id: 'beat', x: 4 / 12, y: 0, w: 8 / 12, h: 0.56 },
+  { id: 'padset', x: 0, y: 0.56, w: 5 / 12, h: 0.44 },
+  { id: 'library', x: 5 / 12, y: 0.56, w: 2 / 12, h: 0.44 },
+  { id: 'playlist', x: 7 / 12, y: 0.56, w: 5 / 12, h: 0.44 },
+]
+const START = { song: defaultSpots, drums: drumSpots }
+
 export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS
 
 /** A rect as start and end along the axis a side moves on, and across it. */
@@ -207,13 +217,23 @@ export function fromRows(old: { id: string; w: number; h: number }[]): Spot[] {
 }
 
 const KEY = 'dreamchop.deck4'
-type Saved = { spots: Spot[]; floats: Float[]; locked: boolean }
+/** Songs and drum kits have a layout each. */
+export type Kind = 'song' | 'drums'
+type Layout = { spots: Spot[]; floats: Float[] }
+/** Saved: the songs' layout, and the drum kits' one beside it. */
+type Saved = Layout & { locked: boolean; drums?: Layout }
 
 const known = (x: { id: string }) => !!winDef(x.id)
 const isRect = (r: Rect) => [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 0 && r.h > 0
 const sound = (l: Spot[]) => l.every((s, i) => isRect(s) && s.x > -EPS && s.y > -EPS && s.x + s.w < 1 + EPS && s.y + s.h < 1 + EPS && !l.some((o, k) => k > i && overlaps(s, o)))
 
-function load(): Saved {
+function loadDrums(s: Partial<Saved>): Layout {
+  const { spots, floats } = s.drums ?? {}
+  if (!Array.isArray(spots) || !spots.every(known) || !sound(spots)) return { spots: drumSpots(), floats: [] }
+  return { spots, floats: (floats ?? []).filter((f) => known(f) && isRect(f)) }
+}
+
+function load(): Required<Saved> {
   for (const key of [KEY, 'dreamchop.deck3', 'dreamchop.deck2']) {
     try {
       const s = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Saved> | null
@@ -222,12 +242,12 @@ function load(): Saved {
       const all = key === KEY ? s.spots : fromRows(s.spots)
       const spots = all.filter((x) => !known(x)).reduce((l, x) => without(l, x.id), all)
       const floats = (s.floats ?? []).filter((f) => known(f) && isRect(f)).map((f) => (key === KEY ? f : { ...f, before: undefined }))
-      if ((key === KEY || spots.length || floats.length) && sound(spots)) return { spots, floats, locked: !!s.locked }
+      if ((key === KEY || spots.length || floats.length) && sound(spots)) return { spots, floats, locked: !!s.locked, drums: loadDrums(s) }
     } catch {
       /* the next one */
     }
   }
-  return { spots: defaultSpots(), floats: [], locked: false }
+  return { spots: defaultSpots(), floats: [], locked: false, drums: { spots: drumSpots(), floats: [] } }
 }
 
 const rectOf = ({ x, y, w, h }: Rect): Rect => ({ x, y, w, h })
@@ -236,7 +256,13 @@ const backTo = (spots: Spot[], id: string, before: Spot[] | undefined) => (befor
 /** The layout from before each window was closed, so opening it again undoes that. */
 const closed = new Map<string, Spot[]>()
 
-type Deck = Saved & {
+type Deck = Layout & {
+  locked: boolean
+  /** Whose layout is on screen, and the other one, waiting. */
+  kind: Kind
+  other: Layout
+  /** Switch between the songs' and the drum kits' layout. */
+  show: (kind: Kind) => void
   /** The window filling the screen, if any. */
   full: string | null
   close: (id: string) => void
@@ -261,8 +287,17 @@ type Deck = Saved & {
 
 export const isOpen = (d: Pick<Deck, 'spots' | 'floats'>, id: string) => d.spots.some((s) => s.id === id) || d.floats.some((f) => f.id === id)
 
+const { drums, ...first } = load()
 export const useDeck = create<Deck>((set, get) => ({
-  ...load(),
+  ...first,
+  kind: 'song',
+  other: drums,
+  show: (kind) => {
+    const { kind: now, spots, floats, other } = get()
+    if (kind === now) return
+    closed.clear()
+    set({ kind, ...other, other: { spots, floats }, full: null })
+  },
   full: null,
   close: (id) => {
     const { spots, floats, full } = get()
@@ -309,7 +344,11 @@ export const useDeck = create<Deck>((set, get) => ({
   },
   toggleFull: (id) => set({ full: get().full === id ? null : id }),
   setLocked: (v) => set({ locked: v }),
-  reset: () => set({ spots: defaultSpots(), floats: [], full: null }),
+  reset: () => set({ spots: START[get().kind](), floats: [], full: null }),
 }))
 
-useDeck.subscribe(({ spots, floats, locked }) => localStorage.setItem(KEY, JSON.stringify({ spots, floats, locked })))
+useDeck.subscribe(({ kind, spots, floats, other, locked }) => {
+  const here = { spots, floats }
+  const [song, kits] = kind === 'song' ? [here, other] : [other, here]
+  localStorage.setItem(KEY, JSON.stringify({ ...song, locked, drums: kits }))
+})

@@ -52,6 +52,16 @@ function guardTabs() {
   ch.postMessage('opened')
 }
 
+function save() {
+  timer = undefined
+  if (!stale) void storage.saveProject(useStore.getState().project)
+}
+function flush() {
+  if (timer === undefined) return
+  clearTimeout(timer)
+  save()
+}
+
 export function startAutosave() {
   guardTabs()
   useStore.subscribe((s, prev) => {
@@ -60,12 +70,19 @@ export function startAutosave() {
     if (s.media !== prev.media || s.project.songs !== prev.project.songs) {
       const ids = new Set(s.project.songs.map((x) => x.id))
       for (const id of Object.keys(s.media)) if (s.media[id].blob !== prev.media[id]?.blob) storage.saveAudio(id, s.media[id].blob)
+      const had = new Set(prev.project.songs.map((x) => x.id))
       for (const song of prev.project.songs) if (!ids.has(song.id)) storage.deleteAudio(song.id)
+      // Undoing a delete brings a song back: its audio has to be stored again too.
+      for (const id of ids) if (!had.has(id) && s.media[id] && s.media[id].blob === prev.media[id]?.blob) storage.saveAudio(id, s.media[id].blob)
     }
     if (s.project === prev.project) return
     clearTimeout(timer)
-    timer = setTimeout(() => !stale && storage.saveProject(useStore.getState().project), 600)
+    timer = setTimeout(save, 600)
   })
+  // Leaving the page (or switching away on a phone) saves the last change right away.
+  if (typeof window === 'undefined') return
+  window.addEventListener('pagehide', flush)
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush())
 }
 
 type Legacy = {

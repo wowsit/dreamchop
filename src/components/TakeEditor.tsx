@@ -8,9 +8,9 @@ import { extFor, hitBeats, padBeats } from '../project/hits'
 import { getSound, playHit, prepareHits, wake } from '../audio/engine'
 import { isPreviewing, patternPosition, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
-import { PlayIcon, StopIcon } from './Waveform'
+import { PlayIcon, StopIcon } from '../ui/icons'
 import { Slider } from './SoundEditor'
-import { Icon } from './Deck'
+import { Icon } from '../ui/icons'
 import './TakeEditor.css'
 
 /**

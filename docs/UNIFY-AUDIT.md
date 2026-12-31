@@ -52,18 +52,19 @@ Chop and the pad chooser keep their own look and layout. They share only what is
 | P14 | **Icons**: `Icon` 3 times, gear 3 times, close cross 4 times, play/stop inside `Waveform.tsx`. | One `icons.tsx`. |
 | P15 | **Level meters**: 3 (display, mixer, tracks), same formula 3 times. | One `Meter`. |
 | P16 | **Rename in place**: 5 (song, take, track, clip, marker). Esc cancels in some and saves in others. | One `NameField`: Enter or click away saves, Esc cancels. |
+| P17 | **Sound windows**: a pad has its name, length, Reset, Export, Change part and Clear in the window's header. Kit pads, the song's sound and clips have only some of these, in other places. | One `SoundHeader` for all four: color, name and length left, the buttons right, in the same order. |
 
 ## 3. Behavior
 
 | # | Today | Standard |
 |---|---|---|
 | H1 | 14 separate key listeners. Which one wins depends on the order they were added. | One central list of actions (`name, keys, where, run`). The topmost window gets the key first. Settings shows the list from it. |
-| H2 | **Duplicate**: Ctrl+B in playlist and piano, Ctrl+D in Chop and takes. In the playlist and the piano Ctrl+D removes the loop. | Ctrl+B = duplicate everywhere. Ctrl+D = loop off, only in the playlist. **Your call, see below.** |
+| H2 | **Duplicate**: Ctrl+B in playlist and piano, Ctrl+D in Chop and takes. In the playlist and the piano Ctrl+D removes the loop. | Ctrl+B = duplicate everywhere. Ctrl+D = loop off, only in the playlist. |
 | H3 | **Space**: plays the pad or take in Chop, pad chooser and takes, but in the piano it plays the playlist. | Space plays what you are working in, else the playlist. |
 | H4 | **Cut in two**: Ctrl+E in the playlist, S in Chop. | Both stay (S is quick in Chop), both in the list under one name: Split. |
 | H5 | **Cut (Ctrl+X)** works in piano and takes, not in playlist and Chop. | Stays as it is: adding it would be a new feature. |
 | H6 | **"Am I typing?"** exists 4 times, with different answers for knobs and checkboxes (the reason for B2). | One `isTyping`. Knobs never count as typing. |
-| H7 | **Mouse wheel**: zooms in playlist, automation and song views; scrolls in piano, takes and Chop, where Ctrl + wheel zooms. Settings says wheel = zoom. | Wheel = zoom, Shift = sideways, Ctrl = up and down, middle-drag = move around. **Your call, see below.** |
+| H7 | **Mouse wheel**: zooms in playlist, automation and song views; scrolls in piano, takes and Chop, where Ctrl + wheel zooms. Settings says wheel = zoom. | Wheel = zoom, Shift = sideways, Ctrl = up and down, middle-drag = move around. |
 | H8 | **Right-click**: opens a menu on clips, deletes notes, hits, steps, points and markers. On the save-beat button it deletes a saved beat. | Clips and other big things: menu. Small marks: delete. Buttons: nothing hidden, so deleting a saved beat goes into the `Dialog`. |
 | H9 | **Double-click**: edits a clip, renames a song, track, take or marker, fills a window, resets a knob. | Stays. Names: rename. Knobs: reset. |
 | H10 | **Undo**: all project changes go through `update()`. But each control must end its own step (`endGesture`, 12 files); forgotten ones join two edits. | `ValueControl` and `NameField` end the step themselves. Every key has the id of the thing it changes. |
@@ -130,7 +131,7 @@ Branch `unify`, one commit per line. After each: type check, tests, build, and t
 12. Playlist and clip window
 13. Remove what is left over, write `docs/RULES.md`
 
-## 8. Your call
+## 8. Decided
 
-1. **Ctrl+D** (H2): duplicate moves to Ctrl+B in Chop and takes. Or Ctrl+D duplicates everywhere and the loop gets another key.
-2. **Mouse wheel** (H7): zoom everywhere, which changes piano, takes and Chop. Or leave those three as they are.
+1. Ctrl+B duplicates everywhere. Ctrl+D only turns the playlist's loop off.
+2. The mouse wheel zooms everywhere. Shift: sideways. Ctrl: up and down.

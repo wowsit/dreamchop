@@ -1,3 +1,4 @@
+import { NOTE_NAMES } from './notes'
 import type { Hit } from './types'
 import { uid } from './sound'
 
@@ -7,7 +8,6 @@ import { uid } from './sound'
  * tested without audio.
  */
 
-export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 /** The real name of pitch n, when the pad's own note is `tune` semitones from C4 (e.g. -3: the pad note is A3). */
 export const noteName = (n: number, tune = 0) => {
   const m = n + tune

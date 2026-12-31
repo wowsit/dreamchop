@@ -1,5 +1,9 @@
 import { fileTypes } from '../platform/files'
 import { useEffect, useRef, useState } from 'react'
+import { openAdd, openKit, openSong } from '../project/open'
+import { Menu, MenuItem, MenuLine } from '../ui/Menu'
+import { confirm } from '../ui/Dialog'
+import { Button, Dropdown, NameField, Swatches } from '../ui/parts'
 import { droppedFiles, importDrumKit } from '../project/sampleKit'
 import { kitFromSong, newBeat, newDrumKit } from '../project/drums'
 import { copySong } from '../project/pads'
@@ -9,15 +13,10 @@ import { importSong } from '../audio/load'
 import { splitIntoStems } from '../platform/stems'
 import { STATIC_HOST } from '../platform/hosting'
 import { semitonesBetween } from '../audio/key'
+import { NOTE_NAMES } from '../project/notes'
 import './Library.css'
 
-const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-const KEYS = NOTES.flatMap((n) => [`${n} major`, `${n} minor`])
-
-const isTyping = (t: EventTarget | null) => {
-  const el = t as HTMLElement | null
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
-}
+const KEYS = NOTE_NAMES.flatMap((n) => [`${n} major`, `${n} minor`])
 
 function updateSong(id: string, fn: (s: Draft<Song>) => void, key?: string) {
   useStore.getState().update((p) => {
@@ -33,7 +32,6 @@ export function Library() {
   const set = useStore((s) => s.set)
   const [menu, setMenu] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState(false)
   const [dropping, setDropping] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [folded, setFoldedState] = useState<string[]>(() => JSON.parse(localStorage.getItem('dreamchop.libFolded') ?? '[]'))
@@ -42,47 +40,11 @@ export function Library() {
     localStorage.setItem('dreamchop.libFolded', JSON.stringify(v))
   }
 
-  const pick = (id: string) => set({ songId: id, kitOpen: false, selectedPad: null, editing: null, picking: null })
+  const addButton = useRef<HTMLButtonElement>(null)
+  const more = useRef<HTMLButtonElement>(null)
   const kitOpen = useStore((s) => s.kitOpen)
 
-  // Alt+Left / Alt+Right: previous / next song.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
-      if (isTyping(e.target)) return
-      const st = useStore.getState()
-      const list = st.project.songs
-      if (list.length < 2) return
-      const i = list.findIndex((s) => s.id === st.songId)
-      const next = list[(i + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length]
-      e.preventDefault()
-      st.set({ songId: next.id, kitOpen: false, selectedPad: null, editing: null, picking: null })
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
-  const closeMenu = () => {
-    setMenu(null)
-    setConfirming(false)
-  }
-
-  // Close the menu on outside click or Escape.
-  useEffect(() => {
-    if (!menu) return
-    const down = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest?.('.lib-item.on')) closeMenu()
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isTyping(e.target)) closeMenu()
-    }
-    window.addEventListener('mousedown', down)
-    window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('mousedown', down)
-      window.removeEventListener('keydown', key)
-    }
-  }, [menu])
+  const closeMenu = () => setMenu(null)
 
   const kitFiles = useRef<HTMLInputElement>(null)
   const kitFolder = useRef<HTMLInputElement>(null)
@@ -126,7 +88,8 @@ export function Library() {
     >
       <button
         className={`song-tab kit-tab ${kitOpen ? 'on' : ''}`}
-        onClick={() => set({ kitOpen: true, selectedPad: null, editing: null, picking: null })}
+        onClick={openKit}
+        aria-pressed={kitOpen}
         title="Your own pad bank: pads from any song"
       >
         <span className="kit-icon" aria-hidden>
@@ -136,27 +99,25 @@ export function Library() {
       </button>
       {section('songs', 'Songs', songs.filter((s) => !isKitSong(s) && (!s.stemOf || !songs.some((p) => p.id === s.stemOf))))}
       {section('kits', 'Drum kits', songs.filter((s) => isKitSong(s)))}
-      <div className="lib-add">
-        <button className="add" onClick={() => setAddOpen(!addOpen)} aria-expanded={addOpen} title="Add a song or a drum kit">
-          <span className="plus">+</span> Add
-        </button>
-        {addOpen && (
-          <div className="lib-add-menu" role="menu" onClick={() => setAddOpen(false)}>
-            <button role="menuitem" onClick={() => set({ adding: true, error: null })}>
-              Song
-            </button>
-            <button role="menuitem" onClick={() => newBeat(newDrumKit('kanyesoul'), 'kanyesoul')} title="A drum kit made in DreamChop, with a beat to start from">
-              New drums
-            </button>
-            <button role="menuitem" onClick={() => kitFolder.current?.click()} title="Choose a kit folder (sounds in it, or in folders like Kick, Snare, Hi Hat)">
-              Drum kit folder
-            </button>
-            <button role="menuitem" onClick={() => kitFiles.current?.click()} title="Sound files or a .zip">
-              Drum kit files / zip
-            </button>
-          </div>
-        )}
-      </div>
+      <Button ref={addButton} className="lib-add" chosen={addOpen} onClick={() => setAddOpen(!addOpen)} aria-expanded={addOpen} aria-haspopup="menu" title="Add a song or a drum kit">
+        + Add
+      </Button>
+      {addOpen && (
+        <Menu at={addButton} label="Add" onClose={() => setAddOpen(false)}>
+          {(
+            [
+              ['Song', openAdd, undefined],
+              ['New drums', () => newBeat(newDrumKit('kanyesoul'), 'kanyesoul'), 'A drum kit made in DreamChop, with a beat to start from'],
+              ['Drum kit folder', () => kitFolder.current?.click(), 'Choose a kit folder (sounds in it, or in folders like Kick, Snare, Hi Hat)'],
+              ['Drum kit files / zip', () => kitFiles.current?.click(), 'Sound files or a .zip'],
+            ] as const
+          ).map(([name, run, title]) => (
+            <MenuItem key={name} title={title} onClick={() => (setAddOpen(false), run())}>
+              {name}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
       <input
         ref={kitFiles}
         type="file"
@@ -213,28 +174,13 @@ export function Library() {
         return (
           <div key={s.id} className={`lib-item ${on ? 'on' : ''} ${stemLabel ? 'stem' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
             {renaming === s.id ? (
-              <input
-                className="lib-rename"
-                autoFocus
-                defaultValue={s.name}
-                aria-label="Song name"
-                onFocus={(e) => e.currentTarget.select()}
-                onBlur={() => setRenaming(null)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setRenaming(null)
-                  if (e.key === 'Enter') {
-                    const v = e.currentTarget.value.trim()
-                    if (v) updateSong(s.id, (x) => void (x.name = v))
-                    setRenaming(null)
-                  }
-                }}
-              />
+              <NameField className="lib-rename" label="Song name" value={s.name} onSave={(v) => updateSong(s.id, (x) => void (x.name = v))} onDone={() => setRenaming(null)} />
             ) : (
               <button
                 className={`song-tab ${on ? 'on' : ''}`}
-                onClick={() => pick(s.id)}
+                onClick={() => openSong(s.id)}
                 onDoubleClick={() => {
-                  pick(s.id)
+                  openSong(s.id)
                   setRenaming(s.id)
                 }}
                 title={s.name}
@@ -250,22 +196,15 @@ export function Library() {
               </button>
             )}
             {on && renaming !== s.id && (
-              <button
-                className={`lib-more ${menu === s.id ? 'open' : ''}`}
-                aria-label="Song menu"
-                aria-expanded={menu === s.id}
-                title="Song options"
-                onClick={() => (menu === s.id ? closeMenu() : setMenu(s.id))}
-              >
+              <Button ref={more} look="quiet" size="small" className="more" chosen={menu === s.id} aria-label="Song menu" aria-expanded={menu === s.id} aria-haspopup="dialog" title="Song menu" onClick={() => setMenu(menu === s.id ? null : s.id)}>
                 ···
-              </button>
+              </Button>
             )}
             {on && menu === s.id && (
               <SongMenu
                 song={s}
                 others={songs.filter((o) => o.id !== s.id)}
-                confirming={confirming}
-                setConfirming={setConfirming}
+                at={more}
                 onRename={() => {
                   closeMenu()
                   setRenaming(s.id)
@@ -282,18 +221,18 @@ const isKitSong = (s: Song) => !!(s.drums || s.sounds)
 const STEM_ORDER = ['drums', 'bass', 'vocals', 'other']
 const STEM_LABEL: Record<string, string> = { drums: 'Drums', bass: 'Bass', vocals: 'Vocals', other: 'Melody & rest' }
 
+const shownBpm = (s: Song) => (s.bpm == null ? null : Math.round(s.bpm * 100) / 100)
+
 function SongMenu({
   song,
   others,
-  confirming,
-  setConfirming,
+  at,
   onRename,
   onClose,
 }: {
   song: Song
   others: Song[]
-  confirming: boolean
-  setConfirming: (v: boolean) => void
+  at: React.RefObject<HTMLButtonElement | null>
   onRename: () => void
   onClose: () => void
 }) {
@@ -301,70 +240,44 @@ function SongMenu({
   const uses = useStore((s) =>
     s.project.arrangements.reduce((n, a) => n + a.clips.filter((c) => c.songId === song.id).length, 0),
   )
-  const [bpmText, setBpmText] = useState(song.bpm == null ? '' : String(Math.round(song.bpm * 100) / 100))
+  const [bpmText, setBpmText] = useState(String(shownBpm(song) ?? ''))
   const [matchTo, setMatchTo] = useState('')
 
   const commitBpm = () => {
     const t = bpmText.trim()
-    if (t === '') return updateSong(song.id, (x) => void (x.bpm = null), 'song-bpm')
+    if (t === '') return song.bpm == null ? undefined : updateSong(song.id, (x) => void (x.bpm = null))
     const n = Number(t)
     if (!Number.isFinite(n)) return setBpmText(song.bpm == null ? '' : String(song.bpm))
     const v = Math.min(240, Math.max(40, n))
     setBpmText(String(v))
-    updateSong(song.id, (x) => void (x.bpm = v), 'song-bpm')
+    if (v !== shownBpm(song)) updateSong(song.id, (x) => void (x.bpm = v))
   }
+  // Closing the menu keeps what was typed.
+  const keep = useRef(commitBpm)
+  keep.current = commitBpm
+  useEffect(() => () => keep.current(), [])
 
   const other = others.find((o) => o.id === matchTo)
   const matchBlocked = !song.key ? 'This song has no key yet' : undefined
   const canMatch = !!(other && other.key && song.key)
 
-  if (confirming) {
-    return (
-      <div className="lib-menu" role="dialog" aria-label="Remove song">
-        <div className="lib-confirm">
-          <div>
-            Remove <b>{song.name}</b>?{' '}
-            {uses > 0
-              ? `${uses} ${uses === 1 ? 'clip' : 'clips'} in the playlist ${uses === 1 ? 'uses' : 'use'} it and will be removed too.`
-              : 'No playlist clips use it.'}
-          </div>
-          <div className="lib-confirm-btns">
-            <button
-              className="danger"
-              onClick={() => {
-                onClose()
-                useStore.getState().removeSong(song.id)
-              }}
-            >
-              Remove
-            </button>
-            <button onClick={() => setConfirming(false)}>Cancel</button>
-          </div>
-        </div>
-      </div>
-    )
+  async function remove() {
+    onClose()
+    const used = uses ? ` ${uses === 1 ? 'The clip' : `The ${uses} clips`} of it in the playlist ${uses === 1 ? 'goes' : 'go'} too.` : ''
+    if (await confirm(`Delete ${song.name}?${used}`, 'Delete', true)) useStore.getState().removeSong(song.id)
   }
 
   return (
-    <div className="lib-menu" role="menu" aria-label="Song options">
+    <Menu at={at} panel label="Song menu" className="lib-menu" onClose={onClose}>
       <div className="lib-row">
         <span className="lib-label">Color</span>
-        <div className="lib-swatches">
-          {SONG_COLORS.map((c) => (
-            <button
-              key={c}
-              className={`lib-swatch ${song.color === c ? 'on' : ''}`}
-              style={{ '--c': c } as React.CSSProperties}
-              aria-label={`Color ${c}`}
-              onClick={() => updateSong(song.id, (x) => void (x.color = c))}
-            />
-          ))}
-        </div>
+        <Swatches colors={SONG_COLORS} value={song.color} onPick={(c) => updateSong(song.id, (x) => void (x.color = c))} />
       </div>
       <div className="lib-fields">
         <label className="lib-field">
           <span className="lib-label">BPM</span>
           <input
+            className="field"
             type="number"
             min={40}
             max={240}
@@ -377,7 +290,7 @@ function SongMenu({
         </label>
         <label className="lib-field">
           <span className="lib-label">Key</span>
-          <select value={song.key ?? ''} onChange={(e) => updateSong(song.id, (x) => void (x.key = e.target.value || null))}>
+          <Dropdown label="Key" value={song.key ?? ''} onChange={(e) => updateSong(song.id, (x) => void (x.key = e.target.value || null))}>
             <option value="">Unknown</option>
             {song.key && !KEYS.includes(song.key) && <option value={song.key}>{song.key}</option>}
             {KEYS.map((k) => (
@@ -385,18 +298,18 @@ function SongMenu({
                 {k}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </label>
       </div>
       <div className="lib-row">
         <span className="lib-label">Match key to…</span>
         <div className="lib-fields">
-          <select
+          <Dropdown
+            label="Song to match"
             value={matchTo}
             onChange={(e) => setMatchTo(e.target.value)}
             disabled={!others.length || !!matchBlocked}
             title={matchBlocked ?? (others.length ? undefined : 'Add another song first')}
-            aria-label="Song to match"
           >
             <option value="">Pick a song</option>
             {others.map((o) => (
@@ -405,9 +318,8 @@ function SongMenu({
                 {o.key ? ` (${o.key})` : ' (no key)'}
               </option>
             ))}
-          </select>
-          <button
-            className="lib-match-btn"
+          </Dropdown>
+          <Button
             disabled={!canMatch}
             title={
               canMatch
@@ -421,21 +333,21 @@ function SongMenu({
             }}
           >
             Match
-          </button>
+          </Button>
         </div>
       </div>
       <div className="lib-actions">
-        <button onClick={onRename}>Rename</button>
-        <button
+        <MenuItem onClick={onRename}>Rename</MenuItem>
+        <MenuItem
           onClick={() => {
             set({ editing: { level: 'song' }, selectedPad: null })
             onClose()
           }}
         >
           Song sound
-        </button>
+        </MenuItem>
         {!song.drums && (
-          <button
+          <MenuItem
             disabled={!!useStore.getState().busy}
             title="Find this song's own drum hits (from its drum stem if it has one) and make a kit of them"
             onClick={async () => {
@@ -445,9 +357,9 @@ function SongMenu({
             }}
           >
             Drum kit from song
-          </button>
+          </MenuItem>
         )}
-        {!STATIC_HOST && !song.stemOf && !song.drums && <button
+        {!STATIC_HOST && !song.stemOf && !song.drums && <MenuItem
           disabled={!!useStore.getState().busy}
           title="Split this song into drums, bass, vocals and the rest. Each part becomes its own song you can sample."
           onClick={() => {
@@ -456,8 +368,8 @@ function SongMenu({
           }}
         >
           Split into stems
-        </button>}
-        <button
+        </MenuItem>}
+        <MenuItem
           title="A second copy of this song with empty pads, to chop it another way"
           onClick={() => {
             onClose()
@@ -465,11 +377,12 @@ function SongMenu({
           }}
         >
           Copy song
-        </button>
-        <button className="danger" onClick={() => setConfirming(true)}>
-          Remove song
-        </button>
+        </MenuItem>
+        <MenuLine />
+        <MenuItem danger onClick={remove}>
+          Delete song
+        </MenuItem>
       </div>
-    </div>
+    </Menu>
   )
 }

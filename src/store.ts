@@ -163,7 +163,7 @@ function writeSectionPads(song: Draft<Song>) {
 export type ChopMode = 'even' | 'tap'
 export type Editing = { level: 'song' } | { level: 'cut'; pad: number } | { level: 'clip'; clipId: Id } | null
 
-type State = {
+export type State = {
   project: Project
   media: Record<Id, Media>
 

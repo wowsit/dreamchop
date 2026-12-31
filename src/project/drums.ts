@@ -1,3 +1,4 @@
+import { openSong } from './open'
 import { PAD_COLORS, SONG_COLORS, emptyPads, useStore, type Cut, type Hit, type Id, type Pattern, type Seq, type SeqCell, type Song } from '../store'
 import { DRUM_KINDS, MAX_LEN, SR, drumVoice, renderDrum, type DrumKind, type DrumVoice } from '../audio/drumSynth'
 import { wavBlob } from '../audio/render'
@@ -143,7 +144,7 @@ export function newDrumKit(style = 'kanyesoul', name?: string): Id {
       drums: voices,
     })
   })
-  st().set({ songId: id, kitOpen: false, selectedPad: null, editing: null, picking: null, adding: false })
+  openSong(id)
   return id
 }
 
@@ -533,7 +534,8 @@ export async function kitFromSong(songId: Id): Promise<Id | null> {
       stem: undefined,
     })
   })
-  st().set({ media: { ...st().media, [nid]: media }, songId: nid, kitOpen: false, selectedPad: null, editing: null, picking: null })
+  st().set({ media: { ...st().media, [nid]: media } })
+  openSong(nid)
   return nid
 }
 

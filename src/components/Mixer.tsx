@@ -1,7 +1,7 @@
 import { currentArrangement, useStore, type Track, type TrackFx } from '../store'
 import { useRange } from './overdrive'
 import { setTrack } from '../project/playlist'
-import { MasterPanel } from './Modules'
+import { Output } from './Output'
 import './Mixer.css'
 import { Knob as Dial } from './Knob'
 
@@ -138,7 +138,7 @@ export function Mixer() {
           <div className="mx-name">
             <span className="mx-title" title="Effects on everything you hear and export">Master</span>
           </div>
-          <MasterPanel />
+          <Output />
         </div>
       </div>
     </section>

@@ -1,0 +1,112 @@
+/* The shared parts: buttons, switches, dropdowns, fields, menus, dialogs, meters. */
+
+/* ---------- button ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h); padding: 0 10px;
+  border: 0; border-radius: var(--r-control); background: var(--quiet); color: var(--ink); font-size: var(--t-medium); font-weight: 700; white-space: nowrap;
+  transition: transform 160ms var(--ease-out), filter 120ms ease, background-color 120ms ease;
+}
+.btn:not(:disabled):hover { filter: brightness(0.95); }
+.btn:not(:disabled):active { transform: scale(0.97); }
+.btn.small { height: var(--h-small); padding: 0 8px; font-size: var(--t); }
+.btn.large { height: var(--h-large); padding: 0 14px; }
+.btn.main { background: var(--ink); color: var(--paper); }
+.btn.quiet { background: none; }
+.btn.danger { background: none; color: var(--danger); }
+.btn:is(.quiet, .danger):not(:disabled):hover { background: var(--quiet); filter: none; }
+.btn.danger.sure { background: var(--danger); color: var(--paper); }
+.btn.only-icon { width: var(--h); padding: 0; flex: none; }
+.btn.only-icon.small { width: var(--h-small); }
+.btn.only-icon.large { width: var(--h-large); }
+/* On: running or switched on. Chosen: this one is picked, or its menu is open. */
+.btn.on { background: var(--live); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.btn.chosen, .btn.chosen:not(:disabled):hover { background: var(--ink); color: var(--paper); }
+.btn.ms { width: 28px; padding: 0; }
+button:disabled { cursor: default; opacity: 0.4; }
+
+/* ---------- a few choices ---------- */
+.segmented { display: inline-flex; padding: 2px; border-radius: var(--r-control); background: var(--quiet); }
+.segmented button { height: var(--h-small); padding: 0 10px; border: 0; border-radius: var(--r-clip); background: none; color: var(--ink); font-weight: 700; font-size: var(--t); white-space: nowrap; }
+.segmented button:not(:disabled, .chosen):hover { background: var(--quiet); }
+.segmented button.chosen { background: var(--ink); color: var(--paper); }
+
+/* ---------- on or off ---------- */
+.switch {
+  position: relative; flex: none; width: 36px; height: 20px; padding: 0; border: 1.5px solid var(--ink); border-radius: 10px;
+  background: var(--track); transition: background-color 180ms ease;
+}
+.switch span { position: absolute; top: 1.5px; left: 1.5px; width: 14px; height: 14px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--paper); box-sizing: border-box; transition: transform 160ms var(--ease-out); }
+.switch.on { background: var(--live); }
+.switch.on span { transform: translateX(16px); }
+.toggle-row { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t); font-weight: 700; cursor: pointer; }
+.toggle-row:has(:disabled) { cursor: default; opacity: 0.4; }
+.toggle-row:has(:disabled) .switch { opacity: 1; }
+
+/* ---------- dropdown and text fields ---------- */
+.dropdown {
+  height: var(--h); min-width: 0; max-width: 100%; padding: 0 6px; border: 0; border-radius: var(--r-control);
+  background: var(--quiet); color: var(--ink); font-size: var(--t); font-weight: 700; cursor: pointer;
+}
+.dropdown:not(:disabled):hover { background: var(--tint); }
+.dropdown:disabled { cursor: default; opacity: 0.4; }
+.dropdown option, .dropdown optgroup { background: var(--paper); color: var(--ink); }
+.field {
+  height: var(--h-large); min-width: 0; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: var(--r-card);
+  background: var(--paper); font-weight: 500; outline: none;
+}
+.field:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.field::placeholder { color: var(--ink-2); }
+.name-field { min-width: 0; height: var(--h-small); padding: 0 6px; border: 1.5px solid var(--ink); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font-weight: 700; outline: none; }
+.name-field:focus { border-color: var(--accent); }
+:is(button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.menu-box, .dialog):focus-visible { outline: none; }
+
+/* ---------- colors ---------- */
+.swatches { display: grid; grid-template-columns: repeat(8, 16px); gap: 5px; }
+.swatches button { width: 16px; height: 16px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-clip); }
+.swatches button.chosen { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* ---------- menu ---------- */
+.menu-box {
+  position: fixed; z-index: var(--z-menu); min-width: 180px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 4px;
+  border: 2px solid var(--ink); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--shadow-menu); font-size: var(--t-medium);
+}
+.menu-box.panel-menu { display: grid; gap: 10px; padding: 12px; }
+.menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; height: var(--h); padding: 0 10px;
+  border: 0; border-radius: var(--r-control); background: none; color: var(--ink); font-weight: 700; text-align: left; white-space: nowrap;
+}
+.menu-item:not(:disabled):is(:hover, :focus-visible) { background: var(--tint); outline: none; }
+.menu-item.chosen { background: var(--ink); color: var(--paper); }
+.menu-item.danger { color: var(--danger); }
+.menu-item kbd { padding: 0; border: 0; background: none; font-size: var(--t-small); font-weight: 500; color: var(--ink-2); }
+.menu-line { height: 1px; margin: 4px 2px; background: var(--line); }
+.menu-box > .swatches { padding: 6px 10px; }
+
+/* ---------- dialog ---------- */
+.backdrop { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: 16px; background: var(--dim); animation: ui-fade 120ms ease-out; }
+.backdrop.top { z-index: var(--z-ask); }
+@keyframes ui-fade { from { opacity: 0; } }
+.dialog {
+  display: flex; flex-direction: column; min-width: 0; max-width: 100%; max-height: 100%; overflow: hidden;
+  border: 2px solid var(--ink); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-high);
+}
+.dialog-head { cursor: default; gap: 6px; }
+.dialog.ask { width: min(380px, 100%); }
+.dialog.ask form { display: grid; gap: 14px; padding: 16px; }
+.ask-row, .confirm-row { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* ---------- level ---------- */
+.level { display: grid; justify-items: center; gap: 6px; }
+.level-bars { display: flex; gap: 3px; height: 64px; }
+.level-bar { position: relative; width: 10px; height: 100%; border-radius: 2px; overflow: hidden; background: var(--well); }
+.level-bar i { position: absolute; inset: 0; background: linear-gradient(var(--hot) 41%, var(--live) 41%); clip-path: inset(calc(100% - var(--level, 0%)) 0 0); }
+.level-light { width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid var(--ink); border-radius: 50%; transition: background-color 180ms ease; }
+.level-light.on { background: var(--danger); }
+
+/* ---------- upright fader ---------- */
+.fader-input { writing-mode: vertical-lr; direction: rtl; width: 24px; height: 110px; margin: 0; accent-color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .switch, .switch span, .backdrop { transition: none; animation: none; }
+}

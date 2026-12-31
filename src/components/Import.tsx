@@ -4,7 +4,9 @@ import { fetchFromLink } from '../platform/downloader'
 import { fileTypes } from '../platform/files'
 import { STATIC_HOST } from '../platform/hosting'
 import { importSong } from '../audio/load'
-import { Icon } from './Deck'
+import { newBeat, newDrumKit } from '../project/drums'
+import { Icon } from '../ui/icons'
+import { Button } from '../ui/parts'
 import './Import.css'
 
 /** The only thing on screen at the start: bring in a song. */
@@ -62,7 +64,7 @@ export function Import() {
             onChange={(e) => setLink(e.target.value)}
             disabled={!!busy}
           />
-          <button className={`btn solid load-btn ${busy ? 'loading' : ''}`} disabled={!!busy || !link.trim()} aria-busy={!!busy}>
+          <Button type="submit" look="main" className={`load-btn ${busy ? 'loading' : ''}`} disabled={!!busy || !link.trim()} aria-busy={!!busy}>
             {busy ? (
               <>
                 <span className="load-fill" style={{ transform: `scaleX(${progress / 100})` }} />
@@ -73,7 +75,7 @@ export function Import() {
             ) : (
               'Load'
             )}
-          </button>
+          </Button>
         </form>}
         <button type="button" className="import-drop" onClick={() => file.current?.click()} disabled={!!busy} title="Drop an audio or video file here, or click to choose one" aria-label="Choose a file">
           <Icon d="M8 10V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10" size={22} />
@@ -81,11 +83,16 @@ export function Import() {
           <span>{STATIC_HOST && busy ? `${busy.replace(/…$/, '')} ${Math.floor(progress)}%` : 'Choose a file'}</span>
         </button>
         {error && <p className="error">{error}</p>}
-        {hasSongs && (
-          <button className="btn import-back" onClick={() => set({ adding: false, error: null })}>
-            Back
-          </button>
-        )}
+        <div className="import-foot">
+          <Button size="large" disabled={!!busy} onClick={() => newBeat(newDrumKit('kanyesoul'), 'kanyesoul')} title="A drum kit made in DreamChop, with a beat to start from">
+            New drums
+          </Button>
+          {hasSongs && (
+            <Button look="quiet" size="large" onClick={() => set({ adding: false, error: null })}>
+              Back
+            </Button>
+          )}
+        </div>
         <input
           ref={file}
           type="file"

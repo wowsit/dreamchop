@@ -12,7 +12,7 @@ function now() {
 import { maxPps, wheelZoom } from '../audio/wheelZoom'
 import { equalCuts, snapCut } from '../audio/onsets'
 import { zoneWave } from '../ui/wave'
-import { Icon } from './Deck'
+import { Icon, PauseIcon, PlayIcon } from '../ui/icons'
 import './Waveform.css'
 
 /** Are these the section's equal parts, untouched? Then they stay equal when the section changes. */
@@ -383,19 +383,3 @@ export function Waveform() {
     </section>
   )
 }
-
-export const PlayIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-    <path d="M2 1.2v9.6L10.4 6z" fill="currentColor" />
-  </svg>
-)
-export const PauseIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-    <path d="M2 1h3v10H2zM7 1h3v10H7z" fill="currentColor" />
-  </svg>
-)
-export const StopIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-    <path d="M2 2h8v8H2z" fill="currentColor" />
-  </svg>
-)

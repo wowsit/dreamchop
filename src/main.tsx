@@ -4,11 +4,13 @@ import App from './App'
 import './styles.css'
 import { restore, startAutosave } from './project/persist'
 import { startDrumSync } from './project/drums'
+import { startLayouts } from './ui/layouts'
 import './audio/automation'
 
 restore().finally(() => {
   startAutosave()
   startDrumSync()
+  startLayouts()
 })
 
 createRoot(document.getElementById('root')!).render(

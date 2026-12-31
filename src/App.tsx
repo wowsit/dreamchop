@@ -5,6 +5,9 @@ import { KitChooser, KitInspector } from './components/Kit'
 import { PatternStrip } from './components/Pattern'
 import { TakeEditor } from './components/TakeEditor'
 import { Suspense, lazy, useEffect } from 'react'
+import { AskHost } from './ui/Dialog'
+import { isTyping, useKeys } from './ui/keys'
+import { stepSong } from './project/open'
 import { currentArrangement, padForKey, useStore } from './store'
 import { TopBar } from './components/TopBar'
 import { Import } from './components/Import'
@@ -12,7 +15,7 @@ import { Waveform } from './components/Waveform'
 import { PadInspector, Pads, pressPad, releasePad } from './components/Pads'
 import './components/Picker.css'
 import { Library } from './components/Library'
-import { MasterPanel } from './components/Modules'
+import { Output } from './components/Output'
 import { ClipInspector, Playlist } from './components/Playlist'
 import './components/Mixer.css'
 import './components/Automation.css'
@@ -21,7 +24,6 @@ import { livePosition, togglePlaylist } from './audio/transport'
 import { toggleRecording } from './audio/recorder'
 import './components/ChopWindow.css'
 import { Deck } from './components/Deck'
-import './components/DreamDeck.css'
 import { CLIP_WIN, PIANO_WIN, isOpen, useDeck } from './ui/deck'
 import './components/PianoRoll.css'
 
@@ -44,13 +46,6 @@ function preloadWindows() {
   else setTimeout(go, 1500)
 }
 
-const typing = (el: EventTarget | null) => {
-  const e = el as HTMLInputElement | null
-  if (!e) return false
-  if (e.isContentEditable) return true
-  return (e.tagName === 'INPUT' && e.type !== 'range' && e.type !== 'checkbox') || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT'
-}
-
 export default function App() {
   const hasSongs = useStore((s) => s.project.songs.length > 0)
   const isKit = useStore((s) => !!s.project.songs.find((x) => x.id === s.songId)?.drums)
@@ -62,70 +57,52 @@ export default function App() {
 
   useEffect(preloadWindows, [])
 
-  // Pad keys play pads (key up = let go, for gate mode). Ctrl+Z / Ctrl+Shift+Z undo and redo.
+  // The app's own keys (the list is in ui/actions.ts). Undo also works while a song is being added.
+  const at = () => pl.snap(livePosition())
+  const selected = () => useStore.getState().selectedClips
+  /** Not while a song is being added. */
+  const go = (f: (e: KeyboardEvent) => unknown) => (e: KeyboardEvent) => (useStore.getState().adding ? false : f(e))
+  useKeys(
+    'app',
+    {
+      'app.undo': () => useStore.getState().undo(),
+      'app.redo': () => useStore.getState().redo(),
+      'app.play': go(() => void togglePlaylist()),
+      'app.record': go(() => void toggleRecording()),
+      'app.prevSong': () => stepSong(-1),
+      'app.nextSong': () => stepSong(1),
+      'app.close': go((e) => {
+        if (isTyping(e.target)) return false
+        const st = useStore.getState()
+        st.set({ selectedClips: [], editing: st.editing?.level === 'clip' ? null : st.editing })
+      }),
+      'playlist.marker': go(() => pl.addMarker(at())),
+      // Split at the playhead: the selected clips, or every clip under it.
+      'playlist.split': go(() => {
+        const under = currentArrangement(useStore.getState()).clips.filter((c) => c.start < at() && at() < c.start + c.length).map((c) => c.id)
+        pl.splitClips(selected().length ? selected() : under, at())
+      }),
+      // No time selection, so nothing loops.
+      'playlist.loopOff': go(() => pl.setLoop({ on: false })),
+      'playlist.duplicate': go(() => pl.duplicateClips(selected())),
+      'playlist.copy': go(() => (selected().length ? pl.copyClips(selected()) : false)),
+      'playlist.paste': go(() => (pl.hasClipboard() ? pl.pasteClips(at()) : false)),
+      'playlist.all': go(() => useStore.getState().set({ selectedClips: currentArrangement(useStore.getState()).clips.map((c) => c.id) })),
+      'playlist.delete': go(() => (selected().length ? pl.deleteClips(selected()) : false)),
+    },
+    {
+      // Pad keys play pads (key up = let go, for gate mode).
+      other: (e) => {
+        const st = useStore.getState()
+        if (st.adding || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (!st.songId && !st.kitOpen)) return false
+        const i = padForKey(st.options.layout, e.key)
+        if (i < 0) return false
+        pressPad(i)
+        return true
+      },
+    },
+  )
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target)) return
-      const st = useStore.getState()
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault()
-        return e.shiftKey ? st.redo() : st.undo()
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault()
-        return st.redo()
-      }
-      if (st.picking !== null || st.adding) return
-      const ctrl = e.ctrlKey || e.metaKey
-      const k = e.key.toLowerCase()
-      // Playlist shortcuts.
-      if (e.shiftKey && !ctrl && k === 'r' && !e.repeat) {
-        e.preventDefault()
-        return void toggleRecording()
-      }
-      if (e.code === 'Space' && !e.repeat) {
-        e.preventDefault()
-        return void togglePlaylist()
-      }
-      if (e.altKey && k === 't') {
-        e.preventDefault()
-        return pl.addMarker(pl.snap(livePosition()))
-      }
-      if (ctrl && k === 'e') {
-        // Split at the playhead: the selected clips, or every clip under it.
-        e.preventDefault()
-        const at = pl.snap(livePosition())
-        const under = currentArrangement(st).clips.filter((c) => c.start < at && at < c.start + c.length).map((c) => c.id)
-        return void pl.splitClips(st.selectedClips.length ? st.selectedClips : under, at)
-      }
-      // Ctrl+D (like FL Studio): no time selection, so nothing loops.
-      if (ctrl && k === 'd') {
-        e.preventDefault()
-        return pl.setLoop({ on: false })
-      }
-      if (ctrl && k === 'b') {
-        e.preventDefault()
-        return pl.duplicateClips(st.selectedClips)
-      }
-      if (ctrl && k === 'c' && st.selectedClips.length) return pl.copyClips(st.selectedClips)
-      if (ctrl && k === 'v' && pl.hasClipboard()) {
-        e.preventDefault()
-        return pl.pasteClips(pl.snap(livePosition()))
-      }
-      if (ctrl && k === 'a') {
-        e.preventDefault()
-        return st.set({ selectedClips: currentArrangement(st).clips.map((c) => c.id) })
-      }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && st.selectedClips.length) {
-        e.preventDefault()
-        return pl.deleteClips(st.selectedClips)
-      }
-      if (e.key === 'Escape') return st.set({ selectedClips: [], editing: st.editing?.level === 'clip' ? null : st.editing })
-      if (e.repeat || ctrl || e.metaKey || e.altKey) return
-      if (!st.songId && !st.kitOpen) return
-      const i = padForKey(st.options.layout, e.key)
-      if (i >= 0) pressPad(i)
-    }
     const onUp = (e: KeyboardEvent) => {
       const st = useStore.getState()
       const i = padForKey(st.options.layout, e.key)
@@ -135,16 +112,14 @@ export default function App() {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null
       if (e.button !== 0 || !t?.closest) return
-      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .dd-head, .dd-rs, .topdeck, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .pl-menu, .piano-roll')) return
+      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .dd-head, .dd-rs, .topdeck, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .piano-roll')) return
       stopAllPads()
       backgroundPause()
     }
     window.addEventListener('pointerdown', onDown)
-    window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onUp)
     return () => {
       window.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onUp)
     }
   }, [])
@@ -226,7 +201,7 @@ export default function App() {
       case 'output':
         return (
           <section className="panel">
-            <MasterPanel />
+            <Output />
           </section>
         )
     }
@@ -258,6 +233,7 @@ export default function App() {
         </Suspense>
       )}
       <KitChooser />
+      <AskHost />
     </div>
   )
 }

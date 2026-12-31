@@ -1,0 +1,71 @@
+/* Every color, size and layer of DreamChop. Other files only use these. */
+:root {
+  /* Dream Deck: pale pink and lavender, dark purple ink, one mint light (only for on or playing). */
+  --bg: #CDBDEB;
+  --surface: #FDF1F7;
+  --line: #CDB8E6;
+  --line-strong: #A58FCB;
+  --ink: #3A2A5E;
+  --ink-2: #5E4A86;
+  --accent: #6B4FB0;
+  --danger: #A81E4C;
+  --paper: #FFF7FB;
+  --bar: #F8E1EE;
+  --head: #E3D3F2;
+  --tint: #EBDDF5;
+  --pads: #DCCCF2;
+  --empty: #E6D9F5;
+  --quiet: #3A2A5E17;
+  --track: #D9BFE0;
+  --live: #6FE3C8;
+  --drop: #1D9E86;
+  --well: #2C1F4D;
+  --well-line: #5B4789;
+  --well-text: #F9CFE6;
+  --well-label: #BBA6DE;
+  --hot: #F9CDB0;
+  --grid-bar: #B9A2DB;
+  --grid-beat: #E2D2F1;
+  --grid-fine: #F0E5F8;
+  --dot: #A88FD0;
+  --white: #FFFFFF;
+  /* The two colored buttons of a window, the edges of a part, the repeat point, recording. */
+  --light-close: #F3AFD2;
+  --light-fill: #C6B5F3;
+  --start: #1D9E86;
+  --end: #D85A30;
+  --marker: #D79A4A;
+  --record: #E0475B;
+  --recording: #F7A99B;
+  /* Shadows and what dims the page behind a dialog. */
+  --dim: #3A2A5E59;
+  --shadow-low: 0 3px 0 #3A2A5E1F;
+  --shadow-menu: 0 12px 28px #3A2A5E40;
+  --shadow-high: 0 22px 40px #3A2A5E59;
+  --font: 'Orbitron', 'M PLUS Rounded 1c', system-ui, sans-serif;
+  --font-lcd: 'Orbitron', 'M PLUS Rounded 1c', ui-monospace, monospace;
+  /* Corners: clips and other small marks, controls, cards, windows. */
+  --r-clip: 4px;
+  --r-control: 6px;
+  --r-card: 8px;
+  --r: 14px;
+  /* Text: tiny (inside clips), small, normal, medium, title, large. */
+  --t-tiny: 10px;
+  --t-small: 11px;
+  --t: 12px;
+  --t-medium: 13px;
+  --t-title: 14px;
+  --t-large: 22px;
+  /* Heights of buttons and fields. */
+  --h-small: 24px;
+  --h: 28px;
+  --h-large: 36px;
+  /* What lies above what. Inside a window use 0 to 9. */
+  --z-lifted: 20;
+  --z-float: 30;
+  --z-dialog: 50;
+  --z-menu: 60;
+  --z-ask: 70;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+}

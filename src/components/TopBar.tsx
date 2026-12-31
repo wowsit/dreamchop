@@ -5,41 +5,33 @@ import { encodeMp3Async, renderMix, renderStems, withBusy } from '../audio/expor
 import { download, wavBlob } from '../audio/render'
 import { renderForExport } from '../audio/renderSound'
 import { padSound } from '../project/sound'
-import { Options } from './Options'
+import { Settings } from './Settings'
 import { exportProject, openProject } from '../project/projectFile'
 import { livePosition, togglePlaylist } from '../audio/transport'
 import { peekMaster } from '../audio/engine'
 import { setLoop, songEnd } from '../project/playlist'
 import { beatToBar, beatsPerBar } from '../project/sound'
 import { RecordControls } from './Record'
-import { Knob } from './Knob'
+import { ValueControl } from '../ui/ValueControl'
+import { Button, Meter } from '../ui/parts'
+import { Menu, MenuItem } from '../ui/Menu'
+import { confirm } from '../ui/Dialog'
+import { PlayIcon, StopIcon } from '../ui/icons'
+import { tip } from '../ui/actions'
+import { db } from '../ui/format'
+import { openAdd, openKit, openSong } from '../project/open'
+import { newBeat, newDrumKit } from '../project/drums'
+import './TopBar.css'
 import { useDeck } from '../ui/deck'
-import { Icon, WindowList } from './Deck'
-
-/** A menu that closes on an outside click or Escape. */
-function useMenu() {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('pointerdown', close)
-    window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('pointerdown', close)
-      window.removeEventListener('keydown', key)
-    }
-  }, [open])
-  return { open, setOpen, ref }
-}
+import { WindowList } from './Deck'
 
 function ExportMenu() {
   const song = useSong()
   const advanced = useStore((s) => s.options.advanced)
   const hasClips = useStore((s) => currentArrangement(s).clips.length > 0)
   const loopOn = useStore((s) => currentArrangement(s).loop.on)
-  const { open, setOpen, ref } = useMenu()
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   const baseName = () => useStore.getState().project.songs[0]?.name ?? 'DreamChop'
   const empty = hasClips ? undefined : 'Put something in the playlist first'
 
@@ -73,35 +65,21 @@ function ExportMenu() {
     })
   }
   return (
-    <div className="menu" ref={ref}>
-      <button className="btn solid tb-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
+    <>
+      <Button ref={button} look="main" size="large" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
         Export
-      </button>
+      </Button>
       {open && (
-        <div className="menu-list">
-          <button onClick={() => exportSong('wav')} disabled={!hasClips} title={empty}>
-            Song (.wav)
-          </button>
-          <button onClick={() => exportSong('mp3')} disabled={!hasClips} title={empty}>
-            Song (.mp3)
-          </button>
-          {loopOn && (
-            <button onClick={() => exportSong('loop')} disabled={!hasClips} title={empty}>
-              Loop only (.wav)
-            </button>
-          )}
-          {advanced && (
-            <button onClick={exportStems} disabled={!hasClips} title={empty}>
-              Stems, one per track (.wav)
-            </button>
-          )}
-          {song && <button onClick={exportChops}>This song's pads (.wav)</button>}
-          <button onClick={() => (setOpen(false), withBusy(exportProject))} title="Everything in one file to send to someone">
-            Whole project (.dreamchop)
-          </button>
-        </div>
+        <Menu at={button} right label="Export" onClose={() => setOpen(false)}>
+          <MenuItem onClick={() => exportSong('wav')} disabled={!hasClips} title={empty}>Song (.wav)</MenuItem>
+          <MenuItem onClick={() => exportSong('mp3')} disabled={!hasClips} title={empty}>Song (.mp3)</MenuItem>
+          {loopOn && <MenuItem onClick={() => exportSong('loop')} disabled={!hasClips} title={empty}>Loop only (.wav)</MenuItem>}
+          {advanced && <MenuItem onClick={exportStems} disabled={!hasClips} title={empty}>Stems, one per track (.wav)</MenuItem>}
+          {song && <MenuItem onClick={exportChops}>This song's pads (.wav)</MenuItem>}
+          <MenuItem onClick={() => (setOpen(false), withBusy(exportProject))} title="Everything in one file to send to someone">Whole project (.dreamchop)</MenuItem>
+        </Menu>
       )}
-    </div>
+    </>
   )
 }
 
@@ -110,9 +88,9 @@ function OpenButton() {
   const hasSongs = useStore((s) => s.project.songs.length > 0)
   return (
     <>
-      <button className="btn ghost tb-btn" onClick={() => input.current?.click()} title="Open a project file (.dreamchop) someone sent you">
+      <Button look="quiet" size="large" onClick={() => input.current?.click()} title="Open a project file (.dreamchop) someone sent you">
         Open
-      </button>
+      </Button>
       <input
         ref={input}
         type="file"
@@ -122,7 +100,7 @@ function OpenButton() {
           const f = e.target.files?.[0]
           e.target.value = ''
           if (!f) return
-          if (hasSongs && !window.confirm('Open this project? It replaces the project you have open now.')) return
+          if (hasSongs && !(await confirm('Replace the project that is open now?', 'Open'))) return
           useStore.getState().set({ busy: 'Opening project…', error: null })
           try {
             await openProject(f)
@@ -138,14 +116,15 @@ function OpenButton() {
 }
 
 function WindowsMenu({ available }: { available: (id: string) => boolean }) {
-  const { open, setOpen, ref } = useMenu()
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   return (
-    <div className="menu" ref={ref}>
-      <button className={`btn ghost tb-btn ${open ? 'chosen' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title="Open a window, or put them all back">
+    <>
+      <Button ref={button} look="quiet" size="large" chosen={open} onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" title="Open a window, or put them all back">
         Windows
-      </button>
+      </Button>
       {open && (
-        <div className="menu-list tb-windows">
+        <Menu at={button} right label="Windows" className="tb-windows" onClose={() => setOpen(false)}>
           <WindowList
             available={available}
             onPick={(id) => {
@@ -156,38 +135,40 @@ function WindowsMenu({ available }: { available: (id: string) => boolean }) {
             }}
           />
           <div className="tb-windows-foot">
-            <button className="btn small" onClick={() => (useDeck.getState().reset(), setOpen(false))} title="Put every window back where it was at the start">
+            <Button onClick={() => (useDeck.getState().reset(), setOpen(false))} title="Put every window back where it was at the start">
               Reset layout
-            </button>
+            </Button>
           </div>
-        </div>
+        </Menu>
       )}
-    </div>
+    </>
   )
 }
 
-/** Song tabs: the kit, then every song. */
+/** Song tabs: the kit, then every song and drum kit, then the buttons for a new one. */
 function Tabs() {
   const songs = useStore((s) => s.project.songs)
-  const songId = useStore((s) => s.songId)
-  const kitOpen = useStore((s) => s.kitOpen)
-  const hasKit = useStore((s) => !!s.project.kit)
-  const set = useStore((s) => s.set)
-  const pick = (id: string) => set({ songId: id, kitOpen: false, selectedPad: null, editing: null, picking: null })
+  const adding = useStore((s) => s.adding)
+  const songId = useStore((s) => (s.adding || s.kitOpen ? null : s.songId))
+  const kitOpen = useStore((s) => s.kitOpen && !s.adding)
   return (
     <>
-      {hasKit && (
-        <button className={`tb-tab kit ${kitOpen ? 'on' : ''}`} onClick={() => set({ kitOpen: true, selectedPad: null, editing: null, picking: null })} title="Your own pad bank: pads from any song">
-          Kit
-        </button>
-      )}
-    <nav className="tb-tabs" aria-label="Songs">
-      {songs.map((s) => (
-        <button key={s.id} className={`tb-tab ${!kitOpen && s.id === songId ? 'on' : ''}`} onClick={() => pick(s.id)} title={s.name}>
-          {s.name.split(' - ')[0]}
-        </button>
-      ))}
-    </nav>
+      <button className={`tb-tab kit ${kitOpen ? 'chosen' : ''}`} aria-pressed={kitOpen} onClick={openKit} title="Your own pad bank: pads from any song">
+        Kit
+      </button>
+      <nav className="tb-tabs" aria-label="Songs">
+        {songs.map((s) => (
+          <button key={s.id} className={`tb-tab ${s.id === songId ? 'chosen' : ''}`} aria-pressed={s.id === songId} onClick={() => openSong(s.id)} title={s.name}>
+            {s.name.split(' - ')[0]}
+          </button>
+        ))}
+      </nav>
+      <Button look="quiet" size="large" chosen={adding} onClick={openAdd} title="Add a song">
+        + Song
+      </Button>
+      <Button look="quiet" size="large" onClick={() => newBeat(newDrumKit('kanyesoul'), 'kanyesoul')} title="New drums: a drum kit with a beat to start from">
+        + Drums
+      </Button>
     </>
   )
 }
@@ -272,22 +253,13 @@ function Display() {
   )
 }
 
-function OutputControl() {
+const outputLevel = () => peekMaster()?.level() ?? [-Infinity, -Infinity]
+/** How loud everything is, and its level. Also in the Output window and the mixer. */
+export function OutputVolume({ light }: { light?: boolean }) {
   const vol = useStore((s) => s.project.master.volume)
-  const bars = useRef<(HTMLElement | null)[]>([])
-  useEffect(() => {
-    let raf = 0
-    const tick = () => {
-      const lv = peekMaster()?.level() ?? [-Infinity, -Infinity]
-      lv.forEach((db, i) => bars.current[i]?.style.setProperty('--level', `${Math.max(0, Math.min(1, (db + 48) / 48)) * 100}%`))
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [])
   return (
-    <div className="tb-output">
-      <Knob
+    <>
+      <ValueControl
         label="Output"
         size={56}
         value={vol}
@@ -295,19 +267,13 @@ function OutputControl() {
         max={6}
         step={0.5}
         def={0}
-        format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`}
+        over
+        format={db}
         onChange={(v) => useStore.getState().update((p) => void (p.master.volume = v), 'master-volume')}
-        onCommit={() => useStore.getState().endGesture()}
         title="How loud everything is"
       />
-      <div className="tb-meters" title="How loud it is right now">
-        {[0, 1].map((i) => (
-          <span key={i} className="dd-meter" ref={(el) => void (bars.current[i] = el)}>
-            <i />
-          </span>
-        ))}
-      </div>
-    </div>
+      <Meter read={outputLevel} light={light} title={light ? 'How loud it is right now. If the light turns red, turn the volume down a little.' : undefined} />
+    </>
   )
 }
 
@@ -335,47 +301,38 @@ export function TopBar({ available = () => true }: { available?: (id: string) =>
       <div className="tb-row">
         <span className="wordmark">DreamChop</span>
         {hasSongs && <Tabs />}
-        {hasSongs && (
-          <button className="btn ghost tb-btn" onClick={() => useStore.getState().set({ adding: true, error: null })} title="Add a song or a drum kit">
-            + Add song
-          </button>
-        )}
         <span className="spacer" />
         {hasSongs && (
           <>
-            <button className="btn ghost tb-btn" onClick={() => useStore.getState().undo()} disabled={!canUndo} title="Undo (Ctrl+Z)">
+            <Button look="quiet" size="large" onClick={() => useStore.getState().undo()} disabled={!canUndo} title={tip('Undo', 'app.undo')}>
               Undo
-            </button>
-            <button className="btn ghost tb-btn" onClick={() => useStore.getState().redo()} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
+            </Button>
+            <Button look="quiet" size="large" onClick={() => useStore.getState().redo()} disabled={!canRedo} title={tip('Redo', 'app.redo')}>
               Redo
-            </button>
-            <button className={`btn ghost tb-btn ${locked ? 'chosen' : ''}`} onClick={() => useDeck.getState().setLocked(!locked)} aria-pressed={locked} title={locked ? 'Windows are locked. Click to move and resize them again' : 'Lock the windows where they are'}>
+            </Button>
+            <Button look="quiet" size="large" chosen={locked} onClick={() => useDeck.getState().setLocked(!locked)} title={locked ? 'Windows are locked. Click to move and resize them again' : 'Lock the windows where they are'}>
               Lock
-            </button>
+            </Button>
             <WindowsMenu available={available} />
           </>
         )}
         <OpenButton />
-        <Options />
+        <Settings />
         {hasSongs && <ExportMenu />}
       </div>
       {hasSongs && (
         <div className="tb-row tb-main">
           <Display />
-          <button className={`tb-play ${playing ? 'on' : ''}`} onClick={() => togglePlaylist()} aria-pressed={playing} aria-label={playing ? 'Stop' : 'Play'} title={playing ? 'Stop (Space)' : 'Play (Space)'}>
-            {playing ? (
-              <Icon d="M4 4h8v8H4z" size={26} />
-            ) : (
-              <svg width="26" height="26" viewBox="0 0 34 34" aria-hidden="true">
-                <path d="M9 3L30 17L9 31Z" fill="currentColor" />
-              </svg>
-            )}
+          <button className={`tb-play ${playing ? 'on' : ''}`} onClick={() => togglePlaylist()} aria-pressed={playing} aria-label={playing ? 'Stop' : 'Play'} title={tip(playing ? 'Stop' : 'Play', 'app.play')}>
+            {playing ? <StopIcon size={24} /> : <PlayIcon size={24} />}
           </button>
-          <button className={`btn tb-loop ${loop.on ? 'on' : ''}`} onClick={toggleLoop} aria-pressed={loop.on} title="Loop the selected time in the playlist">
+          <Button size="large" on={loop.on} onClick={toggleLoop} title="Loop the selected time in the playlist">
             Loop
-          </button>
-          <RecordControls />
-          <OutputControl />
+          </Button>
+          <RecordControls named />
+          <div className="tb-output">
+            <OutputVolume />
+          </div>
         </div>
       )}
     </header>

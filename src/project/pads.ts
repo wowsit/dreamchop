@@ -1,3 +1,4 @@
+import { openSong } from './open'
 import type { Joined, JoinedPart } from './types'
 import { chopEvents } from './chop'
 import { KIT_ID, SONG_COLORS, currentArrangement, useStore, type Clip, type Cut, type Id, type SoundPatch } from '../store'
@@ -160,6 +161,7 @@ export function copySong(id: Id): Id | null {
       sectionCuts: [],
     })
   })
-  st().set({ media: { ...st().media, [nid]: media }, songId: nid, kitOpen: false, selectedPad: null, editing: null, picking: null })
+  st().set({ media: { ...st().media, [nid]: media } })
+  openSong(nid)
   return nid
 }

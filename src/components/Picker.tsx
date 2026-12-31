@@ -7,7 +7,7 @@ type Chop = { start: number; end: number }
 import { detectHits, snapCut } from '../audio/onsets'
 import { hit } from '../audio/engine'
 import { FINE_PX_PER_SEC, wheelZoom } from '../audio/wheelZoom'
-import { PauseIcon, PlayIcon } from './Waveform'
+import { PauseIcon, PlayIcon } from '../ui/icons'
 import * as Tone from 'tone'
 import { combine, secondsToBeats, soundSeconds } from '../project/sound'
 import { renderSound } from '../audio/renderSound'

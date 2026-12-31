@@ -1,14 +1,9 @@
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
+import { CloseLight } from '../ui/parts'
+import { Icon } from '../ui/icons'
+import './Window.css'
 import { GAP, WINDOWS, half, isOpen, resizeSide, useDeck, winDef, type Float, type Group, type Rect, type Side, type WinDef } from '../ui/deck'
-
-export function Icon({ d, size = 16 }: { d: string; size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  )
-}
 
 const GROUPS: Group[] = ['Play', 'Arrange', 'Sound']
 
@@ -240,15 +235,8 @@ function Window({ def, children, fixed, floating, pinned = false, onClose }: { d
         onPointerDown={(e) => !(e.target as HTMLElement).closest('button, input, select, textarea, [contenteditable]') && grab(e)}
         onDoubleClick={(e) => !(e.target as HTMLElement).closest('button, input, select, textarea, [contenteditable]') && !fixed && useDeck.getState().toggleFull(def.id)}
       >
-        {fixed && onClose && <button className="dd-light" onClick={onClose} aria-label={`Close ${def.title}`} title="Close">
-            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          </button>
-        }
-        {!fixed && !allLocked && (
-          <button className="dd-light" onClick={() => glide(() => useDeck.getState().close(def.id))} aria-label={`Close ${def.title}`} title="Close">
-            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          </button>
-        )}
+        {fixed && onClose && <CloseLight onClick={onClose} />}
+        {!fixed && !allLocked && <CloseLight onClick={() => glide(() => useDeck.getState().close(def.id))} />}
         {!fixed && (
           <button className="dd-light fill" onClick={() => useDeck.getState().toggleFull(def.id)} aria-pressed={full} aria-label={`Fill the screen with ${def.title}`} title={full ? 'Back to the layout' : 'Fill the screen'}>
             <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4V2h2M6 2h2v2M8 6v2H6M4 8H2V6" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>

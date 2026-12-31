@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_OPTIONS, PAD_KEYS, useStore, type Options as Opts } from '../store'
 import { storage } from '../platform/storage'
 import { STATIC_HOST, isHtml, service } from '../platform/hosting'
+import { ACTIONS, SHORTCUT_GROUPS, keysOf } from '../ui/actions'
+import { Dialog } from '../ui/Dialog'
+import { Button, ConfirmButton, Segmented, Toggle } from '../ui/parts'
 import './Settings.css'
 
 /**
@@ -11,54 +14,6 @@ import './Settings.css'
 
 type Row = { id: string; label: string; desc: string; keywords?: string; control: () => ReactNode }
 type Category = { id: string; label: string; rows: Row[] }
-
-function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div className="segmented small" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button key={String(o.v)} role="radio" aria-checked={value === o.v} className={value === o.v ? 'on' : ''} onClick={() => onChange(o.v)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button role="switch" aria-checked={on} aria-label={label} className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)}>
-      <span />
-    </button>
-  )
-}
-
-/** Two-step button for destructive actions. */
-function Confirm({ label, confirmLabel, onConfirm }: { label: string; confirmLabel: string; onConfirm: () => void }) {
-  const [asking, setAsking] = useState(false)
-  if (!asking)
-    return (
-      <button className="btn small danger-outline" onClick={() => setAsking(true)}>
-        {label}
-      </button>
-    )
-  return (
-    <span className="confirm-row">
-      <button
-        className="btn small danger"
-        autoFocus
-        onClick={() => {
-          onConfirm()
-          setAsking(false)
-        }}
-      >
-        {confirmLabel}
-      </button>
-      <button className="btn small" onClick={() => setAsking(false)}>
-        Cancel
-      </button>
-    </span>
-  )
-}
 
 type Status = 'checking' | 'on' | 'off'
 function useService(url: string, open: boolean): Status {
@@ -88,76 +43,30 @@ function ServiceStatus({ status, command }: { status: Status; command: string })
   )
 }
 
+/** The keys of every action, from the central list (ui/actions.ts). */
 function Shortcuts({ layout }: { layout: Opts['layout'] }) {
-  const padKeys =
-    layout === 'numpad'
-      ? '1 – 9'
-      : [0, 4, 8, 12].map((i) => PAD_KEYS.slice(i, i + 4).join('')).join(' · ').toUpperCase()
-  const groups: { title: string; items: [string[], string][] }[] = [
-    {
-      title: 'Everywhere',
-      items: [
-        [['Space'], 'Play / stop the playlist'],
-        [['Shift R'], 'Record a pattern / stop'],
-        [['Right-click hit'], 'Remove a hit in the pattern grid'],
-        [['Ctrl Z'], 'Undo'],
-        [['Ctrl Shift Z', 'Ctrl Y'], 'Redo'],
-        [['Alt ←', 'Alt →'], 'Previous / next song'],
-        [['Esc'], 'Close or deselect'],
-      ],
-    },
-    {
-      title: 'Pads',
-      items: [
-        [[padKeys], 'Play a pad'],
-        [['Drag a pad'], 'Put it in the playlist'],
-      ],
-    },
-    {
-      title: 'Playlist',
-      items: [
-        [['Ctrl B'], 'Duplicate selected clips'],
-        [['Ctrl C', 'Ctrl V'], 'Copy / paste at the playhead'],
-        [['Ctrl A'], 'Select all clips'],
-        [['Delete'], 'Delete selected clips'],
-        [['Alt T'], 'Add a marker at the playhead'],
-        [['Double-click clip'], "Edit the clip's sound"],
-        [['Right-click'], 'Clip menu'],
-        [['Middle-click clip'], 'Delete it'],
-        [['Alt + drag clip'], 'Clip volume'],
-        [['Ctrl + click'], 'Add to the selection'],
-      ],
-    },
-    {
-      title: 'Mouse',
-      items: [
-        [['Wheel'], 'Zoom'],
-        [['Shift + wheel'], 'Scroll sideways'],
-        [['Ctrl + wheel'], 'Scroll up / down in the playlist'],
-        [['Middle-drag'], 'Move around'],
-        [['Double-click slider'], 'Reset it'],
-      ],
-    },
-  ]
+  const padKeys = layout === 'numpad' ? '1 – 9' : [0, 4, 8, 12].map((i) => PAD_KEYS.slice(i, i + 4).join('')).join(' · ').toUpperCase()
+  const row = (keys: string[], label: string) => (
+    <div key={keys.join() + label} className="sc-row">
+      <dt>
+        {keys.map((k, i) => (
+          <span key={k}>
+            {i > 0 && <span className="muted"> / </span>}
+            <kbd>{k}</kbd>
+          </span>
+        ))}
+      </dt>
+      <dd>{label}</dd>
+    </div>
+  )
   return (
     <div className="shortcuts">
-      {groups.map((g) => (
+      {SHORTCUT_GROUPS.map((g) => (
         <section key={g.title}>
           <h3>{g.title}</h3>
           <dl>
-            {g.items.map(([keys, v]) => (
-              <div key={keys.join() + v} className="sc-row">
-                <dt>
-                  {keys.map((k, i) => (
-                    <span key={k}>
-                      {i > 0 && <span className="muted"> / </span>}
-                      <kbd>{k}</kbd>
-                    </span>
-                  ))}
-                </dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
+            {g.ids.map((id) => row(id === 'pads.play' ? [padKeys] : keysOf(id), ACTIONS[id].label))}
+            {g.mouse?.map(([k, label]) => row([k], label))}
           </dl>
         </section>
       ))}
@@ -165,7 +74,7 @@ function Shortcuts({ layout }: { layout: Opts['layout'] }) {
   )
 }
 
-export function Options() {
+export function Settings() {
   const options = useStore((s) => s.options)
   const setOption = useStore((s) => s.setOption)
   const [open, setOpen] = useState(false)
@@ -175,9 +84,6 @@ export function Options() {
   const [saved, setSaved] = useState(0)
   const [storageUse, setStorageUse] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
-  const dialog = useRef<HTMLDivElement>(null)
-  const opener = useRef<HTMLButtonElement>(null)
-  const wasOpen = useRef(false)
   // A static host (GitHub Pages) has neither service: don't ask, and hide the Connections category.
   const cobalt = useService(service('cobalt/'), open && !STATIC_HOST)
   const stems = useService(service('stems/'), open && !STATIC_HOST)
@@ -193,35 +99,11 @@ export function Options() {
   }, [saved])
 
   useEffect(() => {
-    if (!open) {
-      if (wasOpen.current) opener.current?.focus({ preventScroll: true })
-      wasOpen.current = false
-      return
-    }
-    wasOpen.current = true
+    if (!open) return
     navigator.storage
       ?.estimate?.()
       .then((e) => setStorageUse(`${Math.round((e.usage ?? 0) / 1048576)} MB`))
       .catch(() => setStorageUse(null))
-    const key = (e: KeyboardEvent) => {
-      // While settings are open, the app's own shortcuts are paused.
-      e.stopPropagation()
-      if (e.key === 'Escape') setOpen(false)
-      // Keep Tab inside the dialog.
-      if (e.key === 'Tab' && dialog.current) {
-        const f = [...dialog.current.querySelectorAll<HTMLElement>('button, input, select')].filter((x) => !x.hasAttribute('disabled'))
-        if (!f.length) return
-        if (e.shiftKey && document.activeElement === f[0]) {
-          e.preventDefault()
-          f[f.length - 1].focus()
-        } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) {
-          e.preventDefault()
-          f[0].focus()
-        }
-      }
-    }
-    window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
   }, [open])
 
   const categories: Category[] = useMemo(
@@ -279,12 +161,12 @@ export function Options() {
         rows: [
           {
             id: 'grid',
-            label: 'Snap clips to',
+            label: 'Snap',
             desc: 'Where clips land when you move or resize them.',
             keywords: 'grid beat bar quantize',
             control: () => (
               <Segmented
-                label="Snap clips to"
+                label="Snap"
                 value={options.grid}
                 options={[
                   { v: 0, label: 'Bar' },
@@ -337,7 +219,7 @@ export function Options() {
           {
             id: 'overdrive',
             label: 'Overdrive mode',
-            desc: 'Every slider goes far past its normal range, for extreme sounds. The output limiter keeps it from getting dangerously loud.',
+            desc: 'Every value goes far past its normal range, for extreme sounds. The output limiter keeps it from getting dangerously loud.',
             keywords: 'extreme beyond limit max slider range overdrive',
             control: () => <Toggle label="Overdrive mode" on={options.overdrive} onChange={(v) => change({ overdrive: v })} />,
           },
@@ -397,7 +279,7 @@ export function Options() {
             label: 'Reset settings',
             desc: 'Put every setting back to how it started. Your project stays.',
             keywords: 'defaults restore',
-            control: () => <Confirm label="Reset…" confirmLabel="Reset settings" onConfirm={() => change(DEFAULT_OPTIONS)} />,
+            control: () => <ConfirmButton label="Reset…" confirmLabel="Reset settings" onConfirm={() => change(DEFAULT_OPTIONS)} />,
           },
           {
             id: 'delete',
@@ -405,7 +287,7 @@ export function Options() {
             desc: 'Removes every song, pad and clip. This cannot be undone.',
             keywords: 'clear wipe remove start over',
             control: () => (
-              <Confirm
+              <ConfirmButton
                 label="Delete…"
                 confirmLabel="Delete everything"
                 onConfirm={async () => {
@@ -434,27 +316,26 @@ export function Options() {
 
   return (
     <>
-      <button ref={opener} className="btn ghost" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <Button look="quiet" size="large" onClick={() => setOpen(true)} aria-haspopup="dialog">
         Settings
-      </button>
+      </Button>
       {open && (
-        <div className="settings-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div className="settings" role="dialog" aria-modal="true" aria-label="Settings" ref={dialog}>
-            <header className="set-head">
-              <h2>{view === 'keys' ? 'Keyboard shortcuts' : 'Settings'}</h2>
+        <Dialog
+          label="Settings"
+          title={view === 'keys' ? 'Shortcuts' : 'Settings'}
+          className="settings"
+          onClose={() => setOpen(false)}
+          tools={
+            <>
               <span className={`saved ${saved ? 'show' : ''}`} aria-live="polite">
                 {saved ? 'Saved' : ''}
               </span>
-              <div className="spacer" />
-              <button className={`btn small ${view === 'keys' ? 'chosen' : ''}`} onClick={() => setView(view === 'keys' ? 'settings' : 'keys')} aria-pressed={view === 'keys'}>
-                <KeyIcon /> {view === 'keys' ? 'Back to settings' : 'Shortcuts'}
-              </button>
-              <button className="icon-btn set-close" onClick={() => setOpen(false)} aria-label="Close settings" title="Close (Esc)">
-                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                  <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
-                </svg>
-              </button>
-            </header>
+              <Button icon="keyboard" chosen={view === 'keys'} onClick={() => setView(view === 'keys' ? 'settings' : 'keys')}>
+                Shortcuts
+              </Button>
+            </>
+          }
+        >
             {view === 'keys' ? (
               <div className="set-body single">
                 <Shortcuts layout={options.layout} />
@@ -464,7 +345,7 @@ export function Options() {
                 <nav className="set-nav" aria-label="Setting categories">
                   <input className="set-search" type="search" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus aria-label="Search settings" />
                   {shown.map((c) => (
-                    <button key={c.id} className={active === c.id ? 'on' : ''} onClick={() => jump(c.id)}>
+                    <button key={c.id} className={active === c.id ? 'chosen' : ''} onClick={() => jump(c.id)}>
                       {c.label}
                     </button>
                   ))}
@@ -487,18 +368,8 @@ export function Options() {
                 </div>
               </div>
             )}
-          </div>
-        </div>
+        </Dialog>
       )}
     </>
-  )
-}
-
-function KeyIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6">
-      <rect x="1.5" y="4" width="13" height="8" rx="1.5" />
-      <path d="M4 7h1M7 7h1M10 7h1M5 9.5h6" strokeLinecap="round" />
-    </svg>
   )
 }
