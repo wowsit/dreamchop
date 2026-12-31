@@ -94,12 +94,14 @@ export function resetSound(songId: Id | null, at: SoundLevel) {
 
 /**
  * Sound controls for one level. Advanced controls appear when the advanced option is on.
+ * `all`: show every control, whatever the advanced option says (a clip's window).
  * `bare`: the window header already shows the title and Reset (Pad settings).
  */
-export function SoundEditor(props: SoundLevel & { songId?: Id; bare?: boolean }) {
+export function SoundEditor(props: SoundLevel & { songId?: Id; bare?: boolean; all?: boolean }) {
   const project = useStore((s) => s.project)
   const currentSongId = useStore((s) => s.songId)
-  const advanced = useStore((s) => s.options.advanced)
+  const advancedOn = useStore((s) => s.options.advanced)
+  const advanced = advancedOn || !!props.all
   const songId = props.songId ?? currentSongId
   const at: SoundLevel = props.level === 'cut' ? { level: 'cut', pad: props.pad } : props.level === 'clip' ? { level: 'clip', clipId: props.clipId } : { level: 'song' }
   const patch = patchAt(project, songId, at) ?? {}
@@ -158,7 +160,7 @@ export function SoundEditor(props: SoundLevel & { songId?: Id; bare?: boolean })
 
       <div className="se-main">
         <div className="se-modes">
-          {advanced && (
+          {advancedOn && (
             <div className="segmented se-mode" role="group" aria-label="Play mode" title="One-shot plays to the end. Gate stops as soon as you let go of the pad.">
               <button className={v.mode === 'oneshot' ? 'on' : ''} aria-pressed={v.mode === 'oneshot'} title="Plays to the end, even if you let go." onClick={() => change({ mode: 'oneshot' })}>
                 One-shot
