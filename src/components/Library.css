@@ -1,6 +1,8 @@
 .library { position: relative; }
 .library.drop { outline: 2px dashed var(--ink); outline-offset: 4px; border-radius: var(--r-card); }
 .lib-item { position: relative; align-items: center; }
+.stem-clean { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--t); font-weight: 500; }
+.lib-item > .stem-bar { left: 8px; right: 8px; border-radius: 2px; }
 .lib-item > .more { position: absolute; right: 2px; top: 1px; }
 .lib-rename { width: 100%; }
 .song-tab { display: inline-flex; align-items: center; color: var(--ink); }

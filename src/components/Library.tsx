@@ -10,8 +10,8 @@ import { copySong } from '../project/pads'
 import { SONG_COLORS, useStore } from '../store'
 import type { Draft, Song } from '../store'
 import { importSong } from '../audio/load'
-import { splitIntoStems } from '../platform/stems'
-import { STATIC_HOST } from '../platform/hosting'
+import { stepText, useStemJob } from '../platform/stems'
+import { StemDialog } from './StemDialog'
 import { semitonesBetween } from '../audio/key'
 import { NOTE_NAMES } from '../project/notes'
 import './Library.css'
@@ -35,6 +35,8 @@ export function Library() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [dropping, setDropping] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const job = useStemJob((s) => s.job)
+  const [stemsOf, setStemsOf] = useState<Song | null>(null)
   const [folded, setFoldedState] = useState<string[]>(() => recall('dreamchop.libFolded', []))
   const setFolded = (v: string[]) => {
     setFoldedState(v)
@@ -140,6 +142,7 @@ export function Library() {
           e.target.value = ''
         }}
       />
+      {stemsOf && <StemDialog song={stemsOf} onClose={() => setStemsOf(null)} />}
     </nav>
   )
 
@@ -161,7 +164,7 @@ export function Library() {
               <div key={s.id} className={`lib-group ${!kitOpen && (s.id === songId || stems.some((x) => x.id === songId)) ? 'on' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
                 {item(s)}
                 <div className="lib-stems" role="group" aria-label={`Stems of ${s.name}`}>
-                  {stems.map((x) => item(x, STEM_LABEL[x.stem!] ?? x.name))}
+                  {stems.map((x) => item(x, `${STEM_LABEL[x.stem!] ?? x.name}${x.cleaned ? ' · clean' : ''}`))}
                 </div>
               </div>
             )
@@ -172,6 +175,7 @@ export function Library() {
 
   function item(s: Song, stemLabel?: string) {
         const on = s.id === songId && !kitOpen
+        const working = job?.songId === s.id ? job : null
         return (
           <div key={s.id} className={`lib-item ${on ? 'on' : ''} ${stemLabel ? 'stem' : ''}`} style={{ '--c': s.color } as React.CSSProperties}>
             {renaming === s.id ? (
@@ -188,7 +192,8 @@ export function Library() {
               >
                 <span className="dot" />
                 <span className="song-tab-name">{stemLabel ?? s.name}</span>
-                {!stemLabel && (
+                {working && <span className="muted mono">{stepText(working)}</span>}
+                {!working && !stemLabel && (
                   <span className="muted mono">
                     {s.bpm ? `${Math.round(s.bpm)} BPM` : ''}
                     {s.key ? ` · ${s.key}` : ''}
@@ -210,9 +215,14 @@ export function Library() {
                   closeMenu()
                   setRenaming(s.id)
                 }}
+                onStems={() => {
+                  closeMenu()
+                  setStemsOf(s)
+                }}
                 onClose={closeMenu}
               />
             )}
+            {working && <span className={`stem-bar ${working.done === null ? 'waiting' : ''}`} style={{ '--done': working.done ?? 1 } as React.CSSProperties} />}
           </div>
         )
   }
@@ -229,15 +239,18 @@ function SongMenu({
   others,
   at,
   onRename,
+  onStems,
   onClose,
 }: {
   song: Song
   others: Song[]
   at: React.RefObject<HTMLButtonElement | null>
   onRename: () => void
+  onStems: () => void
   onClose: () => void
 }) {
   const set = useStore((s) => s.set)
+  const working = useStemJob((s) => !!s.job)
   const uses = useStore((s) =>
     s.project.arrangements.reduce((n, a) => n + a.clips.filter((c) => c.songId === song.id).length, 0),
   )
@@ -360,16 +373,19 @@ function SongMenu({
             Drum kit from song
           </MenuItem>
         )}
-        {!STATIC_HOST && !song.stemOf && !song.drums && <MenuItem
-          disabled={!!useStore.getState().busy}
-          title="Split this song into drums, bass, vocals and the rest. Each part becomes its own song you can sample."
-          onClick={() => {
-            onClose()
-            splitIntoStems(song.id)
-          }}
-        >
-          Split into stems
-        </MenuItem>}
+        {!song.drums && !song.sounds && (
+          <MenuItem
+            disabled={working}
+            title={
+              song.stem
+                ? 'Make a cleaner copy of this stem, with less of the other instruments in it'
+                : 'Split this song into drums, bass, vocals and the rest. Each part becomes its own song you can sample. The first time, the splitter is loaded (180 MB).'
+            }
+            onClick={onStems}
+          >
+            {song.stem ? 'Clean up stem' : 'Split into stems'}
+          </MenuItem>
+        )}
         <MenuItem
           title="A second copy of this song with empty pads, to chop it another way"
           onClick={() => {

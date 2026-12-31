@@ -5,6 +5,7 @@ import { KitChooser, KitInspector } from './components/Kit'
 import { PatternStrip } from './components/Pattern'
 import { TakeEditor } from './components/TakeEditor'
 import { Suspense, lazy, useEffect } from 'react'
+import { Status } from './components/Status'
 import { AskHost } from './ui/Dialog'
 import { isTyping, useKeys } from './ui/keys'
 import { stepSong } from './project/open'
@@ -233,6 +234,7 @@ export default function App() {
         </Suspense>
       )}
       <KitChooser />
+      {hasSongs && !adding && <Status />}
       <AskHost />
     </div>
   )

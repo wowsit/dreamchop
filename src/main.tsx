@@ -5,8 +5,10 @@ import './styles.css'
 import { restore, startAutosave } from './project/persist'
 import { startDrumSync } from './project/drums'
 import { startLayouts } from './ui/layouts'
+import { isolate } from './platform/isolate'
 import './audio/automation'
 
+void isolate()
 restore().finally(() => {
   startAutosave()
   startDrumSync()

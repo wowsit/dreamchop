@@ -3,7 +3,7 @@ DreamChop stem separation server (local use only).
 
 POST /jobs            multipart "file"  -> {"id": "..."}
 GET  /jobs/{id}                         -> {"status": "queued|working|done|error", "stems": [...], "error": "..."}
-GET  /jobs/{id}/{stem}.mp3              -> the stem audio (drums, bass, other, vocals)
+GET  /jobs/{id}/{stem}.wav              -> the stem audio (drums, bass, other, vocals)
 GET  /download?url=...                  -> the link's audio as MP3 (yt-dlp; the app's backup when Cobalt fails)
 """
 import asyncio
@@ -32,11 +32,11 @@ def worker():
         job = JOBS[job_id]
         job["status"] = "working"
         out = os.path.join(job["dir"], "out")
-        cmd = ["python", "-m", "demucs.separate", "-n", "htdemucs", "-d", "cpu", "--mp3", "--mp3-bitrate", "320", "-o", out, job["src"]]
+        cmd = ["python", "-m", "demucs.separate", "-n", "htdemucs", "-d", "cpu", "-o", out, job["src"]]
         try:
             subprocess.run(cmd, check=True, capture_output=True, text=True)
             folder = os.path.join(out, "htdemucs", os.path.splitext(os.path.basename(job["src"]))[0])
-            job["files"] = {s: os.path.join(folder, f"{s}.mp3") for s in STEMS if os.path.exists(os.path.join(folder, f"{s}.mp3"))}
+            job["files"] = {s: os.path.join(folder, f"{s}.wav") for s in STEMS if os.path.exists(os.path.join(folder, f"{s}.wav"))}
             job["status"] = "done"
         except subprocess.CalledProcessError as e:
             job["status"] = "error"
@@ -79,13 +79,13 @@ def status(job_id: str):
     return {"status": job["status"], "stems": list(job.get("files", {}).keys()), "error": job.get("error")}
 
 
-@app.get("/jobs/{job_id}/{stem}.mp3")
+@app.get("/jobs/{job_id}/{stem}.wav")
 def stem(job_id: str, stem: str):
     job = JOBS.get(job_id)
     path = job and job.get("files", {}).get(stem)
     if not path:
         raise HTTPException(404, "not ready")
-    return FileResponse(path, media_type="audio/mpeg")
+    return FileResponse(path, media_type="audio/wav")
 
 
 @app.get("/download")

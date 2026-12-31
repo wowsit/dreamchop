@@ -79,6 +79,8 @@ export type Song = {
   /** Set on stems: the song this stem was split from, and which part it is. */
   stemOf?: Id
   stem?: 'drums' | 'bass' | 'vocals' | 'other'
+  /** A stem made cleaner with "Clean up stem". */
+  cleaned?: boolean
   /** Set on drum kits made in the app: each pad's drum sound (the audio is made from these). */
   drums?: (DrumVoice | null)[]
   /** Set on uploaded drum kits: every sound in the kit's audio (pads hold some of them). */

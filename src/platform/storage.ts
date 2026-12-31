@@ -1,5 +1,6 @@
 import { clear, del, get, set } from 'idb-keyval'
 import type { Id, Project } from '../project/types'
+import { MODEL_CACHE } from '../stems/model'
 
 /**
  * All saving and loading goes through here. In the browser it uses IndexedDB.
@@ -15,7 +16,7 @@ export interface ProjectStorage {
   /** The old single-song format, for moving it over once. */
   loadLegacy(): Promise<unknown>
   clearLegacy(): Promise<void>
-  /** Delete the project and every song's audio. */
+  /** Delete the project, every song's audio and the stem splitter. */
   clearAll(): Promise<void>
 }
 
@@ -31,7 +32,7 @@ export const storage: ProjectStorage = {
   deleteAudio: (id) => del(AUDIO(id)),
   loadLegacy: () => get(LEGACY).catch(() => undefined),
   clearLegacy: () => del(LEGACY),
-  clearAll: () => Promise.all([clear(), import('../audio/renderCache').then((m) => m.clearRenders())]).then(() => {}),
+  clearAll: () => Promise.all([clear(), import('../audio/renderCache').then((m) => m.clearRenders()), globalThis.caches?.delete(MODEL_CACHE)]).then(() => {}),
 }
 
 // Ask the browser not to clear our storage when space runs low.

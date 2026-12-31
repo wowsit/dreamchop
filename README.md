@@ -10,7 +10,7 @@ the playlist to build your own track → export it as WAV or MP3.
 - A playlist with tracks, snapping, loop, markers, copies (Ctrl+B) and "Make unique".
 - Advanced tools (Settings → Sound & mixing): mixer with EQ, compressor, sidechain, saturation,
   bitcrusher and vinyl, automation lanes, stem export, and chop helpers.
-- Stem splitting: turn a song into drums, bass, vocals and the rest (optional, see below).
+- Stem splitting: turn a song into drums, bass, vocals and the rest (see below).
 
 All keyboard shortcuts are listed in Settings → Shortcuts.
 New features follow [docs/RULES.md](docs/RULES.md).
@@ -52,17 +52,23 @@ time that container starts. Start the stems server to have the backup.
 > YouTube's terms forbid downloading, and most songs are copyrighted. Keep this for personal use,
 > and get permission before releasing music that uses someone else's song.
 
-## Splitting songs into stems (optional)
+## Splitting songs into stems
 
-Uses [Demucs](https://github.com/adefossez/demucs) (htdemucs) in a small local server. It needs Docker,
-and the first build downloads about 2 GB (PyTorch and the model):
+A song's menu (the "⋯" on its row) → Split into stems. It runs in the browser, also in the web version,
+with [Demucs](https://github.com/adefossez/demucs) (htdemucs) on the graphics card (WebGPU). The first
+time it loads the model (180 MB, from Hugging Face), which the browser then keeps. Your song never
+leaves your computer.
+
+- **Clean up** takes away quiet leftovers of the other instruments: off, light or strong.
+  Clean up stem in a stem's menu makes a cleaner copy of a stem you already have.
+- Without WebGPU it runs on the processor, which is a lot slower. In the local version the small
+  Demucs server does it instead, if it runs (it needs Docker, the first build downloads about 2 GB):
 
 ```powershell
 docker compose -f stems/docker-compose.yml up -d --build
 ```
 
-It runs on `http://localhost:9100` (set `STEMS_URL` in `.env` to change it). Then use a song's menu
-(the "⋯" on its tab) → Split into stems. On a normal CPU it takes about 1–2 minutes per minute of song.
+It runs on `http://localhost:9100` (set `STEMS_URL` in `.env` to change it).
 Settings → Connections shows whether it is running.
 
 ## Built with
@@ -79,7 +85,7 @@ Settings → Connections shows whether it is running.
 | Autosave | idb-keyval (IndexedDB) |
 | WAV / MP3 encoding | audiobuffer-to-wav / @breezystack/lamejs |
 | Link downloads | Cobalt, with yt-dlp as backup |
-| Stems | Demucs (Docker) |
+| Stems | Demucs, with onnxruntime-web (or in Docker) |
 
 ## Where things are
 
@@ -91,5 +97,6 @@ Settings → Connections shows whether it is running.
 - `src/audio/exportMix.ts`: WAV/MP3/stem export; `key.ts`: key detection; `onsets.ts`: hit detection
 - `src/components/`: Library (song tabs), Pads, Picker (big song view), Waveform ("Cut a section"),
   Playlist, SoundEditor, Mixer, Automation, Options (the Settings page), TopBar, Import
+- `src/stems/`: splitting into stems in the browser and cleaning them
 - `stems/`: the Demucs server (also the yt-dlp backup downloader); `cobalt/`: the Cobalt setup
 - `PLAN.md`: the build plan and decisions

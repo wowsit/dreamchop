@@ -46,6 +46,12 @@ function fftMag(f: Fft, re: Float32Array, im: Float32Array, out: Float32Array) {
 
 /** In-place FFT of re (im is cleared first). */
 export function fftInPlace(f: Fft, re: Float32Array, im: Float32Array) {
+  im.fill(0)
+  fftComplex(f, re, im)
+}
+
+/** In-place FFT of re + i·im. Backwards (times n): swap re and im. */
+export function fftComplex(f: Fft, re: Float32Array, im: Float32Array) {
   const { n, rev, cos, sin } = f
   for (let i = 0; i < n; i++) {
     const j = rev[i]
@@ -53,9 +59,11 @@ export function fftInPlace(f: Fft, re: Float32Array, im: Float32Array) {
       const t = re[i]
       re[i] = re[j]
       re[j] = t
+      const u = im[i]
+      im[i] = im[j]
+      im[j] = u
     }
   }
-  im.fill(0)
   for (let size = 2; size <= n; size *= 2) {
     const half = size / 2
     const step = n / size

@@ -2,7 +2,7 @@
  * Where the app runs.
  * - BASE_URL: the path the app is served from ('/' in dev, '/<repo>/' on GitHub Pages).
  * - STATIC_HOST: built for a static host (VITE_STATIC=1). There is no dev server there, so
- *   no /cobalt (song links) and no /stems (stem splitter): those features are hidden.
+ *   no /cobalt (song links are hidden) and no /stems (stems are split in the browser there).
  */
 export const STATIC_HOST = import.meta.env.VITE_STATIC === '1'
 

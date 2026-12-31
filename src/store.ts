@@ -56,6 +56,8 @@ export type Options = {
   follow: boolean
   /** MP3 export quality in kbps. */
   mp3Kbps: number
+  /** How much splitting into stems cleans up (missing = light). */
+  stemClean?: 'off' | 'light' | 'strong'
   /** Recording: count-in length in bars (0 = none). */
   recCountIn: number
   /** Recording: metronome click while recording. */

@@ -31,6 +31,7 @@ Pale pink, purple outlines, simple shapes, flat colors.
 | A few choices | `Segmented`. Many: `Dropdown`. |
 | On or off | `Toggle`, `LabeledToggle` |
 | A number to turn | `ValueControl`. The Controls setting decides knob or slider, `look="fader"` is always a fader. |
+| To say what the app is doing, or what went wrong | `set({ busy })` and `fail()`; `Status` shows both at the bottom. Long work also shows how far it is, on the thing itself, and has Stop. |
 | A color, a name in place | `Swatches`, `NameField` |
 | Mute and solo, a level | `MuteSolo`, `Meter` |
 | The settings of a sound | `SoundHeader` on top, then `SoundEditor` |

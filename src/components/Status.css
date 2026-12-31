@@ -1,0 +1,12 @@
+.status { position: fixed; left: 50%; bottom: 16px; z-index: var(--z-menu); display: grid; gap: 8px; justify-items: center; width: max-content; max-width: calc(100vw - 24px); transform: translateX(-50%); }
+.status-box { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; max-width: 100%; box-sizing: border-box; padding: 8px 12px; border: 2px solid var(--ink); border-radius: var(--r-card); background: var(--paper); box-shadow: var(--shadow-menu); font-size: var(--t); font-weight: 500; }
+.status-box.bad { color: var(--danger); }
+.status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bad .status-text { white-space: normal; }
+.status-step { display: flex; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* How far a song is with splitting: here and on its row in the Library. */
+.stem-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--live); transform: scaleX(var(--done)); transform-origin: left; transition: transform 200ms linear; pointer-events: none; }
+.stem-bar.waiting { animation: stem-wait 1.2s ease-in-out infinite alternate; }
+@keyframes stem-wait { from { opacity: 0.25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .stem-bar { transition: none; } .stem-bar.waiting { animation: none; } }

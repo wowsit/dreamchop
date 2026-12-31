@@ -17,6 +17,9 @@ export default defineConfig(({ mode }) => {
   return {
     base,
     plugins: [react()],
+    // The stem splitter's worker loads its parts when needed, and finds its .wasm file by itself.
+    worker: { format: 'es' },
+    optimizeDeps: { exclude: ['onnxruntime-web'] },
     server: {
       port: 5173,
       proxy: {
