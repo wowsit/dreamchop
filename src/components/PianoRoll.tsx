@@ -58,6 +58,11 @@ const detected = new Map<string, number | null>()
 /** The pad note select: C1 … B6. */
 const TUNES = Array.from({ length: 72 }, (_, i) => i - 36)
 const CHANCES = [1, 0.75, 0.5, 0.25]
+/** What the lists offer until "More" is on (a choice made there stays in the list). */
+const EASY_CHORDS = ['single', 'scale', 'major', 'minor']
+const EASY_SCALES = ['off', 'major', 'minor']
+const EASY_GRIDS = [1, 0.5, 0.25]
+const MORE_KEY = 'dreamchop.piano.more'
 const pc = (n: number) => ((n % 12) + 12) % 12
 
 type Drag =
@@ -78,10 +83,10 @@ export function PianoRoll() {
   const [held, setHeld] = useState<Set<number>>(new Set())
   const [octave, setOctave] = useState(-12)
   const [rec, setRec] = useState(false)
-  const [rhythm, setRhythm] = useState('')
+  /** The tools and longer lists for people who want them. Remembered. */
+  const [more, setMore] = useState(() => localStorage.getItem(MORE_KEY) === '1')
   const [ghosts, setGhosts] = useState(true)
   const media = useStore((s) => s.media)
-  const idea = useRef<{ ids: Id[]; seed: number }>({ ids: [], seed: 1 })
   /** Editing keys (Delete, arrows, Ctrl+A/B) only act here when you last clicked in the piano. */
   const active = useRef(true)
   const root0 = useRef<HTMLDivElement>(null)
@@ -512,19 +517,6 @@ export function PianoRoll() {
     window.addEventListener('pointerup', end)
   }
 
-  /** Idea: a melody over the selection's range (or the whole take); pressing it again swaps in another one. */
-  const makeIdea = () => {
-    const prev = new Set(idea.current.ids)
-    const rest = hits.filter((h) => !prev.has(h.id))
-    const picked = rest.filter((h) => sel.has(h.id))
-    const from = picked.length ? Math.min(...picked.map((h) => h.beat)) : 0
-    const to = picked.length ? Math.max(...picked.map((h) => h.beat + (h.length ?? grid))) : length
-    idea.current.seed += 1
-    const notes = pn.melodyIdea(pad, root, songScale, from, to, grid, rest, idea.current.seed * 7919)
-    idea.current.ids = notes.map((h) => h.id)
-    apply(notes, [...prev])
-  }
-
   /** Draw volumes in the lane: notes under the pointer get the volume of its height. */
   const laneDraw = (e: React.PointerEvent) => {
     if (e.buttons !== 1 && e.type !== 'pointerdown') return
@@ -533,17 +525,6 @@ export function PianoRoll() {
     const gain = Math.round(-24 + 30 * Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)))
     const near = hits.filter((h) => Math.abs(h.beat * ppb - x) <= Math.max(4, ppb * grid * 0.5) && (!sel.size || sel.has(h.id)))
     if (near.length) apply(near.map((h) => ({ ...h, gain: gain || undefined })), [], 'piano-lane')
-  }
-
-  const addProgression = (i: number) => {
-    const prog = pn.PROGRESSIONS[i]
-    if (!prog) return
-    const seventh = chord === 'scale7' || chord.endsWith('7')
-    const start = sel.size ? Math.min(...hits.filter((h) => sel.has(h.id)).map((h) => h.beat)) : 0
-    const added = pn.progressionHits(pad, prog.degrees, root, songScale, start, BPB, seventh)
-    apply(added)
-    setSel(new Set(added.map((h) => h.id)))
-    if (scale === 'off') setPiano({ scale: songScale })
   }
 
   /**
@@ -614,6 +595,66 @@ export function PianoRoll() {
             ))}
           </select>
         </label>
+        <select className="select" value={chord} onChange={(e) => setChord(e.target.value)} aria-label="Chord" title="What one click or key places: a note or a whole chord. “Of the scale” picks the chord that fits the scale for each key.">
+          {Object.entries(pn.CHORDS).filter(([k]) => more || k === chord || EASY_CHORDS.includes(k)).map(([k, c]) => (
+            <option key={k} value={k}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <span className="pr-group" title="Scale: its notes are lit, and new notes land on them">
+          <select className="select" value={pc(root + tune)} onChange={(e) => setPiano({ root: pc(Number(e.target.value) - tune) })} aria-label="Scale root" disabled={!scaleOn}>
+            {pn.NOTE_NAMES.map((n, i) => (
+              <option key={n} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select className="select" value={scale} onChange={(e) => setPiano({ scale: e.target.value })} aria-label="Scale">
+            {Object.entries(pn.SCALES).filter(([k]) => more || k === scale || EASY_SCALES.includes(k)).map(([k, s]) => (
+              <option key={k} value={k}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </span>
+        <span className="pr-sep" />
+        <select className="select" value={grid} onChange={(e) => setGrid(Number(e.target.value))} aria-label="Grid" title="Grid: where notes snap to">
+          {GRIDS.filter((g) => more || g.v === grid || EASY_GRIDS.includes(g.v)).map((g) => (
+            <option key={g.name} value={g.v}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+        <select className="select" value={length / BPB} onChange={(e) => {
+            const len = Number(e.target.value) * BPB
+            edit((p) => {
+              p.length = len
+              // Notes past the new end go; notes that run over it are shortened.
+              p.hits = p.hits.filter((h) => h.beat < len - 1e-6)
+              for (const h of p.hits) if (h.length !== undefined && h.beat + h.length > len) h.length = len - h.beat
+            })
+          }} aria-label="Length in bars" title="How many bars the take has">
+          {[...new Set([1, 2, 4, 8, 16, length / BPB])].sort((a, b) => a - b).map((b) => (
+            <option key={b} value={b}>
+              {b} {b === 1 ? 'bar' : 'bars'}
+            </option>
+          ))}
+        </select>
+        <span className="spacer" />
+        <button
+          className={`btn small ${more ? 'on' : ''}`}
+          onClick={() => {
+            setMore(!more)
+            localStorage.setItem(MORE_KEY, more ? '0' : '1')
+          }}
+          aria-expanded={more}
+          title={more ? 'Hide the extra tools' : 'More: extra tools, note volumes, and more chords, scales and grids'}
+        >
+          More
+        </button>
+      </div>
+      {more && <div className="pr-bar">
         <select
           className="select"
           value={tuneSet ?? 'auto'}
@@ -636,77 +677,6 @@ export function PianoRoll() {
             </option>
           ))}
         </select>
-        <select className="select" value={chord} onChange={(e) => setChord(e.target.value)} aria-label="Chord" title="What one click or key places: a note or a whole chord. “Of the scale” picks the chord that fits the scale for each key.">
-          {Object.entries(pn.CHORDS).map(([k, c]) => (
-            <option key={k} value={k}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <span className="pr-group" title="Scale: its notes are lit, and new notes land on them">
-          <select className="select" value={pc(root + tune)} onChange={(e) => setPiano({ root: pc(Number(e.target.value) - tune) })} aria-label="Scale root" disabled={!scaleOn}>
-            {pn.NOTE_NAMES.map((n, i) => (
-              <option key={n} value={i}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <select className="select" value={scale} onChange={(e) => setPiano({ scale: e.target.value })} aria-label="Scale">
-            {Object.entries(pn.SCALES).map(([k, s]) => (
-              <option key={k} value={k}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </span>
-        <select className="select" value="" onChange={(e) => addProgression(Number(e.target.value))} aria-label="Add chord progression" title="Add a chord progression, one chord per bar, in the scale">
-          <option value="" disabled>
-            Progression
-          </option>
-          {pn.PROGRESSIONS.map((p, i) => (
-            <option key={p.name} value={i}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <span className="pr-sep" />
-        <select className="select" value={grid} onChange={(e) => setGrid(Number(e.target.value))} aria-label="Grid" title="Grid: where notes snap to">
-          {GRIDS.map((g) => (
-            <option key={g.name} value={g.v}>
-              {g.name}
-            </option>
-          ))}
-        </select>
-        <select className="select" value={length / BPB} onChange={(e) => {
-            const len = Number(e.target.value) * BPB
-            edit((p) => {
-              p.length = len
-              // Notes past the new end go; notes that run over it are shortened.
-              p.hits = p.hits.filter((h) => h.beat < len - 1e-6)
-              for (const h of p.hits) if (h.length !== undefined && h.beat + h.length > len) h.length = len - h.beat
-            })
-          }} aria-label="Length in bars" title="How many bars the take has">
-          {[...new Set([1, 2, 4, 8, 16, length / BPB])].sort((a, b) => a - b).map((b) => (
-            <option key={b} value={b}>
-              {b} {b === 1 ? 'bar' : 'bars'}
-            </option>
-          ))}
-        </select>
-        <span className="pr-sep" />
-        <select
-          className="select"
-          value=""
-          onChange={(e) => tool((hs) => pn.arpeggiate(hs, grid, e.target.value as 'up' | 'down' | 'updown'), true)}
-          aria-label="Arpeggio"
-          title="Arpeggio: play the selected chords one note at a time, at the grid speed"
-        >
-          <option value="" disabled>
-            Arp
-          </option>
-          <option value="up">Up</option>
-          <option value="down">Down</option>
-          <option value="updown">Up and down</option>
-        </select>
         <button className="btn small" onClick={() => tool((hs) => pn.strum(hs, Math.min(grid, 0.25) / 3))} title="Strum: the notes of each chord start one after another, like a guitar">
           Strum
         </button>
@@ -716,29 +686,6 @@ export function PianoRoll() {
         <button className="btn small" onClick={() => tool((hs) => pn.legato(hs, length))} title="Legato: every note lasts until the next one">
           Legato
         </button>
-        <button className="btn small" onClick={() => tool((hs) => pn.humanize(hs))} title="Humanize: small random changes in timing and volume, like a person playing">
-          Humanize
-        </button>
-        <select
-          className="select"
-          value={rhythm}
-          onChange={(e) => {
-            const r = pn.RHYTHMS.find((x) => x.name === e.target.value)
-            if (r) tool((hs) => pn.rhythmize(hs, r), true)
-            setRhythm('')
-          }}
-          aria-label="Chord rhythm"
-          title="Rhythm: play the selected chords in a rhythm instead of holding them"
-        >
-          <option value="" disabled>
-            Rhythm
-          </option>
-          {pn.RHYTHMS.filter((r) => r.cell).map((r) => (
-            <option key={r.name} value={r.name}>
-              {r.name}
-            </option>
-          ))}
-        </select>
         <button className="btn small" onClick={() => tool((hs) => pn.invert(hs, true))} aria-label="Inversion up" title="Inversion up: the lowest note of each chord moves up an octave">
           Inv ↑
         </button>
@@ -747,9 +694,6 @@ export function PianoRoll() {
         </button>
         <button className="btn small" onClick={() => tool((hs) => pn.fitToScale(hs, root, scale))} disabled={!scaleOn} title="Fit to scale: move notes that don't fit onto the nearest note of the scale">
           Fit scale
-        </button>
-        <button className="btn small" onClick={makeIdea} title="Idea: a melody that fits the scale and your chords. Click again for another one; Ctrl+Z to undo">
-          Idea
         </button>
         <button className="btn small" onClick={() => tool((hs) => pn.transpose(hs, -12))} aria-label="Octave down" title="Selected notes one octave down (arrow keys: one note, Shift: octave)">
           −8va
@@ -791,7 +735,7 @@ export function PianoRoll() {
         >
           Ghosts
         </button>
-      </div>
+      </div>}
 
       <div className="pr-scroll" ref={scroller} onScroll={(e) => laneInner.current && (laneInner.current.style.transform = `translateX(${-e.currentTarget.scrollLeft}px)`)}>
         <div className="pr-inner" style={{ width: width + 64, height: rows * ROW }}>
@@ -857,13 +801,13 @@ export function PianoRoll() {
           </div>
         </div>
       </div>
-      <div className="pr-lane" title="Volume of each note: click or drag up and down" onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); laneDraw(e) }} onPointerMove={laneDraw} onPointerUp={() => useStore.getState().endGesture()}>
-        <div className="pr-lane-inner" ref={laneInner} style={{ width: width + 64 }}>
+      {more && <div className="pr-lane" title="Volume of each note: click or drag up and down" onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); laneDraw(e) }} onPointerMove={laneDraw} onPointerUp={() => useStore.getState().endGesture()}>
+        <div className="pr-lane-inner" ref={laneInner} style={{ width: width + 64, transform: `translateX(${-(scroller.current?.scrollLeft ?? 0)}px)` }}>
           {hits.map((h) => (
             <i key={h.id} className={sel.has(h.id) ? 'sel' : ''} style={{ left: 64 + h.beat * ppb, height: `${((h.gain ?? 0) + 24) / 30 * 100}%`, '--c': color } as React.CSSProperties} />
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }

@@ -25,7 +25,7 @@ import {
   type Laid,
 } from '../project/chop'
 import { beatsToSeconds, resolvePad, secondsToBeats, uid } from '../project/sound'
-import { allHits, detectHits, mono, nearZero } from '../audio/onsets'
+import { allHits, mono, nearZero } from '../audio/onsets'
 import { renderSound } from '../audio/renderSound'
 import { getMaster, wake } from '../audio/engine'
 import { stopPlaylist } from '../audio/transport'
@@ -41,13 +41,8 @@ import './ChopWindow.css'
  * Numbers never change. Only this clip changes; the pad stays as it is.
  */
 
-type SliceMode = 'hits' | 'grid' | 'equal'
+type SliceMode = 'grid' | 'equal'
 const SLICE_OPTS: Record<SliceMode, [string, number][]> = {
-  hits: [
-    ['Few hits', 0],
-    ['Some hits', 0.5],
-    ['Many hits', 1],
-  ],
   grid: [
     ['1 bar', 4],
     ['1 beat', 1],
@@ -141,7 +136,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const [band, setBand] = useState<{ a: number; b: number } | null>(null)
   const [drop, setDrop] = useState<number | null>(null)
   const [mode, setMode] = useState<SliceMode>('equal')
-  const [amount, setAmount] = useState<Record<SliceMode, number>>({ hits: 0.5, grid: 1, equal: 8 })
+  const [amount, setAmount] = useState<Record<SliceMode, number>>({ grid: 1, equal: 8 })
   const [hoverCur, setHoverCur] = useState('default')
   const [fit, setFit] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -821,16 +816,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   function partsFor(a: number, b: number, m: SliceMode, amt: number): number[] {
     const cuts: number[] = []
     if (m === 'equal') for (let k = 1; k < amt; k++) cuts.push(a + ((b - a) * k) / amt)
-    else if (m === 'grid') {
+    else {
       const step = (amt * spb) / lf0
       for (let t = a + step; t < b - 0.02; t += step) cuts.push(t)
-    } else if (audio && src) {
-      const s0 = Math.min(src.songAt(a), src.songAt(b))
-      const s1 = Math.max(src.songAt(a), src.songAt(b))
-      for (const h of detectHits(audio, s0, s1, amt)) {
-        const s = src.rev ? src.len - (h - src.cut.start) : h - src.cut.start
-        if (s > a + 0.03 && s < b - 0.03) cuts.push(s)
-      }
     }
     return cuts.sort((x, y) => x - y)
   }
@@ -995,7 +983,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
           <span className="chop-space" />
           <span className="chop-label">Slice by</span>
           <div className="chop-seg" role="group" aria-label="Slice by">
-            {(['hits', 'grid', 'equal'] as SliceMode[]).map((m) => (
+            {(['grid', 'equal'] as SliceMode[]).map((m) => (
               <button
                 key={m}
                 className={mode === m ? 'chosen' : ''}
@@ -1006,7 +994,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
                 }}
                 title={has ? 'Slice the chosen pieces' : 'Slice the whole sound'}
               >
-                {m === 'hits' ? 'Hits' : m === 'grid' ? 'Grid' : 'Equal parts'}
+                {m === 'grid' ? 'Grid' : 'Equal parts'}
               </button>
             ))}
           </div>

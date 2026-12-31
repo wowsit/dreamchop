@@ -10,18 +10,15 @@ function now() {
   return { st, song, media: song ? st.media[song.id] : undefined, zone: song?.section ?? { start: 0, end: 0 }, cuts: song?.sectionCuts ?? [] }
 }
 import { maxPps, wheelZoom } from '../audio/wheelZoom'
-import { detectHits, equalCuts, snapCut, chopsFor } from '../audio/onsets'
+import { equalCuts, snapCut } from '../audio/onsets'
 import { zoneWave } from '../ui/wave'
-import { Knob } from './Knob'
 import { Icon } from './Deck'
 import './Waveform.css'
 
-/** Recalculate cut points from the current mode and section. */
-function autoCut() {
-  const { st, media, zone } = now()
-  if (!media) return
-  if (st.chopMode === 'auto') st.setSectionCuts(detectHits(media.buffer, zone.start, zone.end, st.autoAmount))
-  if (st.chopMode === 'even') st.setSectionCuts(equalCuts(zone.start, zone.end, st.evenParts))
+/** Are these the section's equal parts, untouched? Then they stay equal when the section changes. */
+const isEven = (cuts: number[], z: { start: number; end: number }, parts: number) => {
+  const want = equalCuts(z.start, z.end, parts)
+  return cuts.length === want.length && want.every((t, i) => Math.abs(t - cuts[i]) < 1e-3)
 }
 
 /** Cuts never sit closer than this to each other or to the section's edges (so nothing gets stuck). */
@@ -33,7 +30,6 @@ const MIN_ZONE = 0.25
 const clampCut = (t: number, z: { start: number; end: number }) => Math.max(z.start + GAP, Math.min(z.end - GAP, t))
 
 const MODES: { id: ChopMode; label: string }[] = [
-  { id: 'auto', label: 'Auto' },
   { id: 'even', label: 'Even' },
   { id: 'tap', label: 'Tap' },
 ]
@@ -44,8 +40,6 @@ export function Waveform() {
   const zone = song.section
   const cuts = song.sectionCuts
   const chopMode = useStore((s) => s.chopMode)
-  const autoAmount = useStore((s) => s.autoAmount)
-  const evenParts = useStore((s) => s.evenParts)
   const selectedPad = useStore((s) => s.selectedPad)
   const layout = useStore((s) => s.options.layout)
   const max = padCount(layout)
@@ -89,7 +83,6 @@ export function Waveform() {
       const z = now().zone
       reg.addRegion({ id: 'zone', start: z.start, end: z.end, color: 'transparent', drag: true, resize: true, minLength: MIN_ZONE })
       setReady(true)
-      if (now().cuts.length === 0) autoCut()
     })
     w.on('play', () => setPlaying(true))
     w.on('pause', () => setPlaying(false))
@@ -119,8 +112,9 @@ export function Waveform() {
         const d = w.getDuration()
         const start = Math.max(0, Math.min(r.start, d - MIN_ZONE))
         const end = Math.min(d, Math.max(r.end, start + MIN_ZONE))
+        const even = isEven(now().cuts, now().zone, st.evenParts)
         st.setSection({ start, end })
-        if (st.chopMode !== 'tap') autoCut()
+        if (even) st.setSectionCuts(equalCuts(start, end, st.evenParts))
         else st.setSectionCuts(now().cuts.map((x) => clampCut(x, { start, end })))
         // Dragged out of sight: bring it back into view.
         const pps = w.options.minPxPerSec || (box.current?.clientWidth ?? 1) / d
@@ -323,12 +317,6 @@ export function Waveform() {
     st.setSectionCuts([...c, at])
   }
 
-  function setMode(m: ChopMode) {
-    set({ chopMode: m })
-    if (m === 'tap') useStore.getState().setSectionCuts([])
-    else autoCut()
-  }
-
   const inZone = cuts.filter((c) => c >= zone.start && c < zone.end).length
   const count = getChops(cuts, zone, max).length
 
@@ -353,40 +341,22 @@ export function Waveform() {
 
         <div className="segmented" role="tablist">
           {MODES.map((m) => (
-            <button key={m.id} className={chopMode === m.id ? 'on' : ''} onClick={() => setMode(m.id)}>
+            <button key={m.id} className={chopMode === m.id ? 'on' : ''} onClick={() => set({ chopMode: m.id })}>
               {m.label}
             </button>
           ))}
         </div>
 
-        {chopMode === 'auto' && (
-          <div className="wave-amount">
-            <Knob
-              label="Chops"
-              size={30}
-              min={0}
-              max={1}
-              step={0.01}
-              def={0.5}
-              value={autoAmount}
-              title="Fewer or more chops"
-              format={(v) => String(chopsFor(v))}
-              onChange={(v) => {
-                set({ autoAmount: v })
-                autoCut()
-              }}
-            />
-          </div>
-        )}
         {chopMode === 'even' && (
           <div className="segmented small">
             {[4, 8, 16].map((n) => (
               <button
                 key={n}
-                className={evenParts === n ? 'on' : ''}
+                className={isEven(cuts, zone, n) ? 'on' : ''}
+                title={`Cut the section into ${n} equal parts`}
                 onClick={() => {
                   set({ evenParts: n })
-                  autoCut()
+                  useStore.getState().setSectionCuts(equalCuts(zone.start, zone.end, n))
                 }}
               >
                 {n}

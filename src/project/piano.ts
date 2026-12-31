@@ -108,33 +108,9 @@ export function chordNotes(n: number, chord: string, root: number, scale: string
   return (CHORDS[chord] ?? CHORDS.single).notes.map((x) => n + x)
 }
 
-/** Chord progressions in scale degrees (1 = the scale's root chord). */
-export const PROGRESSIONS: { name: string; degrees: number[] }[] = [
-  { name: 'Pop (1 5 6 4)', degrees: [1, 5, 6, 4] },
-  { name: 'Sad pop (6 4 1 5)', degrees: [6, 4, 1, 5] },
-  { name: '50s (1 6 4 5)', degrees: [1, 6, 4, 5] },
-  { name: 'Jazz (2 5 1)', degrees: [2, 5, 1, 1] },
-  { name: 'Epic (1 6 3 7)', degrees: [1, 6, 3, 7] },
-  { name: 'Dark (1 4 5 1)', degrees: [1, 4, 5, 1] },
-  { name: 'Dreamy (1 3 4 4)', degrees: [1, 3, 4, 4] },
-  { name: 'Canon (1 5 6 3 4 1 4 5)', degrees: [1, 5, 6, 3, 4, 1, 4, 5] },
-]
-
-/** A progression's chords, one per `each` beats from `start`, as new notes. */
-export function progressionHits(pad: number, degrees: number[], root: number, scale: string, start: number, each: number, seventh = false, low = -12): Hit[] {
-  const sc = chordScale(scale)
-  const use = SCALES[sc].steps
-  const out: Hit[] = []
-  degrees.forEach((d, i) => {
-    const n = root + low + use[(d - 1) % use.length]
-    for (const p of scaleChord(n, root, sc, seventh ? 4 : 3)) out.push({ id: uid(), pad, beat: start + i * each, length: each, pitch: p })
-  })
-  return out
-}
-
 const snapTo = (b: number, grid: number) => Math.round(b / grid) * grid
 
-/** Notes that start together are one chord (close enough counts, so humanized or strummed chords still do). */
+/** Notes that start together are one chord (close enough counts, so played or strummed chords still do). */
 export function chordsOf(hits: Hit[], within = 0.07): Hit[][] {
   const sorted = [...hits].sort((a, b) => a.beat - b.beat || (a.pitch ?? 0) - (b.pitch ?? 0))
   const out: Hit[][] = []
@@ -142,23 +118,6 @@ export function chordsOf(hits: Hit[], within = 0.07): Hit[][] {
     const last = out[out.length - 1]
     if (last && h.beat - last[0].beat < within) last.push(h)
     else out.push([h])
-  }
-  return out
-}
-
-/** Arpeggio: each chord becomes its notes one after another, every `rate` beats, for the chord's length. */
-export function arpeggiate(hits: Hit[], rate: number, dir: 'up' | 'down' | 'updown'): Hit[] {
-  const out: Hit[] = []
-  for (const chord of chordsOf(hits)) {
-    const len = Math.max(...chord.map((h) => h.length ?? rate))
-    let order = [...chord].sort((a, b) => (a.pitch ?? 0) - (b.pitch ?? 0))
-    if (dir === 'down') order.reverse()
-    if (dir === 'updown' && order.length > 2) order = [...order, ...order.slice(1, -1).reverse()]
-    const n = Math.max(1, Math.round(len / rate))
-    for (let i = 0; i < n; i++) {
-      const src = order[i % order.length]
-      out.push({ ...src, id: uid(), beat: chord[0].beat + i * rate, length: rate })
-    }
   }
   return out
 }
@@ -195,11 +154,6 @@ export function legato(hits: Hit[], patternLength: number): Hit[] {
   })
 }
 
-/** Humanize: small random changes in timing (beats) and volume (dB). rnd is for tests. */
-export function humanize(hits: Hit[], timing = 0.03, volume = 3, rnd: () => number = Math.random): Hit[] {
-  return hits.map((h) => ({ ...h, beat: Math.max(0, h.beat + (rnd() * 2 - 1) * timing), gain: Math.max(-24, Math.min(6, (h.gain ?? 0) + (rnd() * 2 - 1) * volume)) }))
-}
-
 export const transpose = (hits: Hit[], by: number): Hit[] => hits.map((h) => ({ ...h, pitch: (h.pitch ?? 0) + by }))
 
 /** Copies right after the selection (by its own length, rounded up to the grid). */
@@ -231,36 +185,7 @@ export function invert(hits: Hit[], up: boolean): Hit[] {
   return out
 }
 
-/** Chord rhythms: where in each beat-long cell a chord sounds (at, len in beats) and how loud (dB). */
-export const RHYTHMS: { name: string; cell: number; hits: { at: number; len: number; gain?: number }[] }[] = [
-  { name: 'Hold', cell: 0, hits: [] },
-  { name: 'Quarters', cell: 1, hits: [{ at: 0, len: 0.9 }] },
-  { name: 'Eighths', cell: 1, hits: [{ at: 0, len: 0.45 }, { at: 0.5, len: 0.45, gain: -3 }] },
-  { name: 'Offbeat', cell: 1, hits: [{ at: 0.5, len: 0.45 }] },
-  { name: 'Pulse', cell: 2, hits: [{ at: 0, len: 0.75 }, { at: 0.75, len: 0.5, gain: -3 }, { at: 1.5, len: 0.45, gain: -2 }] },
-  { name: 'Reggaeton', cell: 2, hits: [{ at: 0, len: 0.7 }, { at: 0.75, len: 0.25, gain: -2 }, { at: 1, len: 0.45 }, { at: 1.5, len: 0.45, gain: -2 }] },
-  { name: 'Charleston', cell: 4, hits: [{ at: 0, len: 1.2 }, { at: 1.5, len: 1 }] },
-  { name: 'Ballad', cell: 4, hits: [{ at: 0, len: 2.4 }, { at: 2.5, len: 0.45, gain: -4 }, { at: 3, len: 0.9, gain: -2 }] },
-]
-
-/** Play each chord in a rhythm for as long as it lasts. */
-export function rhythmize(hits: Hit[], rhythm: (typeof RHYTHMS)[number]): Hit[] {
-  if (!rhythm.cell || !rhythm.hits.length) return hits
-  const out: Hit[] = []
-  for (const chord of chordsOf(hits)) {
-    const start = Math.min(...chord.map((h) => h.beat))
-    const len = Math.max(...chord.map((h) => h.length ?? 1))
-    for (let c = 0; c < len - 1e-6; c += rhythm.cell)
-      for (const r of rhythm.hits) {
-        const at = c + r.at
-        if (at >= len - 1e-6) continue
-        for (const h of chord) out.push({ ...h, id: uid(), beat: start + at, length: Math.min(r.len, len - at), gain: (h.gain ?? 0) + (r.gain ?? 0) || undefined })
-      }
-  }
-  return out
-}
-
-/** A small seeded random generator, so the same idea number gives the same melody. */
+/** A small seeded random generator, so the same number always gives the same rolls. */
 export function seeded(seed: number): () => number {
   let a = seed >>> 0
   return () => {
@@ -270,54 +195,6 @@ export function seeded(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-}
-
-/**
- * Idea: a melody in the scale, mostly small steps, landing on chord notes where chords are playing.
- * from/to in beats; notes sit an octave above the chords.
- */
-export function melodyIdea(pad: number, root: number, scale: string, from: number, to: number, grid: number, chords: Hit[], seed: number): Hit[] {
-  const rnd = seeded(seed)
-  const sc = scale === 'off' ? 'major' : scale
-  const steps = SCALES[sc].steps
-  const degreeNote = (d: number) => root + 12 + steps[((d % steps.length) + steps.length) % steps.length] + 12 * Math.floor(d / steps.length)
-  const groups = chordsOf(chords)
-  const chordAt = (b: number) => {
-    const g = groups.filter((c) => c[0].beat <= b + 1e-6 && b < c[0].beat + Math.max(...c.map((h) => h.length ?? 1)) - 1e-6).pop()
-    return g ? g.map((h) => (((h.pitch ?? 0) % 12) + 12) % 12) : null
-  }
-  const step = Math.max(grid, 0.25)
-  const lens = [step, step, step * 2, step * 2, step * 3, step * 4]
-  const out: Hit[] = []
-  let d = Math.floor(rnd() * steps.length)
-  for (let b = from; b < to - 1e-6; ) {
-    const len = Math.min(lens[Math.floor(rnd() * lens.length)], to - b)
-    if (rnd() < 0.2 && out.length) {
-      b += step // a short rest now and then
-      continue
-    }
-    const move = [-2, -1, -1, 0, 1, 1, 2, 3][Math.floor(rnd() * 8)]
-    d = Math.max(-3, Math.min(steps.length + 4, d + move))
-    let n = degreeNote(d)
-    const ch = chordAt(b)
-    // On the beat, prefer a note of the chord that is playing.
-    if (ch && Math.abs(b - Math.round(b)) < 1e-6 && !ch.includes((((n % 12) + 12) % 12))) {
-      for (let k = 1; k <= 3; k++) {
-        if (ch.includes((((degreeNote(d + k) % 12) + 12) % 12))) {
-          d += k
-          break
-        }
-        if (ch.includes((((degreeNote(d - k) % 12) + 12) % 12))) {
-          d -= k
-          break
-        }
-      }
-      n = degreeNote(d)
-    }
-    out.push({ id: uid(), pad, beat: b, length: len, pitch: n })
-    b += len
-  }
-  return out
 }
 
 // ---------- chance ----------

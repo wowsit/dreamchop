@@ -160,7 +160,7 @@ function writeSectionPads(song: Draft<Song>) {
 
 // ---------- the store ----------
 
-export type ChopMode = 'auto' | 'even' | 'tap'
+export type ChopMode = 'even' | 'tap'
 export type Editing = { level: 'song' } | { level: 'cut'; pad: number } | { level: 'clip'; clipId: Id } | null
 
 type State = {
@@ -199,7 +199,6 @@ type State = {
   error: string | null
   options: Options
   chopMode: ChopMode
-  autoAmount: number
   evenParts: number
 
   past: Project[]
@@ -247,8 +246,7 @@ export const useStore = create<State>((set, get) => ({
   busy: null,
   error: null,
   options: loadOptions(),
-  chopMode: 'auto',
-  autoAmount: 0.5,
+  chopMode: 'even',
   evenParts: 8,
   past: [],
   future: [],

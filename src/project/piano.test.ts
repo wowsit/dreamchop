@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arpeggiate, chordNotes, duplicate, humanize, inScale, legato, noteName, progressionHits, quantize, snapToScale, strum, transpose } from './piano'
+import { chordNotes, duplicate, inScale, legato, noteName, quantize, snapToScale, strum, transpose } from './piano'
 import type { Hit } from './types'
 
 const h = (beat: number, pitch: number, length = 1): Hit => ({ id: `${beat}-${pitch}`, pad: 0, beat, pitch, length })
@@ -27,18 +27,6 @@ describe('piano helpers', () => {
     // A minor root (9) in minor: A C E
     expect(chordNotes(9, 'scale', 9, 'minor')).toEqual([9, 12, 16])
   })
-  it('makes a progression, one chord per bar', () => {
-    const notes = progressionHits(3, [1, 5], 0, 'major', 0, 4)
-    expect(notes.filter((n) => n.beat === 0).map((n) => n.pitch)).toEqual([-12, -8, -5])
-    expect(notes.filter((n) => n.beat === 4).map((n) => n.pitch)).toEqual([-5, -1, 2])
-    expect(notes.every((n) => n.pad === 3 && n.length === 4)).toBe(true)
-  })
-  it('arpeggiates a chord up, down and up-down', () => {
-    const chord = [h(0, 7, 2), h(0, 0, 2), h(0, 4, 2)]
-    expect(arpeggiate(chord, 0.5, 'up').map((x) => [x.beat, x.pitch])).toEqual([[0, 0], [0.5, 4], [1, 7], [1.5, 0]])
-    expect(arpeggiate(chord, 1, 'down').map((x) => x.pitch)).toEqual([7, 4])
-    expect(arpeggiate(chord, 0.25, 'updown').map((x) => x.pitch).slice(0, 5)).toEqual([0, 4, 7, 4, 0])
-  })
   it('strums, quantizes, legatos, transposes and duplicates', () => {
     const s = strum([h(0, 4), h(0, 0)], 0.1)
     expect(s.find((x) => x.pitch === 0)!.beat).toBe(0)
@@ -49,18 +37,13 @@ describe('piano helpers', () => {
     const d = duplicate([h(0, 0, 1), h(1, 2, 1)], 0.25)
     expect(d.map((x) => x.beat)).toEqual([2, 3])
   })
-  it('humanizes within limits', () => {
-    const r = humanize([h(1, 0)], 0.05, 2, () => 1)
-    expect(r[0].beat).toBeCloseTo(1.05)
-    expect(r[0].gain).toBeCloseTo(2)
-  })
 })
 
 describe('piano tools added later', async () => {
   const p = await import('./piano')
   it('pentatonic and blues borrow the chords of their 7-note scale', () => {
     expect(p.chordNotes(0, 'scale', 0, 'blues')).toEqual([0, 3, 7])
-    expect(p.progressionHits(0, [1], 0, 'pentaMinor', 0, 4).map((x) => x.pitch)).toEqual([-12, -9, -5])
+    expect(p.chordNotes(-12, 'scale', 0, 'pentaMinor')).toEqual([-12, -9, -5])
   })
   it('groups humanized chords and strums them from the earliest note', () => {
     const hs = [h(0.02, 0), h(-0.01 + 0.01, 4), h(0.03, 7)]
@@ -73,18 +56,6 @@ describe('piano tools added later', async () => {
     expect(p.invert([h(0, 0), h(0, 4), h(0, 7)], true).map((x) => x.pitch).sort((a, b) => a! - b!)).toEqual([4, 7, 12])
     expect(p.invert([h(0, 0), h(0, 4), h(0, 7)], false).map((x) => x.pitch).sort((a, b) => a! - b!)).toEqual([-5, 0, 4])
     expect(p.clampPitch([h(0, 50)], -36, 36)[0].pitch).toBe(36)
-  })
-  it('puts chords into a rhythm for their length', () => {
-    const r = p.rhythmize([h(0, 0, 2), h(0, 4, 2)], p.RHYTHMS.find((x) => x.name === 'Eighths')!)
-    expect(r.filter((x) => x.pitch === 0).map((x) => x.beat)).toEqual([0, 0.5, 1, 1.5])
-    expect(r.find((x) => x.beat === 0.5)!.gain).toBe(-3)
-  })
-  it('makes the same melody for the same idea number, in the scale, inside the range', () => {
-    const a = p.melodyIdea(1, 0, 'major', 0, 8, 0.25, [], 7)
-    const b = p.melodyIdea(1, 0, 'major', 0, 8, 0.25, [], 7)
-    expect(a.map((x) => [x.beat, x.pitch])).toEqual(b.map((x) => [x.beat, x.pitch]))
-    expect(a.length).toBeGreaterThan(2)
-    expect(a.every((x) => p.inScale(x.pitch!, 0, 'major') && x.beat >= 0 && x.beat + x.length! <= 8 + 1e-9)).toBe(true)
   })
 })
 

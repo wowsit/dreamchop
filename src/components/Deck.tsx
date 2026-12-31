@@ -259,11 +259,6 @@ function Window({ def, children, fixed, floating, pinned = false, onClose }: { d
             <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M4 1.5h4.5V6H4zM6 6v2.5H1.5V4H4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinejoin="round" /></svg>
           </button>
         )}
-        {!fixed && !allLocked && (
-          <button className="dd-light pin" onClick={() => useDeck.getState().pin(def.id)} aria-pressed={pinned} aria-label={`Lock ${def.title}`} title={pinned ? 'Locked: nothing moves or resizes it. Click to unlock' : 'Lock it where it is'}>
-            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d={pinned ? 'M3 4.5V3a2 2 0 0 1 4 0v1.5' : 'M3 4.5V3a2 2 0 0 1 3.8-.8'} stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" /><rect x="1.8" y="4.5" width="6.4" height="4.3" rx="1" fill="currentColor" /></svg>
-          </button>
-        )}
         {!fixed && !locked && (
           <span className="dd-grip" title={`Drag to move ${def.title}`} aria-hidden>
             <Icon d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" />
@@ -273,6 +268,11 @@ function Window({ def, children, fixed, floating, pinned = false, onClose }: { d
         <span className="dd-title-extra" data-title={def.id} />
         <span className="dd-space" />
         <span className="dd-tools" data-tools={def.id} />
+        {!fixed && !allLocked && (
+          <button className="dd-light pin" onClick={() => useDeck.getState().pin(def.id)} aria-pressed={pinned} aria-label={`Lock ${def.title}`} title={pinned ? 'Locked: nothing moves or resizes it. Click to unlock' : 'Lock it where it is'}>
+            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d={pinned ? 'M3 4.5V3a2 2 0 0 1 4 0v1.5' : 'M3 4.5V3a2 2 0 0 1 3.8-.8'} stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" /><rect x="1.8" y="4.5" width="6.4" height="4.3" rx="1" fill="currentColor" /></svg>
+          </button>
+        )}
       </div>
       <div className="dd-body" ref={body}>
         {children}

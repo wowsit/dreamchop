@@ -7,5 +7,4 @@
 .wave-panel .toolbar { gap: 8px; margin-top: 10px; }
 .wave-panel .wave-loop { width: 28px; padding: 0; display: inline-grid; place-items: center; }
 .wave-panel .wave-time, .wave-panel .count { font-size: 12px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.wave-panel .wave-amount { display: flex; }
 .wave-panel:focus-within .wave, .wave-panel:focus .wave { box-shadow: 0 0 0 2px var(--accent); }
