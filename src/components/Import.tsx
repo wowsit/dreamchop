@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { fetchFromLink } from '../platform/downloader'
+import { fileTypes } from '../platform/files'
 import { STATIC_HOST } from '../platform/hosting'
 import { importSong } from '../audio/load'
 import { Icon } from './Deck'
@@ -85,7 +86,16 @@ export function Import() {
             Back
           </button>
         )}
-        <input ref={file} type="file" accept="audio/*,video/*" hidden onChange={(e) => open(e.target.files)} />
+        <input
+          ref={file}
+          type="file"
+          accept={fileTypes('audio/*,video/*,.mp3,.wav,.m4a,.flac,.ogg')}
+          hidden
+          onChange={(e) => {
+            open(e.target.files)
+            e.target.value = '' // so the same file can be chosen again
+          }}
+        />
       </div>
     </div>
   )

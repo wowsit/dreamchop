@@ -1,3 +1,4 @@
+import { fileTypes } from '../platform/files'
 import { useEffect, useRef, useState } from 'react'
 import { currentArrangement, useSong, useStore } from '../store'
 import { encodeMp3Async, renderMix, renderStems, withBusy } from '../audio/exportMix'
@@ -116,7 +117,7 @@ function OpenButton() {
         ref={input}
         type="file"
         hidden
-        accept=".dreamchop,.zip"
+        accept={fileTypes('.dreamchop,.zip')}
         onChange={async (e) => {
           const f = e.target.files?.[0]
           e.target.value = ''

@@ -190,6 +190,7 @@ function Window({ def, children, fixed, floating, pinned = false, onClose }: { d
   function grab(e: React.PointerEvent) {
     if (e.button !== 0 || full || (locked && !fixed)) return
     if (free) return shape(e, '')
+    if (isNarrow()) return
     const frame = (e.currentTarget as HTMLElement).closest('.deck-spot') as HTMLElement
     const deck = frame.parentElement as HTMLElement
     const mark = document.createElement('div')
@@ -326,6 +327,8 @@ const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1)
 /** A window's inside. It only redraws when the app does, not on every step of a drag. */
 const Inside = memo(({ id, content }: { id: string; content: (id: string) => ReactNode }) => <>{content(id)}</>)
 
+const isNarrow = () => window.innerWidth <= 760
+
 const SIDES = ['l', 'r', 't', 'b', 'lt', 'rt', 'lb', 'rb']
 const cursorOf = (side: string) => (side.length === 1 ? (side === 'l' || side === 'r' ? 'ew-resize' : 'ns-resize') : side === 'lt' || side === 'rb' ? 'nwse-resize' : 'nesw-resize')
 const MIN_PX = { w: 170, h: 110 }
@@ -378,9 +381,14 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
   const full = useDeck((s) => s.full)
   const locked = useDeck((s) => s.locked)
   const main = useRef<HTMLElement>(null)
+  // Phones: one window below the other, and the page scrolls.
+  const [narrow, setNarrow] = useState(isNarrow)
   const [room, setRoom] = useState(() => Math.max(240, window.innerHeight - 170))
   useLayoutEffect(() => {
-    const measure = () => main.current && setRoom(Math.max(240, window.innerHeight - main.current.getBoundingClientRect().top - GAP))
+    const measure = () => {
+      setNarrow(isNarrow())
+      if (main.current) setRoom(Math.max(240, window.innerHeight - main.current.getBoundingClientRect().top - GAP))
+    }
     measure()
     window.addEventListener('resize', measure)
     const ro = new ResizeObserver(measure)
@@ -404,15 +412,16 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
     )
   }
 
+  const order = [...spots].sort((a, b) => a.y - b.y || a.x - b.x)
   return (
-    <main className="deck" ref={main} style={{ height: room }}>
+    <main className={`deck ${narrow ? 'stack' : ''}`} ref={main} style={narrow ? undefined : { height: room }}>
       {/* In a steady order: a window that moves is never taken out of the page, so it keeps its state. */}
       {[...spots].sort(byId).map((s) => (
         <div
           key={s.id}
           className="deck-spot"
           data-spot={s.id}
-          style={{
+          style={narrow ? { order: order.indexOf(s), height: s.slot ? 120 : 400 } : {
             left: `calc((100% + ${GAP}px) * ${s.x})`,
             top: s.y * (room + GAP),
             width: `calc((100% + ${GAP}px) * ${s.w} - ${GAP}px)`,
@@ -426,7 +435,7 @@ export function Deck({ content, available, extra }: { content: (id: string) => R
               <Inside id={s.id} content={content} />
             </Window>
           )}
-          {!locked && !s.pin && <Edges id={s.id} />}
+          {!locked && !narrow && !s.pin && <Edges id={s.id} />}
         </div>
       ))}
       {[...floats]

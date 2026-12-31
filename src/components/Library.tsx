@@ -1,3 +1,4 @@
+import { fileTypes } from '../platform/files'
 import { useEffect, useRef, useState } from 'react'
 import { droppedFiles, importDrumKit } from '../project/sampleKit'
 import { kitFromSong, newBeat, newDrumKit } from '../project/drums'
@@ -161,7 +162,7 @@ export function Library() {
         type="file"
         hidden
         multiple
-        accept="audio/*,.wav,.mp3,.ogg,.flac,.aif,.aiff,.zip"
+        accept={fileTypes('audio/*,.wav,.mp3,.ogg,.flac,.aif,.aiff,.zip')}
         onChange={(e) => {
           void uploadKit([...(e.target.files ?? [])])
           e.target.value = ''
