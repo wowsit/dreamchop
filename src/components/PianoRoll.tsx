@@ -102,6 +102,8 @@ export function PianoRoll() {
   // The scale root follows the song's key until you pick one.
   const root = take?.piano?.root ?? pn.keyRoot(padRes?.song.key, tune) ?? 0
   const scale = take?.piano?.scale ?? 'off'
+  /** For chords while no scale is chosen: the song's own. */
+  const songScale = scale !== 'off' ? scale : pn.parseKey(padRes?.song.key)?.minor ? 'minor' : 'major'
   const length = take?.length ?? BPB
   const hits = useMemo(() => take?.hits ?? [], [take])
   const running = playing && runningPatternId() === id
@@ -213,8 +215,8 @@ export function PianoRoll() {
   // Live playing (and recording while the take plays) from the computer keyboard. While the piano is
   // open its keys come first: you don't play pads and piano at the same time.
   const live = useRef(new Map<string, { stops: (() => void)[]; notes: number[]; recIds: Id[]; beat: number }>())
-  const state = useRef({ hits, sel, grid, octave, chord, root, scale, bank, pad, rec, running, length })
-  state.current = { hits, sel, grid, octave, chord, root, scale, bank, pad, rec, running, length }
+  const state = useRef({ hits, sel, grid, octave, chord, root, scale, songScale, bank, pad, rec, running, length })
+  state.current = { hits, sel, grid, octave, chord, root, scale, songScale, bank, pad, rec, running, length }
   /** Where Ctrl+V puts notes: at the playhead while the take plays, else right after the selection (or after the copied notes). */
   const pasteBeat = (s: typeof state.current) => {
     const pos = s.running ? patternPosition() : null
@@ -303,7 +305,7 @@ export function PianoRoll() {
       e.preventDefault()
       e.stopPropagation()
       if (e.repeat || live.current.has(e.code) || n0 === null) return
-      const notes = pn.chordNotes(n0, s.chord, s.root, s.scale).filter((n) => n >= LOW && n <= HIGH)
+      const notes = pn.chordNotes(n0, s.chord, s.root, s.songScale).filter((n) => n >= LOW && n <= HIGH)
       const stops = notes.map((n) => playNote(s.bank!, s.pad, n))
       setHeld((h) => new Set([...h, ...notes]))
       let recIds: Id[] = []
@@ -406,7 +408,7 @@ export function PianoRoll() {
     // Place a note (or a whole chord) where you click.
     const beat = Math.floor(p.beat / grid + 1e-6) * grid
     const n = scale !== 'off' ? pn.snapToScale(p.n, root, scale) : p.n
-    const notes = pn.chordNotes(n, chord, root, scale).filter((x) => x >= LOW && x <= HIGH)
+    const notes = pn.chordNotes(n, chord, root, songScale).filter((x) => x >= LOW && x <= HIGH)
     const added: Hit[] = notes.map((x) => ({ id: uid(), pad, beat, pitch: x, length: lastLen.current }))
     const key = `piano-add-${Date.now()}`
     apply(added, [], key)
@@ -499,7 +501,7 @@ export function PianoRoll() {
 
   const keyDown = (n: number) => {
     if (!bank) return
-    const notes = pn.chordNotes(n, chord, root, scale)
+    const notes = pn.chordNotes(n, chord, root, songScale)
     const stops = notes.map((x) => playNote(bank, pad, x))
     setHeld(new Set(notes))
     const end = () => {
@@ -518,7 +520,7 @@ export function PianoRoll() {
     const from = picked.length ? Math.min(...picked.map((h) => h.beat)) : 0
     const to = picked.length ? Math.max(...picked.map((h) => h.beat + (h.length ?? grid))) : length
     idea.current.seed += 1
-    const notes = pn.melodyIdea(pad, root, scale, from, to, grid, rest, idea.current.seed * 7919)
+    const notes = pn.melodyIdea(pad, root, songScale, from, to, grid, rest, idea.current.seed * 7919)
     idea.current.ids = notes.map((h) => h.id)
     apply(notes, [...prev])
   }
@@ -537,12 +539,11 @@ export function PianoRoll() {
     const prog = pn.PROGRESSIONS[i]
     if (!prog) return
     const seventh = chord === 'scale7' || chord.endsWith('7')
-    const sc = scale === 'off' ? 'major' : scale
     const start = sel.size ? Math.min(...hits.filter((h) => sel.has(h.id)).map((h) => h.beat)) : 0
-    const added = pn.progressionHits(pad, prog.degrees, root, sc, start, BPB, seventh)
+    const added = pn.progressionHits(pad, prog.degrees, root, songScale, start, BPB, seventh)
     apply(added)
     setSel(new Set(added.map((h) => h.id)))
-    if (scale === 'off') setPiano({ scale: 'major' })
+    if (scale === 'off') setPiano({ scale: songScale })
   }
 
   /**
