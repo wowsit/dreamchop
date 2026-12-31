@@ -1,3 +1,4 @@
+import { sourceAudio } from '../audio/joined'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DrumAdd, DrumDesigner } from './DrumDesigner'
 import { setDrum } from '../project/drums'
@@ -244,11 +245,11 @@ function PadWave({ buffer, cut }: { buffer?: AudioBuffer; cut: Cut }) {
       if (!buffer || cut.end <= cut.start) return
       const px = 2
       const n = Math.max(1, Math.floor(w / px))
-      const { cols, max } = columns(buffer, cut.start, cut.end, n)
+      const { cols, max } = columns(sourceAudio(buffer, cut), cut.start, cut.end, n)
       g.fillStyle = DREAM_CANVAS.wave
       fillWave(g, cols, 0, n, w / n, h / 2, h / 2, max > 0 ? 1 / max : 0)
     },
-    [buffer, cut.start, cut.end],
+    [buffer, cut.start, cut.end, cut.joined],
   )
   return <canvas ref={ref} className="pad-wave" aria-hidden />
 }
@@ -501,7 +502,7 @@ export function PadInspector() {
       </WinTools>
 
       {song.drums?.[i] && <DrumDesigner songId={song.id} pad={i} voice={song.drums[i]!} />}
-      {media && !song.drums && <PartWave songId={song.id} pad={i} cut={cut} buffer={media.buffer} duration={song.duration || media.buffer.duration} editable={pick} />}
+      {media && !song.drums && <PartWave songId={song.id} pad={i} cut={cut} buffer={sourceAudio(media.buffer, cut)} duration={cut.joined?.length ?? (song.duration || media.buffer.duration)} editable={pick} />}
       <SoundEditor level="cut" pad={i} bare />
     </div>
   )

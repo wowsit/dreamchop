@@ -1,6 +1,7 @@
-import type { Cut, SoundSettings } from '../project/types'
+import type { Cut, Joined, SoundSettings } from '../project/types'
 import { lengthFactor } from '../project/sound'
 import { sliceBuffer } from './sounds'
+import { layOut, sourceAudio } from './joined'
 import * as fxRender from './fxRender'
 import { fingerprint, readRender, writeRender } from './renderCache'
 
@@ -42,7 +43,37 @@ export const idOf = (b: AudioBuffer) => {
 
 const EPS = 1e-4
 
-export function renderSound(
+/** A pad's pieces laid out, with each piece's own pitch (kept per pad, rendered once). */
+const joinedAudio = new WeakMap<Joined, { from: AudioBuffer; out: Promise<AudioBuffer> }>()
+function joinedOf(song: AudioBuffer, j: Joined): Promise<AudioBuffer> {
+  const hit = joinedAudio.get(j)
+  if (hit?.from === song) return hit.out
+  const make = async () => {
+    const src = j.of ? await joinedOf(song, j.of) : song
+    const shifts = (p: Joined['parts'][number]) => !p.tape && p.pitch !== 0
+    if (!j.of && !j.parts.some(shifts)) return sourceAudio(song, { joined: j })
+    const shifted = await Promise.all(
+      j.parts.map((p) => (shifts(p) ? enqueue(() => processOffline(sliceBuffer(src, p.from, p.to, false), 1, p.pitch, 0, true, 0, 0)) : null)),
+    )
+    return layOut(src, j, shifted)
+  }
+  const out = make()
+  joinedAudio.set(j, { from: song, out })
+  out.catch(() => joinedAudio.delete(j))
+  return out
+}
+
+export async function renderSound(
+  song: AudioBuffer,
+  cut: Pick<Cut, 'start' | 'end' | 'joined'>,
+  s: SoundSettings,
+  songBpm: number | null,
+  projectBpm: number,
+): Promise<Rendered> {
+  return renderPart(cut.joined ? await joinedOf(song, cut.joined) : song, cut, s, songBpm, projectBpm)
+}
+
+function renderPart(
   song: AudioBuffer,
   cut: Pick<Cut, 'start' | 'end'>,
   s: SoundSettings,
@@ -250,7 +281,7 @@ async function processOffline(
 /** Render and bake the playback rate in (for saving WAV files). */
 export async function renderForExport(
   song: AudioBuffer,
-  cut: Pick<Cut, 'start' | 'end'>,
+  cut: Pick<Cut, 'start' | 'end' | 'joined'>,
   s: SoundSettings,
   songBpm: number | null,
   projectBpm: number,

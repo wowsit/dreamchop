@@ -117,7 +117,7 @@ function voiceFor(songId: Id, pad: number): Voice | null {
   // Gain and pan are live; everything else needs a new render.
   const { gain, pan, mode, ...rest } = sound
   void mode
-  const sig = JSON.stringify([cut.start, cut.end, rest, song.bpm, st.project.bpm, idOf(st.media[song.id].buffer)])
+  const sig = JSON.stringify([cut.start, cut.end, cut.joined, rest, song.bpm, st.project.bpm, idOf(st.media[song.id].buffer)])
   const old = voices.get(key)
   if (old && old.sig === sig) {
     old.panner.pan.value = pan

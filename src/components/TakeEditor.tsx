@@ -777,7 +777,7 @@ function HitWave({ bank, pad, pitch, ext, trim, dur, gain, width, height }: { ba
   const ref = useRef<HTMLCanvasElement>(null)
   const project = useStore((s) => s.project)
   const rp = bankPads(project, bank)[pad]
-  const sig = rp ? JSON.stringify([bank, pad, rp.song.id, rp.cut.start, rp.cut.end, rp.patches, project.bpm]) : ''
+  const sig = rp ? JSON.stringify([bank, pad, rp.song.id, rp.cut.start, rp.cut.end, rp.cut.joined, rp.patches, project.bpm]) : ''
   const w = Math.min(4000, Math.ceil(width))
 
   useEffect(() => {

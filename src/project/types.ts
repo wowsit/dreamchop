@@ -51,7 +51,16 @@ export type Cut = {
   end: number
   name?: string
   sound: SoundPatch
+  /** Made of several pieces: start and end then count in these laid-out pieces, not in the song. */
+  joined?: Joined
 }
+
+/**
+ * Pieces laid out in time (seconds). from/to: the part of the song (or of `of`, when the pieces were
+ * cut from a pad that was itself made of pieces). tape: pitch changes the piece's length.
+ */
+export type Joined = { parts: JoinedPart[]; length: number; of?: Joined }
+export type JoinedPart = { from: number; to: number; at: number; len: number; reverse: boolean; gain: number; pitch: number; tape: boolean }
 
 export type Song = {
   id: Id

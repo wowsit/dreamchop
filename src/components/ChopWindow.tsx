@@ -1,3 +1,4 @@
+import { sourceAudio } from '../audio/joined'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as Tone from 'tone'
 import { DREAM_CANVAS, PAD_COLORS, PAD_STRIPS, currentArrangement, useArrangement, useStore, type ChopSlice, type Id } from '../store'
@@ -118,6 +119,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const clip = arr.clips.find((c) => c.id === clipId)
   const rp = clip ? resolvePad(project, clip.songId, clip.pad) : null
   const media = useStore((s) => (rp ? s.media[rp.song.id] : undefined))
+  const audio = media && rp ? sourceAudio(media.buffer, rp.cut) : undefined
   const canUndo = useStore((s) => s.past.length > 0)
   const lay = useMemo(() => (clip ? layout(project, arr, clip) : []), [project, arr, clip])
   const byTime = useMemo(() => [...lay].sort((a, b) => a.at - b.at), [lay])
@@ -188,17 +190,17 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   // Where sounds start in the source (source seconds): picks and cuts snap to them.
   const srcKey = src ? `${src.len}|${src.rev}|${src.cut.start}|${src.song.id}` : ''
   const hitsSrc = useMemo(() => {
-    if (!media || !src || src.len < 0.05) return [] as number[]
+    if (!audio || !src || src.len < 0.05) return [] as number[]
     try {
       const a = Math.min(src.songAt(0), src.songAt(src.len))
-      return allHits(media.buffer, a, a + src.len)
+      return allHits(audio, a, a + src.len)
         .map((t) => (src.rev ? src.len - (t - a) : t - a))
         .sort((x, y) => x - y)
     } catch {
       return []
     }
-  }, [media, srcKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const wave = useMemo(() => (media ? mono(media.buffer) : null), [media])
+  }, [audio, srcKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const wave = useMemo(() => (audio ? mono(audio) : null), [audio])
   const hitsOf = (p: Laid) =>
     hitsSrc.filter((h) => h > p.from + 0.005 && h < p.to - 0.005).map((h) => (p.reverse ? p.at + (p.to - h) * p.lf : p.at + (h - p.from) * p.lf))
 
@@ -215,7 +217,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   // ---------- drawing: sound ----------
   useEffect(() => {
     const c = sndCanvas.current
-    if (!c || !media || !src || !wave) return
+    if (!c || !audio || !src || !wave) return
     const dpr = window.devicePixelRatio || 1
     const w = width
     c.width = w * dpr
@@ -223,7 +225,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     const g = c.getContext('2d')!
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w, SH)
-    const sr = media.buffer.sampleRate
+    const sr = audio.sampleRate
     // ruler (beats of the sound as it plays)
     g.fillStyle = C.background
     g.beginPath()
@@ -275,12 +277,12 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       g.lineWidth = 1
       g.strokeRect(x0 + 0.5, by + 0.5, Math.max(1, x1 - x0 - 1), 5)
     }
-  }, [media, src, wave, width, spx, pick, byTime, lf0, spb, padColor])
+  }, [audio, src, wave, width, spx, pick, byTime, lf0, spb, padColor])
 
   // ---------- drawing: pieces ----------
   useEffect(() => {
     const c = canvas.current
-    if (!c || !media || !src || !wave) return
+    if (!c || !audio || !src || !wave) return
     const dpr = window.devicePixelRatio || 1
     const vw = width
     const ox = scrollX
@@ -289,7 +291,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     const g = c.getContext('2d')!
     g.setTransform(dpr, 0, 0, dpr, -ox * dpr, 0)
     g.clearRect(ox, 0, vw, H)
-    const sr = media.buffer.sampleRate
+    const sr = audio.sampleRate
     const vx0 = ox
     const vx1 = ox + vw
 
@@ -378,7 +380,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       g.roundRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1, 4)
       g.stroke()
     }
-  }, [lay, media, src, wave, width, scrollX, ppb, pps, sel, playing, now])
+  }, [lay, audio, src, wave, width, scrollX, ppb, pps, sel, playing, now])
 
   // ---------- helpers ----------
   const gridStep = (() => {
@@ -420,9 +422,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       if (best !== null) return best
       t = snapT(t, false, [p.id])
     }
-    if (!media || !src) return t
+    if (!audio || !src) return t
     const sAt = p.reverse ? p.to - (t - p.at) / p.lf : p.from + (t - p.at) / p.lf
-    const z = nearZero(media.buffer, src.songAt(sAt))
+    const z = nearZero(audio, src.songAt(sAt))
     const s2 = src.rev ? src.cut.end - z : z - src.cut.start
     const t2 = p.reverse ? p.at + (p.to - s2) * p.lf : p.at + (s2 - p.from) * p.lf
     return Math.abs(t2 - t) < 0.004 ? t2 : t
@@ -822,10 +824,10 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     else if (m === 'grid') {
       const step = (amt * spb) / lf0
       for (let t = a + step; t < b - 0.02; t += step) cuts.push(t)
-    } else if (media && src) {
+    } else if (audio && src) {
       const s0 = Math.min(src.songAt(a), src.songAt(b))
       const s1 = Math.max(src.songAt(a), src.songAt(b))
-      for (const h of detectHits(media.buffer, s0, s1, amt)) {
+      for (const h of detectHits(audio, s0, s1, amt)) {
         const s = src.rev ? src.len - (h - src.cut.start) : h - src.cut.start
         if (s > a + 0.03 && s < b - 0.03) cuts.push(s)
       }

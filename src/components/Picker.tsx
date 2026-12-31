@@ -86,7 +86,7 @@ export function Picker() {
   const zoomer = useRef<ReturnType<typeof wheelZoom> | null>(null)
   const [range, setRange] = useState<Chop | null>(() => {
     const c = currentSong(useStore.getState())?.pads[pad]
-    return c ? { start: c.start, end: c.end } : null
+    return c && !c.joined ? { start: c.start, end: c.end } : null
   })
   const [playing, setPlaying] = useState(false)
   const [lenPlaying, setLenPlaying] = useState(false)
@@ -121,7 +121,7 @@ export function Picker() {
   // Length the part should play for, in beats of the project tempo (null = as it is).
   const [lengthTo, setLengthTo] = useState<number | null>(() => {
     const c = currentSong(useStore.getState())?.pads[pad]
-    if (!c || !c.sound.stretch || c.sound.stretch === 1) return null
+    if (!c || c.joined || !c.sound.stretch || c.sound.stretch === 1) return null
     return secondsToBeats(soundSeconds(c.end - c.start, combine(song.sound, c.sound), song.bpm, project.bpm), project.bpm)
   })
 

@@ -161,6 +161,7 @@ export function setDrum(songId: Id, slot: number, v: DrumVoice | null, key?: str
     const cut = song.pads[slot]
     const defaultName = !cut || !cut.name || (old && cut.name === DRUM_KINDS[old.kind].label)
     if (cut) {
+      delete cut.joined
       cut.start = slot * SLOT
       cut.end = slot * SLOT + voiceSeconds(v)
       if (defaultName) cut.name = DRUM_KINDS[v.kind].label

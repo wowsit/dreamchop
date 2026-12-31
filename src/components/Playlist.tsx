@@ -1,3 +1,4 @@
+import { sourceAudio } from '../audio/joined'
 import { peakBetween, peaksOf } from '../audio/peaks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -1209,8 +1210,9 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     const g = c.getContext('2d')!
     g.clearRect(0, 0, W, H)
     g.fillStyle = `${DREAM_CANVAS.wave}E6`
-    const pk = peaksOf(media.buffer)
-    const sr = media.buffer.sampleRate
+    const audio = sourceAudio(media.buffer, cut)
+    const pk = peaksOf(audio)
+    const sr = audio.sampleRate
     if (clip.chop) {
       // Chopped: draw each piece where it plays (muted ones faint, colored ones tinted).
       const pps = W / beatsToSeconds(clip.length, project.bpm)

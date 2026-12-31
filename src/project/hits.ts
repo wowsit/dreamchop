@@ -19,7 +19,7 @@ export function padBeats(project: Project, bank: Id, pad: number, pitch = 0, ext
 /** The pad's part of the song, made longer by ext seconds of what comes after it (or before, if reversed). */
 export function extendCut<C extends Pick<Cut, 'start' | 'end'>>(cut: C, ext: number | undefined, song: Song, reverse = !!(cut as Partial<Cut>).sound?.reverse): C {
   if (!ext) return cut
-  return reverse ? { ...cut, start: Math.max(0, cut.start - ext) } : { ...cut, end: Math.min(song.duration, cut.end + ext) }
+  return reverse ? { ...cut, start: Math.max(0, cut.start - ext) } : { ...cut, end: Math.min((cut as Partial<Cut>).joined?.length ?? song.duration, cut.end + ext) }
 }
 
 /** Seconds of song needed to make a hit play `beats` long, past the pad's own end (0 if it fits). */
@@ -29,7 +29,7 @@ export function extFor(project: Project, bank: Id, h: Hit, beats: number): numbe
   const base = padBeats(project, bank, h.pad, h.pitch) - secondsToBeats(h.trim ?? 0, project.bpm)
   if (beats <= base + 1e-6) return 0
   const lf = lengthFactor(combine(...r.patches, h.pitch ? { pitch: h.pitch } : undefined), r.song.bpm, project.bpm)
-  const room = r.cut.sound?.reverse ? r.cut.start : r.song.duration - r.cut.end
+  const room = r.cut.sound?.reverse ? r.cut.start : (r.cut.joined?.length ?? r.song.duration) - r.cut.end
   const need = ((beats - base) * 60) / project.bpm / lf
   return Math.min(room, Math.ceil(need / 0.05) * 0.05)
 }

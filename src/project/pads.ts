@@ -1,3 +1,5 @@
+import type { Joined, JoinedPart } from './types'
+import { chopEvents } from './chop'
 import { KIT_ID, SONG_COLORS, currentArrangement, useStore, type Clip, type Cut, type Id, type SoundPatch } from '../store'
 import { combine, lengthFactor, resolvePad, uid } from './sound'
 
@@ -18,6 +20,60 @@ function mergePatch(a: SoundPatch, b: SoundPatch | undefined): SoundPatch {
   return clone(out) as SoundPatch
 }
 
+/**
+ * What a chopped clip plays, laid out as pieces in the time of its pad's sound (so the pad's and the
+ * clip's own settings, put on top, give what the clip sounds like). Null when it plays nothing.
+ */
+function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
+  const s = st()
+  const arr = currentArrangement(s)
+  const r = resolvePad(s.project, clip.songId, clip.pad)
+  if (!r) return null
+  const bpm = s.project.bpm
+  const whole = combine(...r.patches, arr.clipSounds[clip.soundRef])
+  const lf = lengthFactor(whole, r.song.bpm, bpm)
+  const length = (clip.length * 60) / bpm / lf
+  const parts: JoinedPart[] = []
+  const evs = chopEvents(s.project, arr, clip).sort((a, b) => a.startBeat - b.startBeat)
+  for (const ev of evs) {
+    const own = lengthFactor(ev.sound, r.song.bpm, bpm)
+    const off = ev.offset / own
+    const played = (ev.lengthBeats * 60) / bpm
+    const take = played / own
+    const from = ev.sound.reverse ? ev.cut.end - off - take : ev.cut.start + off
+    const p: JoinedPart = {
+      from,
+      to: from + take,
+      at: ((ev.startBeat - clip.start) * 60) / bpm / lf,
+      len: played / lf,
+      reverse: ev.sound.reverse,
+      gain: ev.sound.gain - whole.gain,
+      pitch: ev.sound.pitch - whole.pitch,
+      tape: ev.sound.repitch,
+    }
+    // Neighbours that simply continue each other are one piece.
+    const l = parts[parts.length - 1]
+    const near = (a: number, b: number) => Math.abs(a - b) < 1e-4
+    if (l && l.reverse === p.reverse && l.gain === p.gain && l.pitch === p.pitch && near(l.at + l.len, p.at) && near(p.reverse ? l.from : l.to, p.reverse ? p.to : p.from)) {
+      if (p.reverse) l.from = p.from
+      else l.to = p.to
+      l.len += p.len
+    } else parts.push(p)
+  }
+  if (!parts.length || length <= 0.01) return null
+  // The pad is reversed as a whole afterwards: lay the pieces out the other way round.
+  if (whole.reverse)
+    for (const p of parts) {
+      p.at = Math.max(0, length - p.at - p.len)
+      p.reverse = !p.reverse
+    }
+  const of = r.cut.joined
+  const one = parts[0]
+  if (parts.length === 1 && !one.reverse && !one.gain && !one.pitch && Math.abs(one.len - length) < 1e-3) return { start: one.from, end: one.to, ...(of ? { joined: of } : {}) }
+  const joined: Joined = { parts, length, ...(of ? { of } : {}) }
+  return { start: 0, end: length, joined }
+}
+
 /** The part of the song a clip plays, as a pad. Take blocks can't be pads (null). */
 export function cutFromClip(clip: Clip): { songId: Id; cut: Cut; srcPad: number } | null {
   if (clip.patternId) return null
@@ -27,18 +83,20 @@ export function cutFromClip(clip: Clip): { songId: Id; cut: Cut; srcPad: number 
   const arr = currentArrangement(s)
   const patch = arr.clipSounds[clip.soundRef]
   const sound = combine(...r.patches, patch)
+  const kp = clip.songId === KIT_ID ? s.project.kit.pads[clip.pad] : null
+  const pad = { songId: r.song.id, srcPad: kp ? kp.pad : clip.pad }
+  const own = { name: clip.name ?? r.cut.name, sound: mergePatch(r.cut.sound, patch) }
+  if (clip.chop) {
+    const j = joinedFrom(clip)
+    return j && { ...pad, cut: { ...j, ...own } }
+  }
   const lf = lengthFactor(sound, r.song.bpm, s.project.bpm)
   const from = clip.offset / lf
   const len = Math.min((clip.length * 60) / s.project.bpm / lf, r.cut.end - r.cut.start - from)
   if (len <= 0.01) return null
   const reversed = sound.reverse
   const start = reversed ? r.cut.end - from - len : r.cut.start + from
-  const kp = clip.songId === KIT_ID ? s.project.kit.pads[clip.pad] : null
-  return {
-    songId: r.song.id,
-    srcPad: kp ? kp.pad : clip.pad,
-    cut: { start, end: start + len, name: clip.name ?? r.cut.name, sound: mergePatch(r.cut.sound, patch) },
-  }
+  return { ...pad, cut: { start, end: start + len, ...own, ...(r.cut.joined ? { joined: r.cut.joined } : {}) } }
 }
 
 /** Can a clip go on this bank's pads? A song's pads only hold that song; the Kit holds any song. */
