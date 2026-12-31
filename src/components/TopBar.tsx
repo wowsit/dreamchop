@@ -212,7 +212,17 @@ function Display() {
       const per = beatsPerBar(sig)
       const inBar = (bar - b) * per
       const txt = `${b + 1}.${Math.floor(inBar) + 1}.${Math.floor((inBar % 1) * 4) + 1}`
-      if (txt !== last && pos.current) pos.current.textContent = last = txt
+      if (txt !== last && pos.current) {
+        last = txt
+        // One slot per character: the font's digits differ in width, and the numbers must not jump around.
+        pos.current.replaceChildren(
+          ...[...txt].map((c) => {
+            const el = document.createElement(c === '.' ? 'b' : 'i')
+            el.textContent = c
+            return el
+          }),
+        )
+      }
       dots.current?.querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', s.playing && i === Math.floor(inBar) % 4))
       // The moon drifts slowly with the song.
       if (moon.current) moon.current.setAttribute('cx', String(60 + ((beat * 3) % 220)))
@@ -227,13 +237,11 @@ function Display() {
         <small>Song</small>
         <span>{kitOpen ? 'Kit' : (song?.name.split(' - ')[0] ?? '—')}</span>
       </div>
-      <div>
+      <div className="tb-lcd-pos">
         <small>Position</small>
-        <span className={playing ? 'live' : ''} ref={pos}>
-          1.1.1
-        </span>
+        <span className={playing ? 'live' : ''} ref={pos} />
       </div>
-      <div>
+      <div className="tb-lcd-bpm">
         <small>BPM</small>
         <span>{Math.round(bpm)}</span>
       </div>

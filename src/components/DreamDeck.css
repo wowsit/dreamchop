@@ -25,14 +25,20 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 .tb-lcd > div { display: flex; flex-direction: column; justify-content: center; padding: 6px 16px; min-width: 0; }
 .tb-lcd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-lcd-song { flex: 0 1 170px; }
-.tb-lcd-key { flex: 0 1 110px; }
-.tb-dots { display: flex; gap: 8px; align-items: center; height: 30px; }
+.tb-lcd-key { flex: 0 1 150px; }
+/* Fixed widths: nothing beside them moves while the numbers change. */
+.tb-lcd > .tb-lcd-pos { flex: none; width: 148px; box-sizing: border-box; }
+.tb-lcd > .tb-lcd-bpm { flex: none; width: 92px; box-sizing: border-box; }
+.tb-lcd-pos > span { display: flex; height: 26px; }
+.tb-lcd-pos i, .tb-lcd-pos b { flex: none; width: 0.86em; font: inherit; text-align: center; }
+.tb-lcd-pos b { width: 0.36em; }
+.tb-dots { display: flex; gap: 8px; align-items: center; height: 26px; }
 .tb-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--well-line); transition: background-color 180ms ease; }
 .tb-dots i.on { background: var(--live); }
 .tb-art { flex: 1; padding: 0 !important; overflow: hidden; }
 .tb-art svg { width: 100%; height: 100%; display: block; }
 .tb-play {
-  width: 64px; height: 64px; flex: none; display: grid; place-items: center; padding-left: 4px;
+  width: 64px; height: 64px; flex: none; display: grid; place-items: center; padding: 0 0 0 4px;
   border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); color: var(--ink);
   transition: transform 160ms var(--ease-out), background-color 120ms ease;
 }
