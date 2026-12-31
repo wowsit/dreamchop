@@ -12,6 +12,11 @@ export const ICONS = {
   split: 'M8 1v14M4 5L1.5 8 4 11M12 5l2.5 3L12 11',
   trash: 'M3 4h10M6 4V2.5h4V4M4.5 4l.6 9.5h5.8L11.5 4',
   loop: 'M3 7V6a2 2 0 0 1 2-2h7l-2-2M13 9v1a2 2 0 0 1-2 2H4l2 2',
+  select: 'M4.5 2.5v10l2.6-2.4 1.8 3.9 1.7-.8-1.8-3.8 3.6-.2z',
+  automation: 'M2 12l4-6 3 3 5-6',
+  zoomOut: 'M3.5 8h9',
+  zoomIn: 'M3.5 8h9M8 3.5v9',
+  fit: 'M2.5 3v10M13.5 3v10M5 8h6M6.8 6.2L5 8l1.8 1.8M9.2 6.2L11 8l-1.8 1.8',
   keyboard: 'M1.5 4h13v8h-13zM4 7h1M7 7h1M10 7h1M5 9.5h6',
 } as const
 export type IconName = keyof typeof ICONS

@@ -30,7 +30,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
   return (
     <div className="segmented" role="group" aria-label={label} title={title}>
       {options.map((o) => (
-        <button type="button" key={String(o.v)} className={value === o.v ? 'chosen' : ''} aria-pressed={value === o.v} title={o.title} disabled={disabled} onClick={() => onChange(o.v)}>
+        <button type="button" key={String(o.v)} className={value === o.v ? 'chosen' : ''} aria-pressed={value === o.v} aria-label={typeof o.label === 'object' ? o.title : undefined} title={o.title} disabled={disabled} onClick={() => onChange(o.v)}>
           {o.label}
         </button>
       ))}
@@ -72,14 +72,14 @@ export function Swatches({ colors, value, onPick, disabled, label = 'Color' }: {
   )
 }
 
-/** A name being changed in place: Enter or clicking away keeps it, Esc cancels. */
-export function NameField({ value, onSave, onDone, label = 'Name', className = '' }: { value: string; onSave: (v: string) => void; onDone: () => void; label?: string; className?: string }) {
+/** A name being changed in place: Enter or clicking away keeps it, Esc cancels. `empty`: clearing it counts too. */
+export function NameField({ value, onSave, onDone, empty, label = 'Name', className = '' }: { value: string; empty?: boolean; onSave: (v: string) => void; onDone: () => void; label?: string; className?: string }) {
   const done = useRef(false)
   const finish = (v: string | null) => {
     if (done.current) return
     done.current = true
     const name = v?.trim()
-    if (name && name !== value) onSave(name)
+    if (name !== undefined && (name || empty) && name !== value) onSave(name)
     onDone()
   }
   return (

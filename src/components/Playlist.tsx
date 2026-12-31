@@ -15,12 +15,18 @@ import { getMaster, wake } from '../audio/engine'
 import { livePosition, seek, trackChain } from '../audio/transport'
 import { isOpen, useDeck } from '../ui/deck'
 import { SoundHeader } from './SoundHeader'
-import { Button, Swatches } from '../ui/parts'
+import { Button, Dropdown, Meter, MuteSolo, NameField, Segmented, Swatches } from '../ui/parts'
+import { Menu, MenuItem, MenuLine } from '../ui/Menu'
+import { ValueControl } from '../ui/ValueControl'
+import { Icon } from '../ui/icons'
+import { db } from '../ui/format'
 import { tip } from '../ui/actions'
+import { drag } from '../ui/drag'
+import { useWheelZoom } from '../ui/zoom'
+import { clamp } from '../project/util'
 import { renderMix, withBusy } from '../audio/exportMix'
 import { download, wavBlob } from '../audio/render'
 import { WinTools } from './Deck'
-import { Knob } from './Knob'
 import { SoundEditor } from './SoundEditor'
 import './Playlist.css'
 
@@ -30,6 +36,11 @@ const HEAD_W = 172
 const RULER_H = 40
 const MIN_PPB = 2
 const MAX_PPB = 400
+type Tool = 'select' | 'cut'
+const TOOLS: { v: Tool; label: React.ReactNode; title: string }[] = [
+  { v: 'select', label: <Icon name="select" />, title: 'Select: move, resize and pick clips' },
+  { v: 'cut', label: <Icon name="split" />, title: 'Split: click a clip to cut it in two there' },
+]
 const PAD_MIME = 'application/x-dreamchop-pad'
 export const PATTERN_MIME = 'application/x-dreamchop-pattern'
 const GRIDS: { v: number; label: string }[] = [
@@ -47,7 +58,6 @@ async function previewClip(clip: Clip) {
   const arr = currentArrangement(s)
   const bpm = s.project.bpm
   const t0 = Tone.now() + 0.05
-  let end = 0
   for (const ev of clipEvents(s.project, arr, clip)) {
     const media = s.media[ev.song.id]
     if (!media) continue
@@ -55,7 +65,6 @@ async function previewClip(clip: Clip) {
     const dur = Math.min(beatsToSeconds(ev.lengthBeats, bpm), r.seconds - ev.offset)
     if (dur <= 0.001) continue
     const at = beatsToSeconds(ev.startBeat - clip.start, bpm)
-    end = Math.max(end, at + dur)
     const panner = new Tone.Panner({ pan: ev.sound.pan, channelCount: 2 }).connect(getMaster().input)
     const player = new Tone.Player(r.buffer).connect(panner)
     // A tiny fade when a sound is cut off (by the next hit or the clip end): no click.
@@ -69,104 +78,63 @@ async function previewClip(clip: Clip) {
       panner.dispose()
     }
   }
-  const dur = end
-  setTimeout(() => {
-  }, (dur + 0.5) * 1000)
 }
 
 type MenuState = { x: number; y: number; clipId: Id | null; beat: number }
 
-function ContextMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: () => void; onRename: (id: Id) => void }) {
-  const ref = useRef<HTMLDivElement>(null)
+/** The menu of a right-click: on a clip, or on an empty spot. */
+function ClipMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: () => void; onRename: (id: Id) => void }) {
   const arr = useArrangement()
   const selected = useStore((s) => s.selectedClips)
   const clip = menu.clipId ? arr.clips.find((c) => c.id === menu.clipId) : undefined
-  const [pos, setPos] = useState({ x: menu.x, y: menu.y })
-  const [colorOpen, setColorOpen] = useState(false)
-
-  useEffect(() => {
-    const el = ref.current
-    if (el) setPos({ x: Math.max(4, Math.min(menu.x, window.innerWidth - el.offsetWidth - 4)), y: Math.max(4, Math.min(menu.y, window.innerHeight - el.offsetHeight - 4)) })
-    const down = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      onClose()
-    }
-    window.addEventListener('pointerdown', down, true)
-    window.addEventListener('keydown', key, true)
-    window.addEventListener('blur', onClose)
-    window.addEventListener('resize', onClose)
-    window.addEventListener('wheel', onClose, { passive: true })
-    return () => {
-      window.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('keydown', key, true)
-      window.removeEventListener('blur', onClose)
-      window.removeEventListener('resize', onClose)
-      window.removeEventListener('wheel', onClose)
-    }
-  }, [menu.x, menu.y, onClose])
-
   const run = (fn: () => void) => () => {
-    fn()
     onClose()
+    fn()
   }
-  const Item = ({ label, keys, onClick }: { label: string; keys?: string; onClick: () => void }) => (
-    <button className="pl-menu-item" role="menuitem" onClick={run(onClick)}>
-      <span>{label}</span>
-      {keys && <kbd>{keys}</kbd>}
-    </button>
-  )
-
-  let body
-  if (clip) {
-    const ids = selected.includes(clip.id) ? selected : [clip.id]
-    body = (
-      <>
-        <Item label="Play this clip" onClick={() => void previewClip(clip).catch(() => {})} />
-        <Item label="Edit sound" onClick={() => useStore.setState({ editing: { level: 'clip', clipId: clip.id } })} />
-        <Item label="Rename" onClick={() => onRename(clip.id)} />
-        <div className="pl-menu-sub">
-          <button className="pl-menu-item" role="menuitem" aria-haspopup="true" aria-expanded={colorOpen} onClick={() => setColorOpen(!colorOpen)}>
-            <span className="pl-menu-swatch" style={{ background: clip.color ?? PAD_COLORS[clip.pad] }} />
-            Color
-            <span className="pl-menu-keys">▸</span>
-          </button>
-          {colorOpen && (
-            <div className="pl-menu-colors" role="group" aria-label="Color">
-              {PAD_COLORS.map((c) => (
-                <button key={c} className={`swatch-btn ${clip.color === c ? 'on' : ''}`} style={{ background: c }} aria-label="Color" onClick={run(() => pl.setClipProps(ids, { color: c }))} />
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="pl-menu-sep" />
-        {pl.clipHasFx(arr, clip) && <Item label="Copy effects" onClick={() => pl.copyClipFx(clip.id)} />}
-        {pl.hasFxClipboard() && <Item label={ids.length > 1 ? `Paste effects on ${ids.length} clips` : 'Paste effects'} onClick={() => pl.pasteClipFx(ids)} />}
-        {(pl.clipHasFx(arr, clip) || pl.hasFxClipboard()) && <div className="pl-menu-sep" />}
-        {clip.start < pl.snap(menu.beat) - 0.01 && pl.snap(menu.beat) < clip.start + clip.length - 0.01 && <Item label="Split here" keys="Ctrl+E" onClick={() => pl.splitClips(ids, pl.snap(menu.beat))} />}
-        {!clip.patternId && <Item label={clip.chop ? 'Chop…' : 'Chop'} onClick={() => useStore.getState().set({ chopClip: clip.id, selectedClips: [clip.id] })} />}
-        <Item label="Duplicate" keys="Ctrl+B" onClick={() => pl.duplicateClips(ids)} />
-        <Item label="Copy" keys="Ctrl+C" onClick={() => pl.copyClips(ids)} />
-        {pl.linkedCount(arr, clip) > 1 && <Item label="Make unique" onClick={() => pl.makeUnique(ids)} />}
-        <div className="pl-menu-sep" />
-        <Item label="Delete" keys="Del" onClick={() => pl.deleteClips(ids)} />
-      </>
+  const beat = pl.snap(menu.beat)
+  if (!clip)
+    return (
+      <Menu at={menu} onClose={onClose} label="Playlist">
+        {pl.hasClipboard() && (
+          <MenuItem action="playlist.paste" onClick={run(() => pl.pasteClips(beat))}>
+            Paste here
+          </MenuItem>
+        )}
+        <MenuItem action="playlist.marker" onClick={run(() => pl.addMarker(beat))}>
+          Add a marker here
+        </MenuItem>
+      </Menu>
     )
-  } else {
-    body = (
-      <>
-        {pl.hasClipboard() && <Item label="Paste here" keys="Ctrl+V" onClick={() => pl.pasteClips(pl.snap(menu.beat))} />}
-        <Item label="Add marker here" keys="Alt+T" onClick={() => pl.addMarker(pl.snap(menu.beat))} />
-      </>
-    )
-  }
+  const ids = selected.includes(clip.id) ? selected : [clip.id]
+  const hasFx = pl.clipHasFx(arr, clip)
   return (
-    <div ref={ref} className="pl-menu" role="menu" style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
-      {body}
-    </div>
+    <Menu at={menu} onClose={onClose} label="Clip">
+      <MenuItem onClick={run(() => void previewClip(clip).catch(() => {}))}>Play</MenuItem>
+      <MenuItem onClick={run(() => useStore.setState({ editing: { level: 'clip', clipId: clip.id } }))}>Edit sound</MenuItem>
+      <MenuItem onClick={run(() => onRename(clip.id))}>Rename</MenuItem>
+      <Swatches colors={PAD_COLORS} value={clip.color ?? PAD_COLORS[clip.pad]} onPick={(c) => run(() => pl.setClipProps(ids, { color: c }))()} />
+      <MenuLine />
+      {hasFx && <MenuItem onClick={run(() => pl.copyClipFx(clip.id))}>Copy effects</MenuItem>}
+      {pl.hasFxClipboard() && <MenuItem onClick={run(() => pl.pasteClipFx(ids))}>{ids.length > 1 ? `Paste effects on ${ids.length} clips` : 'Paste effects'}</MenuItem>}
+      {(hasFx || pl.hasFxClipboard()) && <MenuLine />}
+      {clip.start < beat - 0.01 && beat < clip.start + clip.length - 0.01 && (
+        <MenuItem action="playlist.split" onClick={run(() => pl.splitClips(ids, beat))}>
+          Split here
+        </MenuItem>
+      )}
+      {!clip.patternId && <MenuItem onClick={run(() => useStore.getState().set({ chopClip: clip.id, selectedClips: [clip.id] }))}>Chop</MenuItem>}
+      <MenuItem action="playlist.duplicate" onClick={run(() => pl.duplicateClips(ids))}>
+        Duplicate
+      </MenuItem>
+      <MenuItem action="playlist.copy" onClick={run(() => pl.copyClips(ids))}>
+        Copy
+      </MenuItem>
+      {pl.linkedCount(arr, clip) > 1 && <MenuItem onClick={run(() => pl.makeUnique(ids))}>Make unique</MenuItem>}
+      <MenuLine />
+      <MenuItem danger action="playlist.delete" onClick={run(() => pl.deleteClips(ids))}>
+        Delete
+      </MenuItem>
+    </Menu>
   )
 }
 
@@ -181,27 +149,11 @@ export function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): nu
 
 export function clipLabel(project: Project, clip: Clip) {
   if (clip.name) return clip.name
-  if (clip.patternId) return project.patterns.find((x) => x.id === clip.patternId)?.name ?? 'Missing pattern'
+  if (clip.patternId) return project.patterns.find((x) => x.id === clip.patternId)?.name ?? 'Missing take'
   const r = resolvePad(project, clip.songId, clip.pad)
   const bank = clip.songId === KIT_ID ? 'Kit' : (r?.song.name.split(' - ')[0] ?? 'Missing song')
   return r?.cut.name ?? `${bank} · ${clip.pad + 1}`
 }
-
-/** 16 × 16 line icon (1.6 wide, round ends). */
-const Icon = ({ d }: { d: string }) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d={d} />
-  </svg>
-)
-const ICONS = {
-  select: 'M4.5 2.5v10l2.6-2.4 1.8 3.9 1.7-.8-1.8-3.8 3.6-.2z',
-  cut: 'M8 2v12M5.5 5L3 8l2.5 3M10.5 5L13 8l-2.5 3',
-  automation: 'M2 12l4-6 3 3 5-6',
-  zoomOut: 'M3.5 8h9',
-  zoomIn: 'M3.5 8h9M8 3.5v9',
-  fit: 'M2.5 3v10M13.5 3v10M5 8h6M6.8 6.2L5 8l1.8 1.8M9.2 6.2L11 8l-1.8 1.8',
-}
-type Tool = 'select' | 'cut'
 
 export function Playlist() {
   const arr = useArrangement()
@@ -271,39 +223,18 @@ export function Playlist() {
     return () => cancelAnimationFrame(raf)
   }, [ppb])
 
-  // Wheel zooms around the mouse; Shift+wheel scrolls sideways; Ctrl+wheel scrolls up/down. Middle-drag pans.
+  const mine = () => void (userScrolled.current = performance.now())
+  const onZoom = (v: number) => {
+    mine()
+    setPpb(v)
+  }
+  const zoom = useWheelZoom(scroller, { scale: ppb, min: MIN_PPB, max: MAX_PPB, onScale: onZoom, left: HEAD_W })
+
+  // Middle-drag moves around.
   useEffect(() => {
     const sc = scroller.current
     if (!sc) return
-    const onWheel = (e: WheelEvent) => {
-      // A knob in a track head turns with the wheel itself.
-      if (e.defaultPrevented) return
-      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
-      if (e.ctrlKey) {
-        e.preventDefault()
-        sc.scrollTop += e.deltaY
-        return
-      }
-      e.preventDefault()
-      userScrolled.current = performance.now()
-      const x = e.clientX - sc.getBoundingClientRect().left - HEAD_W + sc.scrollLeft
-      const beat = x / ppbRef.current
-      const next = Math.max(2, Math.min(400, ppbRef.current * Math.exp(-e.deltaY * 0.0025)))
-      ppbRef.current = next
-      // One redraw per screen frame, however many wheel steps come in.
-      zoomAnchor = { beat, x: x - sc.scrollLeft }
-      if (zoomFrame) return
-      zoomFrame = requestAnimationFrame(() => {
-        zoomFrame = 0
-        const z = ppbRef.current
-        flushSync(() => setPpb(z))
-        if (zoomAnchor) sc.scrollLeft = Math.max(0, zoomAnchor.beat * z - zoomAnchor.x)
-      })
-    }
-    let zoomFrame = 0
-    let zoomAnchor: { beat: number; x: number } | null = null
     // Your own scrolling (wheel sideways, scrollbar, touchpad) pauses following the playhead.
-    const mine = () => (userScrolled.current = performance.now())
     sc.addEventListener('wheel', mine, { passive: true })
     const barDown = (e: PointerEvent) => e.target === sc && mine()
     sc.addEventListener('pointerdown', barDown)
@@ -318,7 +249,7 @@ export function Playlist() {
     const move = (e: MouseEvent) => {
       if (!pan) return
       if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 4) pan.moved = true
-      userScrolled.current = performance.now()
+      mine()
       sc.scrollLeft = pan.l - (e.clientX - pan.x)
       sc.scrollTop = pan.t - (e.clientY - pan.y)
     }
@@ -326,42 +257,24 @@ export function Playlist() {
       if (pan && e.button === 1 && !pan.moved && pan.clip) pl.deleteClips([pan.clip])
       pan = null
     }
-    sc.addEventListener('wheel', onWheel, { passive: false })
     sc.addEventListener('mousedown', down)
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
     return () => {
-      cancelAnimationFrame(zoomFrame)
       sc.removeEventListener('wheel', mine)
       sc.removeEventListener('pointerdown', barDown)
-      sc.removeEventListener('wheel', onWheel)
       sc.removeEventListener('mousedown', down)
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
     }
   }, [])
-  const ppbRef = useRef(ppb)
-  ppbRef.current = ppb
-
-  /** Zoom to a new scale, keeping the beat at `anchorX` (px from the lanes' left edge, default: the middle) in place. */
-  function zoomTo(next: number, anchorX?: number) {
-    const sc = scroller.current
-    if (!sc) return
-    const z = Math.max(MIN_PPB, Math.min(MAX_PPB, next))
-    const ax = anchorX ?? (sc.clientWidth - HEAD_W) / 2
-    const beat = (sc.scrollLeft + ax) / ppbRef.current
-    userScrolled.current = performance.now()
-    ppbRef.current = z
-    flushSync(() => setPpb(z))
-    sc.scrollLeft = Math.max(0, beat * z - ax)
-  }
   /** The whole song fits the width of the window. */
   function zoomFit() {
     const sc = scroller.current
     if (!sc) return
     const a = currentArrangement(useStore.getState())
     const beats = Math.max(barToBeat(a, 4), pl.songEnd(a))
-    zoomTo((sc.clientWidth - HEAD_W - 16) / beats, 0)
+    flushSync(() => onZoom(clamp((sc.clientWidth - HEAD_W - 16) / beats, MIN_PPB, MAX_PPB)))
     sc.scrollLeft = 0
   }
 
@@ -402,20 +315,20 @@ export function Playlist() {
     const sc = scroller.current
     if (!sc) return
     let raf = 0
-    let drag: { x: number; y: number; x0: number; target: EventTarget; on: boolean } | null = null
+    let held: { x: number; y: number; x0: number; target: EventTarget; on: boolean } | null = null
     const tick = () => {
-      if (!drag) return
+      if (!held) return
       const r = sc.getBoundingClientRect()
       const left = r.left + HEAD_W
       const zone = 48
       let v = 0
-      if (drag.on && drag.x < left + zone) v = -Math.min(40, Math.ceil((left + zone - drag.x) / 3))
-      else if (drag.on && drag.x > r.right - zone) v = Math.min(40, Math.ceil((drag.x - (r.right - zone)) / 3))
+      if (held.on && held.x < left + zone) v = -Math.min(40, Math.ceil((left + zone - held.x) / 3))
+      else if (held.on && held.x > r.right - zone) v = Math.min(40, Math.ceil((held.x - (r.right - zone)) / 3))
       if (v) {
         const before = sc.scrollLeft
         sc.scrollLeft += v
         // Let the drag see the new spot under the pointer.
-        if (sc.scrollLeft !== before) drag.target.dispatchEvent(new PointerEvent('pointermove', { clientX: drag.x, clientY: drag.y, bubbles: true }))
+        if (sc.scrollLeft !== before) held.target.dispatchEvent(new PointerEvent('pointermove', { clientX: held.x, clientY: held.y, bubbles: true }))
       }
       raf = requestAnimationFrame(tick)
     }
@@ -425,17 +338,17 @@ export function Playlist() {
       const t = e.target as HTMLElement
       // Not for the track heads (their sliders) or text fields.
       if (e.clientX < r.left + HEAD_W || t.closest('input, select, textarea, .pl-heads')) return
-      drag = { x: e.clientX, y: e.clientY, x0: e.clientX, target: t, on: false }
+      held = { x: e.clientX, y: e.clientY, x0: e.clientX, target: t, on: false }
       raf = requestAnimationFrame(tick)
     }
     const move = (e: PointerEvent) => {
-      if (!drag || !e.isTrusted) return
-      drag.x = e.clientX
-      drag.y = e.clientY
-      if (Math.abs(e.clientX - drag.x0) > 6) drag.on = true
+      if (!held || !e.isTrusted) return
+      held.x = e.clientX
+      held.y = e.clientY
+      if (Math.abs(e.clientX - held.x0) > 6) held.on = true
     }
     const up = () => {
-      drag = null
+      held = null
       cancelAnimationFrame(raf)
     }
     sc.addEventListener('pointerdown', down, true)
@@ -502,15 +415,11 @@ export function Playlist() {
         pl.moveClips(useStore.getState().selectedClips, dBeat, shift, base, key)
       }
     }
-    const up = () => {
-      el.removeEventListener('pointermove', move)
-      el.removeEventListener('pointerup', up)
+    drag(move, () => {
       useStore.getState().endGesture()
       if (padTarget && bank) pads.padFromClip(clip, bank, Number(padTarget.dataset.pad))
       setTarget(null)
-    }
-    el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', up)
+    })
   }
 
   // ---------- box select on empty lanes ----------
@@ -538,17 +447,13 @@ export function Playlist() {
       })
       useStore.setState({ selectedClips: [...new Set([...before, ...hit.map((c) => c.id)])] })
     }
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+    drag(move, (ev) => {
       setBand(null)
-      if (!moved) {
+      if (!moved && ev.type === 'pointerup') {
         useStore.setState({ selectedClips: before, editing: useStore.getState().editing?.level === 'clip' ? null : useStore.getState().editing })
         seek(pl.snap(at(ev.clientX, ev.clientY).beat))
       }
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    })
   }
 
   // ---------- ruler: seek, loop, markers ----------
@@ -575,16 +480,11 @@ export function Playlist() {
       if (b1 === b0) return
       pl.setLoop({ start: Math.min(b0, b1), end: Math.max(b0, b1), on: true }, key)
     }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      useStore.getState().endGesture()
+    drag(move, () => {
       // A new selection starts playing from its start (when stopped).
       const l = currentArrangement(useStore.getState()).loop
       if (moved && fixed === null && !useStore.getState().playing && l.on) seek(l.start)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    })
   }
   const clearLoop = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -596,14 +496,7 @@ export function Playlist() {
     const x0 = e.clientX
     const sc0 = scroller.current?.scrollLeft ?? 0
     const key = `marker-${id}-${Date.now()}`
-    const move = (ev: PointerEvent) => pl.setMarker(id, { beat: Math.max(0, pl.snap(beat + (ev.clientX - x0 + (scroller.current?.scrollLeft ?? 0) - sc0) / ppb)) }, key)
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      useStore.getState().endGesture()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    drag((ev) => pl.setMarker(id, { beat: Math.max(0, pl.snap(beat + (ev.clientX - x0 + (scroller.current?.scrollLeft ?? 0) - sc0) / ppb)) }, key))
   }
   const [renaming, setRenaming] = useState<Id | null>(null)
   const [renamingClip, setRenamingClip] = useState<Id | null>(null)
@@ -628,23 +521,8 @@ export function Playlist() {
   return (
     <section className={`panel playlist-panel ${tool === 'cut' ? 'tool-cut' : ''}`}>
       <WinTools win="playlist" slot="tools">
-        <div className="pl-tools" role="group" aria-label="Tools">
-          <button className={`pl-tool ${tool === 'select' ? 'chosen' : ''}`} aria-pressed={tool === 'select'} aria-label="Select" title="Select: move, resize and pick clips" onClick={() => setTool('select')}>
-            <Icon d={ICONS.select} />
-          </button>
-          <button className={`pl-tool ${tool === 'cut' ? 'chosen' : ''}`} aria-pressed={tool === 'cut'} aria-label="Split" title="Split: click a clip to cut it in two there" onClick={() => setTool('cut')}>
-            <Icon d={ICONS.cut} />
-          </button>
-          <button
-            className={`pl-tool ${automationOpen ? 'chosen' : ''}`}
-            aria-pressed={automationOpen}
-            aria-label="Automation"
-            title={automationOpen ? 'Close the automation window' : 'Open the automation window'}
-            onClick={() => (automationOpen ? useDeck.getState().close('automation') : useDeck.getState().open('automation'))}
-          >
-            <Icon d={ICONS.automation} />
-          </button>
-        </div>
+        <Segmented label="Tools" value={tool} options={TOOLS} onChange={setTool} />
+        <Button icon="automation" chosen={automationOpen} title={automationOpen ? 'Close the automation window' : 'Open the automation window'} onClick={() => (automationOpen ? useDeck.getState().close('automation') : useDeck.getState().open('automation'))} />
         <label className="pl-bpm" title="Tempo of the whole playlist">
           <input
             type="number"
@@ -663,23 +541,23 @@ export function Playlist() {
         </label>
         <label className="pl-snap" title="What clips snap to when you move them">
           <span>Snap</span>
-          <select value={gridOpt} aria-label="Snap" onChange={(e) => useStore.getState().setOption({ grid: Number(e.target.value) })}>
+          <Dropdown value={gridOpt} label="Snap" onChange={(e) => useStore.getState().setOption({ grid: Number(e.target.value) })}>
             {GRIDS.map((g) => (
               <option key={g.v} value={g.v}>
                 {g.label}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </label>
-        <button className="btn pl-add-track" onClick={() => pl.addTrack()} title="Add a track">
+        <Button onClick={() => pl.addTrack()} title="Add a track">
           + Track
-        </button>
+        </Button>
       </WinTools>
 
       <Overview scroller={scroller} ppb={ppb} end={end} onJump={(beat) => {
         const sc = scroller.current
         if (!sc) return
-        userScrolled.current = performance.now()
+        mine()
         sc.scrollLeft = Math.max(0, beat * ppb - (sc.clientWidth - HEAD_W) / 2)
       }} />
 
@@ -688,15 +566,9 @@ export function Playlist() {
           {/* corner (zoom) + markers + ruler */}
           <div className="pl-top" style={{ width: width + HEAD_W }}>
             <div className="pl-corner">
-              <button className="pl-zoom" onClick={() => zoomTo(ppb / 1.4)} aria-label="Zoom out" title="Zoom out">
-                <Icon d={ICONS.zoomOut} />
-              </button>
-              <button className="pl-zoom" onClick={() => zoomTo(ppb * 1.4)} aria-label="Zoom in" title="Zoom in">
-                <Icon d={ICONS.zoomIn} />
-              </button>
-              <button className="pl-zoom" onClick={zoomFit} aria-label="Fit the song" title="Fit the whole song in the window">
-                <Icon d={ICONS.fit} />
-              </button>
+              <Button icon="zoomOut" onClick={() => zoom(1 / 1.4)} title="Zoom out" />
+              <Button icon="zoomIn" onClick={() => zoom(1.4)} title="Zoom in" />
+              <Button icon="fit" onClick={zoomFit} title="Fit the whole song in the window" />
             </div>
             <div className="pl-ruler" style={{ width }}>
               <div className="pl-markers" onDoubleClick={(e) => pl.addMarker(pl.snap(at(e.clientX, e.clientY).beat))} title="Double-click to add a marker (or Alt+T at the playhead)">
@@ -714,22 +586,10 @@ export function Playlist() {
                       e.preventDefault()
                       pl.removeMarker(m.id)
                     }}
-                    title="Drag to move · double-click to rename · right-click to remove"
+                    title="Drag to move · double-click to rename · right-click to delete"
                   >
                     {renaming === m.id ? (
-                      <input
-                        autoFocus
-                        defaultValue={m.name}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onBlur={(e) => {
-                          pl.setMarker(m.id, { name: e.target.value || m.name })
-                          setRenaming(null)
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                          if (e.key === 'Escape') setRenaming(null)
-                        }}
-                      />
+                      <NameField label="Marker name" value={m.name} onSave={(name) => pl.setMarker(m.id, { name })} onDone={() => setRenaming(null)} />
                     ) : (
                       m.name
                     )}
@@ -818,7 +678,7 @@ export function Playlist() {
           <div className="pl-playhead" ref={head} style={{ transform: `translateX(${playheadX}px)` }} />
         </div>
       </div>
-      {menu && <ContextMenu menu={menu} onClose={closeMenu} onRename={setRenamingClip} />}
+      {menu && <ClipMenu menu={menu} onClose={closeMenu} onRename={setRenamingClip} />}
     </section>
   )
 }
@@ -911,9 +771,12 @@ function GridLines({ bars, ppb, height }: { bars: { beat: number; n: number; bpb
 function TrackHead({ id, n }: { id: Id; n: number }) {
   const t = useArrangement().tracks.find((x) => x.id === id)
   const [edit, setEdit] = useState(false)
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const closeMenu = useCallback(() => setMenu(null), [])
-  const od = useStore((s) => s.options.overdrive)
+  const [menu, setMenu] = useState(false)
+  const more = useRef<HTMLButtonElement>(null)
+  const run = (fn: () => void) => () => {
+    setMenu(false)
+    fn()
+  }
   if (!t) return null
   return (
     <div className="pl-head" style={{ height: TRACK_H }}>
@@ -921,186 +784,79 @@ function TrackHead({ id, n }: { id: Id; n: number }) {
         {n}
       </span>
       {edit ? (
-        <input
-          autoFocus
-          className="name-input"
-          defaultValue={t.name}
-          onBlur={(e) => {
-            pl.setTrack(t.id, { name: e.target.value || t.name })
-            setEdit(false)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-            if (e.key === 'Escape') setEdit(false)
-          }}
-        />
+        <NameField label="Track name" value={t.name} onSave={(name) => pl.setTrack(t.id, { name })} onDone={() => setEdit(false)} />
       ) : (
         <span className="pl-head-name" onDoubleClick={() => setEdit(true)} title={`${t.name} · double-click to rename`}>
           {t.name}
         </span>
       )}
       <span className="pl-head-btns">
-        <button className={`pl-ms ${t.mute ? 'on' : ''}`} onClick={() => pl.setTrack(t.id, { mute: !t.mute })} aria-pressed={t.mute} aria-label="Mute" title="Mute">
-          M
-        </button>
-        <button className={`pl-ms ${t.solo ? 'on' : ''}`} onClick={() => pl.setTrack(t.id, { solo: !t.solo })} aria-pressed={t.solo} aria-label="Solo" title="Solo: only hear this track">
-          S
-        </button>
-        <button
-          className="pl-more"
-          aria-label="Track menu"
-          aria-haspopup="menu"
-          aria-expanded={!!menu}
-          title="More"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            setMenu(menu ? null : { x: r.left, y: r.bottom + 4 })
-          }}
-        >
+        <MuteSolo mute={t.mute} solo={t.solo} onMute={() => pl.setTrack(t.id, { mute: !t.mute })} onSolo={() => pl.setTrack(t.id, { solo: !t.solo })} />
+        <Button ref={more} size="small" look="quiet" className="pl-more" chosen={menu} aria-label="Track menu" aria-haspopup="menu" aria-expanded={menu} title="More" onClick={() => setMenu(!menu)}>
           •••
-        </button>
+        </Button>
       </span>
       <span className="pl-head-vol">
-        <Knob
+        <ValueControl
           label="Volume"
           size={30}
-          min={od ? -66 : -30}
-          max={od ? 42 : 6}
+          min={-30}
+          max={6}
+          over={[-66, 42]}
           step={1}
           def={0}
           value={t.volume}
-          format={(v) => `${Math.round(v)} dB`}
-          title={`Volume ${t.volume} dB`}
+          format={db}
+          title={`Volume ${db(t.volume)}`}
           onChange={(v) => pl.setTrack(t.id, { volume: v }, `trackvol-${t.id}`)}
-          onCommit={() => useStore.getState().endGesture()}
         />
       </span>
       <TrackMeter id={t.id} />
       {menu && (
-        <TrackMenu
-          x={menu.x}
-          y={menu.y}
-          onClose={closeMenu}
-          items={[
-            { label: 'Rename', onClick: () => setEdit(true) },
-            { label: t.mute ? 'Unmute' : 'Mute', onClick: () => pl.setTrack(t.id, { mute: !t.mute }) },
-            { label: t.solo ? 'Unsolo' : 'Solo', onClick: () => pl.setTrack(t.id, { solo: !t.solo }) },
-            { label: 'Volume to 0 dB', onClick: () => pl.setTrack(t.id, { volume: 0 }) },
-            { sep: true },
-            { label: 'Remove track (and its clips)', onClick: () => pl.removeTrack(t.id) },
-          ]}
-        />
+        <Menu at={more} label="Track" onClose={() => setMenu(false)}>
+          <MenuItem onClick={run(() => setEdit(true))}>Rename</MenuItem>
+          <MenuItem onClick={run(() => pl.setTrack(t.id, { mute: !t.mute }))}>{t.mute ? 'Unmute' : 'Mute'}</MenuItem>
+          <MenuItem onClick={run(() => pl.setTrack(t.id, { solo: !t.solo }))}>{t.solo ? 'Unsolo' : 'Solo'}</MenuItem>
+          <MenuItem onClick={run(() => pl.setTrack(t.id, { volume: 0 }))}>Volume to 0 dB</MenuItem>
+          <MenuLine />
+          <MenuItem danger onClick={run(() => pl.removeTrack(t.id))}>
+            Delete the track and its clips
+          </MenuItem>
+        </Menu>
       )}
     </div>
   )
 }
 
-type TrackMenuItem = { label: string; onClick: () => void; sep?: never } | { sep: true; label?: never; onClick?: never }
-
-/** The "•••" menu of a track head. */
-function TrackMenu({ x, y, items, onClose }: { x: number; y: number; items: TrackMenuItem[]; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ x, y })
-  useEffect(() => {
-    const el = ref.current
-    if (el) setPos({ x: Math.max(4, Math.min(x, window.innerWidth - el.offsetWidth - 4)), y: Math.max(4, Math.min(y, window.innerHeight - el.offsetHeight - 4)) })
-    el?.querySelector<HTMLButtonElement>('button')?.focus()
-    const down = (e: PointerEvent) => {
-      const t = e.target as Element
-      if (!ref.current?.contains(t) && !t.closest?.('.pl-more[aria-expanded="true"]')) onClose()
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      onClose()
-    }
-    window.addEventListener('pointerdown', down, true)
-    window.addEventListener('keydown', key, true)
-    window.addEventListener('blur', onClose)
-    window.addEventListener('resize', onClose)
-    window.addEventListener('wheel', onClose, { passive: true })
-    return () => {
-      window.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('keydown', key, true)
-      window.removeEventListener('blur', onClose)
-      window.removeEventListener('resize', onClose)
-      window.removeEventListener('wheel', onClose)
-    }
-  }, [x, y, onClose])
-  return (
-    <div ref={ref} className="pl-menu" role="menu" style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
-      {items.map((it, i) =>
-        it.sep ? (
-          <div key={i} className="pl-menu-sep" />
-        ) : (
-          <button
-            key={i}
-            className="pl-menu-item"
-            role="menuitem"
-            onClick={() => {
-              it.onClick()
-              onClose()
-            }}
-          >
-            <span>{it.label}</span>
-          </button>
-        ),
-      )}
-    </div>
-  )
-}
-
-/** Two small bars: how loud this track is right now (left, right). Runs only while playing; drawn outside React. */
+const SILENT = [-Infinity, -Infinity]
+/** How loud this track is right now, tapped from its channel while it plays. */
 function TrackMeter({ id }: { id: Id }) {
-  const playing = useStore((s) => s.playing)
-  const bars = useRef<(HTMLSpanElement | null)[]>([])
-  useEffect(() => {
-    const set = (lv: number[]) => lv.forEach((db, i) => bars.current[i]?.style.setProperty('--level', `${Math.max(0, Math.min(1, (db + 48) / 48)) * 100}%`))
-    if (!playing) {
-      set([-Infinity, -Infinity])
-      return
+  const tap = useRef<{ chain: NonNullable<ReturnType<typeof trackChain>>; meter: Tone.Meter } | null>(null)
+  const drop = () => {
+    const t = tap.current
+    tap.current = null
+    try {
+      t?.chain.channel.disconnect(t.meter)
+    } catch {
+      // the chain was already taken down
     }
-    let meter: Tone.Meter | null = null
-    let chain: ReturnType<typeof trackChain>
-    let raf = 0
-    const tick = () => {
-      const c = trackChain(id)
-      if (c !== chain) {
-        chain = c
-        if (c) {
-          meter ??= new Tone.Meter({ channelCount: 2, smoothing: 0.6 })
-          c.channel.connect(meter)
-        }
+    t?.meter.dispose()
+  }
+  useEffect(() => drop, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const read = () => {
+    const chain = useStore.getState().playing ? trackChain(id) : undefined
+    if (chain !== tap.current?.chain) {
+      drop()
+      if (chain) {
+        const meter = new Tone.Meter({ channelCount: 2, smoothing: 0.6 })
+        chain.channel.connect(meter)
+        tap.current = { chain, meter }
       }
-      if (meter && chain) {
-        const v = meter.getValue()
-        set(Array.isArray(v) ? (v as number[]) : [v as number, v as number])
-      }
-      raf = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(raf)
-      if (chain && meter) {
-        try {
-          chain.channel.disconnect(meter)
-        } catch {
-          // the chain was already taken down
-        }
-      }
-      meter?.dispose()
-      set([-Infinity, -Infinity])
-    }
-  }, [playing, id])
-  return (
-    <span className="pl-meter" aria-hidden>
-      {[0, 1].map((i) => (
-        <span key={i} className="dd-meter" ref={(el) => void (bars.current[i] = el)}>
-          <i />
-        </span>
-      ))}
-    </span>
-  )
+    const v = tap.current?.meter.getValue() ?? SILENT
+    return Array.isArray(v) ? v : [v, v]
+  }
+  return <Meter read={read} className="pl-meter" />
 }
 
 /** One clip in the playlist, with a small waveform of its sound. */
@@ -1114,8 +870,6 @@ type ClipViewProps = {
   renaming: boolean
   onRenameDone: () => void
 }
-
-
 function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, renaming, onRenameDone }: ClipViewProps) {
   const project = useStore((s) => s.project)
   const arr = useArrangement()
@@ -1155,18 +909,11 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     const secPerPx = 60 / (ppb * project.bpm)
     const move = (ev: PointerEvent) => {
       const d = (side === 'in' ? ev.clientX - x0 : x0 - ev.clientX) * secPerPx
-      const v = Math.max(0, Math.min(lengthSec, base + d))
+      const v = clamp(base + d, 0, lengthSec)
       pl.setClipSound([clip.id], side === 'in' ? { fadeIn: v } : { fadeOut: v }, key)
       setLabel(`${side === 'in' ? 'Fade in' : 'Fade out'} ${v.toFixed(2)} s`)
     }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      useStore.getState().endGesture()
-      setLabel(null)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    drag(move, () => setLabel(null))
   }
 
   // Pattern blocks: draw the hits, one row per pad, repeating like the sound does.
@@ -1271,31 +1018,14 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
       ref={el}
       data-clip-id={clip.id}
       className={`pl-clip ${pattern ? 'take' : ''} ${selected ? 'sel' : ''} ${!cut && !pattern ? 'missing' : ''} ${label ? 'dragging' : ''}`}
-      style={{ left: clip.start * ppb, top: top + 2, width: w, height: H, '--c': color, '--s': song?.color ?? '#999' } as React.CSSProperties}
+      style={{ left: clip.start * ppb, top: top + 2, width: w, height: H, '--c': color, '--s': song?.color ?? 'var(--line-strong)' } as React.CSSProperties}
       onPointerDown={onPointerDown}
       onContextMenu={onContextMenu}
       onDoubleClick={() => useStore.setState({ editing: { level: 'clip', clipId: clip.id }, selectedClips: [clip.id] })}
       title={`${clipLabel(project, clip)}${linked > 1 ? ` · linked to ${linked - 1} other cop${linked > 2 ? 'ies' : 'y'}` : ''}`}
     >
       {renaming ? (
-        <input
-          autoFocus
-          className="pl-clip-rename"
-          defaultValue={clip.name ?? clipLabel(project, clip)}
-          onFocus={(e) => e.target.select()}
-          onPointerDown={(e) => e.stopPropagation()}
-          onDoubleClick={(e) => e.stopPropagation()}
-          onBlur={(e) => {
-            const v = e.target.value.trim()
-            if (v !== clipLabel(project, clip)) pl.setClipProps([clip.id], { name: v || undefined })
-            onRenameDone()
-          }}
-          onKeyDown={(e) => {
-            e.stopPropagation()
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-            if (e.key === 'Escape') onRenameDone()
-          }}
-        />
+        <NameField label="Clip name" value={clipLabel(project, clip)} empty onSave={(name) => pl.setClipProps([clip.id], { name: name || undefined })} onDone={onRenameDone} />
       ) : (
         <span className="pl-clip-name">
           {clipLabel(project, clip)}
