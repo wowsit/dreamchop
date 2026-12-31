@@ -43,45 +43,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .toolbar { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 .count { min-width: 64px; text-align: right; font-size: 12px; }
 
-/* ---------- Pads ---------- */
-.pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 560px; }
-.pad {
-  position: relative; display: block; cursor: pointer; outline: none; aspect-ratio: 1.25; border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: var(--r-card); background: var(--c);
-  transition: transform 120ms var(--ease-out), filter 120ms; user-select: none; touch-action: manipulation;
-}
-.pad:not(.off):hover { filter: brightness(1.04); }
-.pad.hit, .pad:not(.off):active { transform: translateY(2px); transition-duration: 0ms; }
-.pad.sel { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); }
-.pad.empty { background: var(--empty); border: 1px solid #BBA5DB; opacity: 1; }
-.pad.empty .pad-n, .pad.empty .pad-k { color: var(--ink-3); }
-.pad-n { position: absolute; top: 8px; left: 10px; font-weight: 600; font-size: 13px; }
-.pad-k { position: absolute; bottom: 8px; right: 10px; font-size: 11px; color: rgba(38, 35, 47, 0.55); font-weight: 500; }
-
-.inspector { display: flex; flex-direction: column; gap: 14px; padding-left: 20px; border-left: 1px solid var(--line); }
-@media (max-width: 760px) { .inspector { padding: 16px 0 0; border-left: none; border-top: 1px solid var(--line); } }
-.inspector.empty-state { justify-content: center; }
-.inspector.empty-state p { margin: 0; font-size: 13px; }
-.insp-head { display: flex; align-items: center; gap: 8px; }
-.insp-head .muted { margin-left: auto; font-size: 12px; }
-.swatch { width: 12px; height: 12px; border-radius: 3px; }
-.insp-actions { display: flex; align-items: center; justify-content: space-between; }
-
-.add {
-  height: 34px; padding: 0 14px; border-radius: 8px; border: 1px dashed var(--line-strong);
-  background: transparent; color: var(--ink-2); font-weight: 500;
-}
-.add:hover { border-color: var(--ink-3); color: var(--ink); background: var(--surface); }
-.plus { margin-right: 2px; }
-
-/* numpad layout: 3x3 */
-.pads.numpad { grid-template-columns: repeat(3, 1fr); max-width: 420px; }
-
-
-/* pick mode: empty pads invite a press */
-.pad.empty:not(:disabled) { cursor: pointer; border: 1.5px dashed var(--line); }
-.pad.empty:not(:disabled):hover { border-color: var(--ink-3); filter: none; }
-.pad-plus { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 300; color: var(--ink-3); }
-
 /* big song view for picking a pad's part */
 .picker-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(38, 35, 47, 0.28); }
 .picker { width: min(1200px, 94vw); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; box-shadow: 0 16px 48px rgba(30, 25, 45, 0.18); }
@@ -93,22 +54,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .icon-btn.ghost { background: transparent; color: var(--ink-2); font-size: 16px; }
 .icon-btn.ghost:not(:disabled):hover { background: var(--quiet); color: var(--ink); }
 .icon-btn:disabled { opacity: 0.35; }
-/* pad names + sound editor */
-.pad-name { position: absolute; left: 10px; right: 10px; bottom: 26px; font-size: 11px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.name-input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; font: inherit; font-weight: 600; }
-.name-input:hover, .name-input:focus { border-color: var(--line); background: var(--surface); outline: none; }
-.sound-editor { display: grid; gap: 10px; }
-.se-head { display: grid; gap: 2px; }
-.se-head .muted { font-size: 12px; }
-.insp-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-
-
-.insp-actions { justify-content: flex-start; }
-.inspector { align-self: stretch; justify-content: center; }
-
-.pad.off { cursor: default; }
-.pad:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
-
 /* Song view: the part stands out (the rest fades), green start flag, orange end flag. */
 .picker-wave ::part(region-handle) {
   width: 14px; border: none; cursor: ew-resize; z-index: 3; --hc: #1d9e75; --dot: top 3px;
@@ -136,8 +81,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .flag.start::after { left: 0; background: #1d9e75; }
 .flag.end { background: #d85a30; border-bottom-right-radius: 0; transform: translateX(-100%); }
 .flag.end::after { right: 0; background: #d85a30; }
-.pad-from { position: absolute; left: 10px; right: 30px; bottom: 9px; font-size: 10px; color: rgba(38, 35, 47, 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.pad-from::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sc); margin-right: 4px; vertical-align: 1px; }
 .len-ctl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .len-val { min-width: 64px; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--bg); }
 .len-val.set { background: var(--ink); color: var(--paper); }
@@ -145,9 +88,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .flag.start.out::after { left: auto; right: 0; }
 .flag.end.out { transform: none; border-bottom-right-radius: 4px; border-bottom-left-radius: 0; }
 .flag.end.out::after { right: auto; left: 0; }
-/* An empty pad something can be dropped on. */
-.pad.empty.drop { outline: 2px dashed var(--accent); outline-offset: -4px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-.pad.empty.nodrop { outline: 2px dashed #c9604f; outline-offset: -4px; cursor: not-allowed; }
 /* The fine grid in the song view (zoomed far in). */
 .fine-grid { position: absolute; left: 0; right: 0; top: 24px; bottom: 12px; overflow: hidden; pointer-events: none; z-index: 3; }
 .fine-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid rgba(38, 35, 47, 0.08); }
@@ -174,30 +114,6 @@ input[type='range'] { accent-color: var(--accent); cursor: pointer; }
 .speed-ctl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .range-read { min-width: 25ch; font-variant-numeric: tabular-nums; }
 .len-ctl.off { opacity: 0.4; pointer-events: none; }
-
-/* Sounds of an uploaded drum kit (drag onto pads): a tight list */
-.kit-sounds { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 8px; height: 100%; box-sizing: border-box; }
-.kit-sounds-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
-.kit-sounds-bar select { font-size: 12px; max-width: 100%; }
-.kit-sounds-bar .seg { display: flex; gap: 2px; flex-wrap: wrap; width: 100%; order: 3; }
-.ks-chip { height: 20px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; font-size: 11px; color: var(--ink-2, #555); cursor: pointer; }
-.ks-chip:hover { background: rgba(60, 52, 80, 0.07); }
-.ks-chip.on { background: var(--ink, #222); color: var(--paper); }
-.kit-sounds-q { flex: 1; min-width: 80px; height: 24px; font-size: 12px; }
-.kit-sounds-list { display: flex; flex-direction: column; gap: 0; flex: 1; min-height: 60px; overflow-y: auto; border-top: 1px solid var(--line); }
-.kit-sound { display: flex; align-items: center; gap: 7px; height: 22px; padding: 0 6px; border-radius: 4px; font-size: 12px; cursor: grab; user-select: none; white-space: nowrap; }
-.kit-sound:nth-child(even) { background: rgba(60, 52, 80, 0.025); }
-.kit-sound:hover { background: rgba(60, 52, 80, 0.08); }
-.kit-sound:active { cursor: grabbing; }
-.kit-sound-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.kit-sound-group { font-size: 10.5px; color: var(--ink-3, #999); max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
-.kit-sound-len { font-size: 10.5px; color: var(--ink-3, #999); font-variant-numeric: tabular-nums; width: 30px; text-align: right; }
-.kit-sound i { width: 7px; height: 7px; border-radius: 50%; background: #b9b6c4; flex: none; }
-.kit-sound i[data-role='kick'] { background: #e5484d; }
-.kit-sound i[data-role='snare'], .kit-sound i[data-role='clap'] { background: #f08c3a; }
-.kit-sound i[data-role='hat'], .kit-sound i[data-role='openhat'] { background: #e9c53b; }
-.kit-sound i[data-role='808'] { background: #6e56cf; }
-.kit-sound i[data-role='perc'], .kit-sound i[data-role='tom'], .kit-sound i[data-role='rim'] { background: #30a46c; }
 
 /* Song track: the section's edges are always on top of cuts and easy to grab. */
 .wave ::part(region-handle) { z-index: 6; width: 8px !important; }

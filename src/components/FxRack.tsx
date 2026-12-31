@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useStore, type FxSlot, type FxType } from '../store'
 import { FX, fxInfo, newFx } from '../project/fxList'
-import { Slider } from './SoundEditor'
+import { ValueControl } from '../ui/ValueControl'
+import { Button, Dropdown } from '../ui/parts'
+import { Menu, MenuItem } from '../ui/Menu'
 import './FxRack.css'
 
 const GROUPS = ['Color', 'Punch', 'Space', 'Motion']
@@ -9,40 +11,9 @@ const FX_MIME = 'application/x-dreamchop-fx'
 
 /** The effects on one sound level, as cards in a row: add, turn on/off, change, reorder, remove. */
 export function FxRack({ fx, onChange, onEnd }: { fx: FxSlot[]; onChange: (fx: FxSlot[]) => void; onEnd?: () => void }) {
-  const [menu, setMenu] = useState<{ x: number; y: number; top: number } | null>(null)
-  const box = useRef<HTMLDivElement>(null)
-  const menuEl = useRef<HTMLDivElement>(null)
-
-  // Below the button when it fits, else above it, else as far up as needed to stay on screen.
-  useLayoutEffect(() => {
-    const el = menuEl.current
-    if (!menu || !el) return
-    const h = el.offsetHeight
-    const below = menu.y
-    const above = menu.top - 4 - h
-    const y = below + h <= window.innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, window.innerHeight - 8 - h)
-    el.style.top = `${y}px`
-  }, [menu])
+  const [menu, setMenu] = useState(false)
+  const addButton = useRef<HTMLButtonElement>(null)
   const [over, setOver] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (!menu) return
-    const down = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setMenu(null)
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      setMenu(null)
-    }
-    const away = () => setMenu(null)
-    window.addEventListener('pointerdown', down, true)
-    window.addEventListener('keydown', key, true)
-    window.addEventListener('resize', away)
-    return () => {
-      window.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('keydown', key, true)
-      window.removeEventListener('resize', away)
-    }
-  }, [menu])
 
   const commit = () => {
     useStore.getState().endGesture()
@@ -59,18 +30,9 @@ export function FxRack({ fx, onChange, onEnd }: { fx: FxSlot[]; onChange: (fx: F
   }
   const add = (t: FxType) => {
     onChange([...fx, newFx(t)])
-    setMenu(null)
+    setMenu(false)
     commit()
   }
-  const openMenu = (el: HTMLElement) => {
-    if (menu) return setMenu(null)
-    // Fixed, so the window's edge never cuts it off.
-    const r = el.getBoundingClientRect()
-    const W = 300
-    const x = Math.max(8, Math.min(window.innerWidth - W - 8, r.left))
-    setMenu({ x, y: r.bottom + 4, top: r.top })
-  }
-
   return (
     <div className="fx-rack" role="list" aria-label="Effects">
       {fx.map((f, i) => {
@@ -147,24 +109,24 @@ export function FxRack({ fx, onChange, onEnd }: { fx: FxSlot[]; onChange: (fx: F
                 }}
               />
               <b className="fx-name">{info.name}</b>
-              <button
-                className="fx-x"
-                aria-label={`Remove ${info.name}`}
-                title="Remove"
+              <Button
+                look="quiet"
+                size="small"
+                icon="close"
+                title={`Delete ${info.name}`}
                 onClick={() => {
                   onChange(fx.filter((_, j) => j !== i))
                   useStore.getState().endGesture()
                 }}
-              >
-                ×
-              </button>
+              />
             </div>
             <div className="fx-body">
               {info.params.map((p) =>
                 p.steps ? (
-                  <label key={p.key} className="fx-choice fx-choice" title={p.hint}>
+                  <label key={p.key} className="fx-choice" title={p.hint}>
                     <span>{p.label}</span>
-                    <select
+                    <Dropdown
+                      label={p.label}
                       value={p.steps.find((s) => Math.abs((f.p[p.key] ?? p.def) - s.v) < 1e-6)?.v ?? p.def}
                       onChange={(e) => {
                         set(i, { p: { ...f.p, [p.key]: Number(e.target.value) } })
@@ -176,10 +138,11 @@ export function FxRack({ fx, onChange, onEnd }: { fx: FxSlot[]; onChange: (fx: F
                           {s.l}
                         </option>
                       ))}
-                    </select>
+                    </Dropdown>
                   </label>
                 ) : (
-                  <Slider
+                  <ValueControl
+                    over
                     key={p.key}
                     label={p.label}
                     title={p.hint}
@@ -190,8 +153,9 @@ export function FxRack({ fx, onChange, onEnd }: { fx: FxSlot[]; onChange: (fx: F
                     value={f.p[p.key] ?? p.def}
                     format={p.fmt}
                     onChange={(v) => set(i, { p: { ...f.p, [p.key]: v } })}
-                    onEnd={onEnd}
-                    reset={() => set(i, { p: { ...f.p, [p.key]: p.def } })}
+                    def={p.min < 0 && p.max > 0 ? 0 : undefined}
+                    onCommit={onEnd}
+                    onReset={() => set(i, { p: { ...f.p, [p.key]: p.def } })}
                   />
                 ),
               )}
@@ -199,28 +163,23 @@ export function FxRack({ fx, onChange, onEnd }: { fx: FxSlot[]; onChange: (fx: F
           </div>
         )
       })}
-      <div className="fx-add" ref={box}>
-        <button className="fx-add-btn" onClick={(e) => openMenu(e.currentTarget)} aria-expanded={!!menu} aria-haspopup="menu" title="Add an effect">
-          <span>+ Effect</span>
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-        {menu && (
-          <div className="fx-menu" role="menu" ref={menuEl} style={{ left: menu.x, top: menu.y }}>
-            {GROUPS.map((g) => (
-              <div key={g} className="fx-group">
-                <span className="fx-group-name">{g}</span>
-                {FX.filter((x) => x.group === g).map((x) => (
-                  <button key={x.type} role="menuitem" className="fx-item" title={x.hint} onClick={() => add(x.type)}>
-                    {x.name}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <button ref={addButton} className="fx-add-btn" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu" title="Add an effect">
+        + Effect
+      </button>
+      {menu && (
+        <Menu at={addButton} label="Add an effect" className="fx-menu" onClose={() => setMenu(false)}>
+          {GROUPS.map((g) => (
+            <div key={g} className="fx-group">
+              <span className="fx-group-name">{g}</span>
+              {FX.filter((x) => x.group === g).map((x) => (
+                <MenuItem key={x.type} title={x.hint} onClick={() => add(x.type)}>
+                  {x.name}
+                </MenuItem>
+              ))}
+            </div>
+          ))}
+        </Menu>
+      )}
     </div>
   )
 }

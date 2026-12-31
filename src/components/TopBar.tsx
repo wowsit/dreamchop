@@ -1,10 +1,8 @@
 import { fileTypes } from '../platform/files'
 import { useEffect, useRef, useState } from 'react'
 import { currentArrangement, useSong, useStore } from '../store'
-import { encodeMp3Async, renderMix, renderStems, withBusy } from '../audio/exportMix'
+import { encodeMp3Async, exportPad, renderMix, renderStems, withBusy } from '../audio/exportMix'
 import { download, wavBlob } from '../audio/render'
-import { renderForExport } from '../audio/renderSound'
-import { padSound } from '../project/sound'
 import { Settings } from './Settings'
 import { exportProject, openProject } from '../project/projectFile'
 import { livePosition, togglePlaylist } from '../audio/transport'
@@ -37,17 +35,7 @@ function ExportMenu() {
 
   function exportChops() {
     setOpen(false)
-    const st = useStore.getState()
-    if (!song) return
-    const media = st.media[song.id]
-    if (!media) return
-    song.pads.forEach((c, i) => {
-      if (!c) return
-      setTimeout(
-        () => renderForExport(media.buffer, c, padSound(song, i), song.bpm, st.project.bpm).then((b) => download(wavBlob(b), `${song.name} - ${c.name ?? `pad ${i + 1}`}.wav`)),
-        i * 250,
-      )
-    })
+    song?.pads.forEach((c, i) => c && setTimeout(() => void exportPad(song.id, i), i * 250))
   }
   function exportSong(kind: 'wav' | 'mp3' | 'loop') {
     setOpen(false)

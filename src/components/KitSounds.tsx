@@ -3,6 +3,7 @@ import * as Tone from 'tone'
 import { currentSong, useStore, type Id } from '../store'
 import { getMaster, wake } from '../audio/engine'
 import { SOUND_MIME, roleOfSound } from '../project/sampleKit'
+import { Dropdown } from '../ui/parts'
 import './KitSounds.css'
 
 /** Hear one sound of an uploaded kit. */
@@ -29,10 +30,6 @@ const ROLE_FILTERS = [
   { k: 'other', l: 'Other' },
 ]
 
-/**
- * The sounds of an uploaded drum kit, to drag onto pads. Shown under the pads of that kit, and on
- * the Kit (with every uploaded kit to choose from).
- */
 /** Every drum sound of your kits, for the Library window: pick a kit, filter, drag or click a sound. */
 export function KitSounds() {
   const kitOpen = useStore((s) => s.kitOpen)
@@ -57,25 +54,25 @@ export function KitSounds() {
     <div className="kit-sounds">
       <div className="kit-sounds-bar">
         {kits.length > 1 ? (
-          <select value={kit.id} onChange={(e) => setChosen(e.target.value)} aria-label="Drum kit">
+          <Dropdown label="Drum kit" value={kit.id} onChange={(e) => setChosen(e.target.value)}>
             {kits.map((k) => (
               <option key={k.id} value={k.id}>
                 {k.name}
               </option>
             ))}
-          </select>
+          </Dropdown>
         ) : (
           <strong>{kit.name}</strong>
         )}
         <span className="muted mono">{kit.sounds.length}</span>
-        <div className="seg">
+        <div className="ks-chips">
           {ROLE_FILTERS.map((f) => (
-            <button key={f.k} className={`ks-chip ${filter === f.k ? 'on' : ''}`} onClick={() => setFilter(f.k)}>
+            <button key={f.k} className={`ks-chip ${filter === f.k ? 'chosen' : ''}`} aria-pressed={filter === f.k} onClick={() => setFilter(f.k)}>
               {f.l}
             </button>
           ))}
         </div>
-        <input className="kit-sounds-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search sounds" title="Search sounds" />
+        <input className="field kit-sounds-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search sounds" title="Search sounds" />
       </div>
       <div className="kit-sounds-list">
         {shown.map((s) => (

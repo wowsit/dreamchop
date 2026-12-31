@@ -1,10 +1,11 @@
 import * as Tone from 'tone'
 import { FADE_IN, FADE_OUT } from '../project/hits'
 import { currentArrangement, useStore } from '../store'
-import { beatsToSeconds } from '../project/sound'
+import { beatsToSeconds, combine, resolvePad } from '../project/sound'
+import { download, wavBlob } from './render'
 import { arrangementEvents } from '../project/events'
 import type { Id, SoundSettings } from '../project/types'
-import { renderSound, type Rendered } from './renderSound'
+import { renderForExport, renderSound, type Rendered } from './renderSound'
 import { makeChainsFor } from './mixer'
 import { valueAt } from './automation'
 import { makeMaster } from './sounds'
@@ -19,6 +20,8 @@ export type MixOptions = {
   loopOnly?: boolean
   /** Render only this track, ignoring mute/solo (used for stems). */
   onlyTrack?: Id
+  /** Render only this clip, from its start, as it sounds on its track. */
+  clip?: Id
 }
 
 type Item = { trackId: Id; start: number; offset: number; dur: number; r: Rendered; sound: SoundSettings; fadeIn?: number; fadeOut?: number }
@@ -31,12 +34,15 @@ function songEnd(items: Item[]) {
 export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
   const s = useStore.getState()
   const p = s.project
-  const arr = currentArrangement(s)
+  const all = currentArrangement(s)
+  const one = opts.clip ? all.clips.find((c) => c.id === opts.clip) : undefined
+  const arr = one ? { ...all, clips: [{ ...one, start: 0 }], tracks: all.tracks.map((t) => ({ ...t, automation: [] })) } : all
   const soloing = arr.tracks.some((t) => t.solo)
   const live = (id: Id) => {
     const t = arr.tracks.find((x) => x.id === id)
     if (!t) return false
     if (opts.onlyTrack) return id === opts.onlyTrack
+    if (one) return id === one.trackId
     return soloing ? t.solo && !t.mute : !t.mute
   }
   const loop = opts.loopOnly && arr.loop.on && arr.loop.end > arr.loop.start ? arr.loop : null
@@ -125,6 +131,16 @@ export async function renderStems(): Promise<{ name: string; buffer: AudioBuffer
     }
   }
   return out
+}
+
+/** Download one pad's sound (also a Kit pad's) as a WAV file. */
+export async function exportPad(bank: Id, pad: number) {
+  const { project, media } = useStore.getState()
+  const r = resolvePad(project, bank, pad)
+  const audio = r && media[r.song.id]
+  if (!audio) return
+  const b = await renderForExport(audio.buffer, r.cut, combine(...r.patches), r.song.bpm, project.bpm)
+  download(wavBlob(b), `${r.song.name} - ${r.cut.name ?? `pad ${pad + 1}`}.wav`)
 }
 
 /** Main-thread MP3 encoding; the encoder is only downloaded when it's needed. */

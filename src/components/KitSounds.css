@@ -1,18 +1,23 @@
-/* Sounds of an uploaded drum kit (Dream Deck colors). */
-.kit-sounds .kit-sounds-bar strong { font-weight: 800; }
-.kit-sounds .kit-sounds-bar select { height: 26px; padding: 0 6px; border: 0; border-radius: var(--r-control); background: var(--quiet); font-weight: 700; color: var(--ink); }
-.kit-sounds .ks-chip { height: 22px; border-radius: var(--r-control); font-weight: 700; color: var(--ink-2); }
-.kit-sounds .ks-chip:hover { background: var(--quiet); color: var(--ink); }
-.kit-sounds .ks-chip.on { background: var(--ink); color: var(--paper); }
-.kit-sounds .kit-sounds-q { padding: 0 8px; border: 1.5px solid var(--ink); border-radius: var(--r-control); background: var(--paper); font-weight: 500; }
-.kit-sounds .kit-sounds-list { border-top-color: var(--line); }
-.kit-sounds .kit-sound { font-weight: 700; color: var(--ink); }
-.kit-sounds .kit-sound:nth-child(even) { background: #FFF7FB80; }
-.kit-sounds .kit-sound:hover { background: var(--tint); }
-.kit-sounds .kit-sound-group, .kit-sounds .kit-sound-len { color: var(--ink-2); font-weight: 500; }
-.kit-sounds .kit-sound i { width: 9px; height: 9px; box-sizing: border-box; border: 1px solid var(--ink); background: var(--empty); }
-.kit-sounds .kit-sound i[data-role='kick'] { background: #F7A99B; }
-.kit-sounds .kit-sound i[data-role='snare'], .kit-sounds .kit-sound i[data-role='clap'] { background: #F9CDB0; }
-.kit-sounds .kit-sound i[data-role='hat'], .kit-sounds .kit-sound i[data-role='openhat'] { background: #F6E3A1; }
-.kit-sounds .kit-sound i[data-role='808'] { background: #C6B5F3; }
-.kit-sounds .kit-sound i[data-role='perc'], .kit-sounds .kit-sound i[data-role='tom'], .kit-sounds .kit-sound i[data-role='rim'] { background: #B3CBF6; }
+/* Sounds of an uploaded drum kit, to drag onto pads: a tight list. */
+.kit-sounds { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 8px; }
+.kit-sounds-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--t); }
+.ks-chips { display: flex; gap: 2px; flex-wrap: wrap; width: 100%; order: 3; }
+.ks-chip { height: var(--h-small); padding: 0 7px; border: 0; border-radius: var(--r-control); background: none; font-size: var(--t-small); font-weight: 700; color: var(--ink-2); }
+.ks-chip:hover { background: var(--quiet); color: var(--ink); }
+.ks-chip.chosen { background: var(--ink); color: var(--paper); }
+.field.kit-sounds-q { flex: 1; min-width: 80px; height: var(--h-small); padding: 0 8px; border-radius: var(--r-control); font-size: var(--t); }
+.kit-sounds-list { display: flex; flex-direction: column; flex: 1; min-height: 60px; overflow-y: auto; border-top: 1px solid var(--line); }
+.kit-sound { display: flex; align-items: center; gap: 7px; height: 22px; flex: none; padding: 0 6px; border-radius: var(--r-clip); font-size: var(--t); font-weight: 700; cursor: grab; user-select: none; white-space: nowrap; }
+.kit-sound:nth-child(even) { background: var(--paper); }
+.kit-sound:hover { background: var(--tint); }
+.kit-sound:active { cursor: grabbing; }
+.kit-sound-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kit-sound-group, .kit-sound-len { font-size: var(--t-tiny); font-weight: 500; color: var(--ink-2); }
+.kit-sound-group { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.kit-sound-len { width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+.kit-sound i { width: 9px; height: 9px; flex: none; border: 1px solid var(--ink); border-radius: 50%; background: var(--empty); }
+.kit-sound i[data-role='kick'] { background: var(--recording); }
+.kit-sound i:is([data-role='snare'], [data-role='clap']) { background: var(--hot); }
+.kit-sound i:is([data-role='hat'], [data-role='openhat']) { background: var(--sun); }
+.kit-sound i[data-role='808'] { background: var(--light-fill); }
+.kit-sound i:is([data-role='perc'], [data-role='tom'], [data-role='rim']) { background: var(--sky); }

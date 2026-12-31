@@ -5,12 +5,13 @@ import { setDrum } from '../project/drums'
 import { copyPad } from '../project/pads'
 import { SOUND_MIME, soundToPad } from '../project/sampleKit'
 import { recordPress, recordRelease } from '../audio/recorder'
-import { DREAM_CANVAS, KIT_ID, NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore, type Cut } from '../store'
+import { DREAM_CANVAS, KIT_ID, NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore, type Cut, type Draft, type Id, type Song } from '../store'
 import { hit, onHit, padKey, release } from '../audio/engine'
-import { bankPads, padSound, resolvePad } from '../project/sound'
-import { download, wavBlob } from '../audio/render'
-import { renderForExport } from '../audio/renderSound'
-import { SoundEditor, patchAt, resetSound } from './SoundEditor'
+import { bankPads, resolvePad } from '../project/sound'
+import { exportPad } from '../audio/exportMix'
+import { Button } from '../ui/parts'
+import { SoundEditor } from './SoundEditor'
+import { SoundHeader } from './SoundHeader'
 import { WinTools } from './Deck'
 import { peakBetween, peaksOf } from '../audio/peaks'
 import './Pads.css'
@@ -78,7 +79,7 @@ export function Pads() {
 
   return (
     <>
-      <WinTools win="pads" slot="tools">
+      <WinTools win="pads">
         <span className="pads-song" title={kitOpen ? 'Kit' : song?.name}>
           {kitOpen ? 'Kit' : song?.name}
         </span>
@@ -353,12 +354,14 @@ function PartWave({ songId, pad, cut, buffer, duration, editable }: { songId: st
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       useStore.getState().endGesture()
       setFrozen(null)
       hit(songId, pad)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
   const pct = (t: number) => `${((t - a) / (b - a)) * 100}%`
   const handle = (edge: 'start' | 'end') => {
@@ -404,106 +407,78 @@ function PartWave({ songId, pad, cut, buffer, duration, editable }: { songId: st
   )
 }
 
-/** Right of the pads: the selected pad's sound (or the song's sound). */
+const changeSong = (id: Id, fn: (x: Draft<Song>) => void, key: string) =>
+  useStore.getState().update((p) => {
+    const x = p.songs.find((y) => y.id === id)
+    if (x) fn(x)
+  }, key)
+
+/** Pad settings: the selected pad's sound (or the song's sound). */
 export function PadInspector() {
   const i = useStore((s) => s.selectedPad)
   const editing = useStore((s) => s.editing)
   const song = useSong()
   const media = useMedia()
   const pick = useStore((s) => s.options.chopStyle === 'pick')
-  const project = useStore((s) => s.project)
-  const { update, set, setPad } = useStore.getState()
-  const cut = i === null || !song ? null : song.pads[i]
-
+  const { set, setPad } = useStore.getState()
   if (!song) return null
   if (editing?.level === 'song') {
     return (
       <div className="inspector">
+        <SoundHeader win="padset" color={song.color} name={song.name} songId={song.id} at={{ level: 'song' }} onName={(v) => v.trim() && changeSong(song.id, (x) => void (x.name = v), `song-name-${song.id}`)} />
         <SoundEditor level="song" />
       </div>
     )
   }
-  if (i !== null && !cut && song.drums) {
-    return (
+  const cut = i === null ? null : song.pads[i]
+  if (i === null || !cut) {
+    return i !== null && song.drums ? (
       <div className="inspector">
         <DrumAdd songId={song.id} pad={i} />
       </div>
-    )
-  }
-  if (i === null || !cut) {
-    return (
+    ) : (
       <div className="inspector empty-state">
-        <button className="btn ghost" onClick={() => set({ editing: { level: 'song' } })} title="Change how every pad from this song sounds">
+        <Button onClick={() => set({ editing: { level: 'song' } })} title="Change how every pad from this song sounds">
           Song sound
-        </button>
+        </Button>
       </div>
     )
   }
-
-  const at = { level: 'cut' as const, pad: i }
-  const hasPatch = Object.keys(patchAt(project, song.id, at) ?? {}).length > 0
-  const len = cut.end - cut.start
-
   return (
-    <div className="inspector padset">
-      <WinTools win="padset" slot="title">
-        <span className="swatch padset-swatch" style={{ background: PAD_COLORS[i] }} aria-hidden />
-        <input
-          className="name-input padset-name"
-          value={cut.name ?? ''}
-          placeholder={`Pad ${i + 1}`}
-          aria-label="Pad name"
-          title="Name this pad"
-          size={Math.max(5, (cut.name ?? `Pad ${i + 1}`).length + 1)}
-          onKeyDown={(e) => e.stopPropagation()}
-          onChange={(e) =>
-            update((p) => {
-              const c = p.songs.find((s) => s.id === song.id)?.pads[i]
-              if (c) c.name = e.target.value || undefined
-            }, `name-${song.id}-${i}`)
-          }
-        />
-        <span className="padset-len">{len.toFixed(2)} s</span>
-      </WinTools>
-      <WinTools win="padset" slot="tools">
-        <button className="btn ghost" disabled={!hasPatch} onClick={() => resetSound(song.id, at)} title="Clear every sound change made to this pad and go back to how it was.">
-          Reset
-        </button>
-        {(pick || song.drums) && (
-          <button
-            className="btn danger"
-            title="Empty this pad"
-            onClick={() => {
-              if (song.drums) setDrum(song.id, i, null)
-              else setPad(i, null)
-              set({ selectedPad: null, editing: null })
-            }}
-          >
-            Clear pad
-          </button>
-        )}
+    <div className="inspector">
+      <SoundHeader
+        win="padset"
+        color={PAD_COLORS[i]}
+        name={cut.name ?? ''}
+        placeholder={`Pad ${i + 1}`}
+        onName={(v) => changeSong(song.id, (x) => void (x.pads[i] && (x.pads[i]!.name = v || undefined)), `name-${song.id}-${i}`)}
+        seconds={cut.end - cut.start}
+        songId={song.id}
+        at={{ level: 'cut', pad: i }}
+        onExport={() => void exportPad(song.id, i)}
+        remove={
+          pick || song.drums
+            ? {
+                label: 'Clear',
+                title: 'Empty this pad',
+                run: () => {
+                  if (song.drums) setDrum(song.id, i, null)
+                  else setPad(i, null)
+                  set({ selectedPad: null, editing: null })
+                },
+              }
+            : undefined
+        }
+      >
         {pick && !song.drums && (
-          <button className="btn" onClick={() => set({ picking: i })} title="Choose another part of the song for this pad">
+          <Button onClick={() => set({ picking: i })} title="Choose another part of the song for this pad">
             Change part
-          </button>
+          </Button>
         )}
-        <button
-          className="btn"
-          title="Download this pad's sound as a WAV file"
-          onClick={() =>
-            media &&
-            renderForExport(media.buffer, cut, padSound(song, i), song.bpm, useStore.getState().project.bpm).then((b) =>
-              download(wavBlob(b), `${song.name} - ${cut.name ?? `pad ${i + 1}`}.wav`),
-            )
-          }
-        >
-          Save chop
-        </button>
-      </WinTools>
-
+      </SoundHeader>
       {song.drums?.[i] && <DrumDesigner songId={song.id} pad={i} voice={song.drums[i]!} />}
       {media && !song.drums && <PartWave songId={song.id} pad={i} cut={cut} buffer={sourceAudio(media.buffer, cut)} duration={cut.joined?.length ?? (song.duration || media.buffer.duration)} editable={pick} />}
-      <SoundEditor level="cut" pad={i} bare />
+      <SoundEditor level="cut" pad={i} />
     </div>
   )
 }

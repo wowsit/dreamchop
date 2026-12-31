@@ -5,12 +5,13 @@ import * as pat from '../project/patterns'
 import { isPreviewing, runningPatternId, togglePatternPlay } from '../audio/recorder'
 import { stopPlaylist } from '../audio/transport'
 import { PlayIcon, StopIcon } from '../ui/icons'
+import { Button, NameField } from '../ui/parts'
+import { bars } from '../ui/format'
+import { BPB } from '../project/util'
 import { RecordControls } from './Record'
 import { PATTERN_MIME } from './Playlist'
 import { resolvePad } from '../project/sound'
 import './Pattern.css'
-
-const BPB = 4
 
 /** Under the pads: record what you play as takes you drag into the playlist. The beat grid is extra. */
 export function PatternStrip() {
@@ -36,38 +37,21 @@ export function PatternStrip() {
   if (!bank) return null
   const previewing = playing && !recording && isPreviewing() && runningPatternId() === current?.id
 
-  const bars = (len: number) => (len > 0 ? `${+(len / BPB).toFixed(2)} bar${len === BPB ? '' : 's'}` : 'empty')
+  const long = (len: number) => (len > 0 ? bars(len / BPB) : 'empty')
 
   return (
     <div className="pattern">
       <div className="takes" role="list" aria-label="Takes">
         {mine.map((x) =>
           renaming === x.id ? (
-            <input
-              key={x.id}
-              className="pat-rename"
-              autoFocus
-              defaultValue={x.name}
-              aria-label="Take name"
-              onFocus={(e) => e.currentTarget.select()}
-              onBlur={(e) => {
-                const v = e.currentTarget.value.trim()
-                if (v) pat.updatePattern(x.id, (y) => void (y.name = v))
-                setRenaming(null)
-              }}
-              onKeyDown={(e) => {
-                e.stopPropagation()
-                if (e.key === 'Enter') e.currentTarget.blur()
-                if (e.key === 'Escape') setRenaming(null)
-              }}
-            />
+            <NameField key={x.id} label="Take name" value={x.name} onSave={(v) => pat.updatePattern(x.id, (y) => void (y.name = v))} onDone={() => setRenaming(null)} />
           ) : (
             <div
               key={x.id}
               role="listitem"
               tabIndex={0}
               aria-current={x.id === current?.id || undefined}
-              aria-label={`${x.name}, ${bars(x.length)}`}
+              aria-label={`${x.name}, ${long(x.length)}`}
               className={`take ${x.id === current?.id ? 'on' : ''}`}
               style={{ '--c': x.color } as React.CSSProperties}
               draggable
@@ -88,7 +72,7 @@ export function PatternStrip() {
                 }
               }}
               onDoubleClick={() => setRenaming(x.id)}
-              title={`${x.name} · ${bars(x.length)} · click to ${x.piano ? 'open the piano' : 'edit'} · drag into the playlist · double-click to rename`}
+              title={`${x.name} · ${long(x.length)} · click to ${x.piano ? 'open the piano' : 'edit'} · drag into the playlist · double-click to rename`}
             >
               <span className="take-name">{x.name}</span>
               <span className="take-hits" aria-hidden>
@@ -96,17 +80,17 @@ export function PatternStrip() {
                   x.hits.map((h) => <i key={h.id} style={{ left: `${(h.beat / x.length) * 100}%`, top: `${x.piano ? Math.max(0, Math.min(90, 50 - (h.pitch ?? 0) * 3)) : ((h.pad % 4) / 4) * 100}%`, background: PAD_COLORS[h.pad] }} />)}
               </span>
               {x.id === current?.id && !recording && (
-                <button
+                <Button
+                  look="quiet"
+                  size="small"
+                  icon="close"
                   className="take-x"
-                  aria-label={`Delete ${x.name}`}
-                  title="Delete this take (and its blocks in the playlist)"
+                  title="Delete this take (and its clips in the playlist)"
                   onClick={(e) => {
                     e.stopPropagation()
                     pat.deletePattern(x.id)
                   }}
-                >
-                  ×
-                </button>
+                />
               )}
             </div>
           ),
@@ -114,17 +98,16 @@ export function PatternStrip() {
       </div>
       <div className="pat-bar">
         <RecordControls />
-        <button
-          className="btn icon"
+        <Button
+          className="only-icon"
           onClick={() => (previewing ? stopPlaylist() : togglePatternPlay(0, true))}
           disabled={!current || current.length <= 0 || recording}
           aria-label={previewing ? 'Stop' : 'Play take'}
           title={previewing ? 'Stop' : 'Play the selected take'}
         >
           {previewing ? <StopIcon /> : <PlayIcon />}
-        </button>
-        <button
-          className="btn small"
+        </Button>
+        <Button
           onClick={() => {
             const st = useStore.getState()
             const filled = Array.from({ length: 16 }, (_, i) => i).filter((i) => resolvePad(st.project, bank, i))
@@ -135,11 +118,11 @@ export function PatternStrip() {
           title="Piano: play the selected pad as notes and chords"
         >
           + Piano
-        </button>
+        </Button>
         {isKit && (
-          <button className="btn small" onClick={() => newBeat(bank)} disabled={recording} title="A new beat: put the pads on steps">
+          <Button onClick={() => newBeat(bank)} disabled={recording} title="A new beat: put the pads on steps">
             + Beat
-          </button>
+          </Button>
         )}
       </div>
     </div>

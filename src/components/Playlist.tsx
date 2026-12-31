@@ -14,6 +14,11 @@ import { layout, sliceCut, totalOf } from '../project/chop'
 import { getMaster, wake } from '../audio/engine'
 import { livePosition, seek, trackChain } from '../audio/transport'
 import { isOpen, useDeck } from '../ui/deck'
+import { SoundHeader } from './SoundHeader'
+import { Button, Swatches } from '../ui/parts'
+import { tip } from '../ui/actions'
+import { renderMix, withBusy } from '../audio/exportMix'
+import { download, wavBlob } from '../audio/render'
 import { WinTools } from './Deck'
 import { Knob } from './Knob'
 import { SoundEditor } from './SoundEditor'
@@ -1329,68 +1334,56 @@ export function ClipInspector() {
     pl.splitClips(ids, on ? t : clip.start + clip.length / 2)
   }
   const color = clip.color ?? PAD_COLORS[clip.pad]
+  const label = clipLabel(project, { ...clip, name: undefined })
   return (
     <section className="panel clip-inspector">
-      <div className="insp-head">
-        <span className="swatch" style={{ background: color }} />
-        <input
-          aria-label="Name"
-          className="name-input"
-          value={clip.name ?? ''}
-          placeholder={clipLabel(project, { ...clip, name: undefined })}
-          onChange={(e) => pl.setClipProps([clip.id], { name: e.target.value || undefined }, `clipname-${clip.id}`)}
-        />
-        <div className="clip-colors" role="group" aria-label="Color">
-          {PAD_COLORS.map((c, i) => (
-            <button key={c} className={`swatch-btn ${color === c ? 'on' : ''}`} style={{ background: c }} aria-label={`Color ${i + 1}`} title="Color" onClick={() => pl.setClipProps(ids, { color: c })} />
-          ))}
-        </div>
-      </div>
+      <SoundHeader
+        win="clip"
+        color={color}
+        name={clip.name ?? ''}
+        placeholder={label}
+        onName={(v) => pl.setClipProps(ids, { name: v || undefined }, `clipname-${clip.id}`)}
+        seconds={beatsToSeconds(clip.length, project.bpm)}
+        songId={clip.songId}
+        at={{ level: 'clip', clipId: clip.id }}
+        onExport={() => void withBusy(async () => download(wavBlob(await renderMix({ clip: clip.id })), `${clip.name ?? label}.wav`))}
+        remove={{ label: 'Delete', title: tip('Delete this clip', 'playlist.delete'), run: () => pl.deleteClips(ids) }}
+      />
       <div className="clip-actions">
         {take ? (
-          <button className="btn small solid" onClick={() => useStore.setState(take.piano ? { patternId: take.id, piano: take.id, editing: null } : { patternId: take.id, takeEditor: true })} title={take.piano ? 'Open the piano' : 'Open the take'}>
+          <Button look="main" onClick={() => useStore.setState(take.piano ? { patternId: take.id, piano: take.id, editing: null } : { patternId: take.id, takeEditor: true })} title={take.piano ? 'Open the piano' : 'Open the take'}>
             Edit notes
-          </button>
+          </Button>
         ) : (
-          <button className="btn small solid" onClick={() => useStore.setState({ chopClip: clip.id, selectedClips: ids })} title="Cut it into pieces and move them around">
+          <Button look="main" onClick={() => useStore.setState({ chopClip: clip.id, selectedClips: ids })} title="Cut it into pieces and move them around">
             Chop
-          </button>
+          </Button>
         )}
-        <button className="btn small" onClick={() => void previewClip(clip).catch(() => {})} title="Play this clip">
+        <Button onClick={() => void previewClip(clip).catch(() => {})} title="Play this clip">
           Play
-        </button>
-        <button className="btn small" onClick={split} title="Cut it in two at the playhead, or in the middle if the playhead isn't on it">
+        </Button>
+        <Button onClick={split} title="Cut it in two at the playhead, or in the middle if the playhead isn't on it">
           Split
-        </button>
-        <button className="btn small" onClick={() => pl.duplicateClips(ids)} title="Duplicate (Ctrl+B)">
+        </Button>
+        <Button onClick={() => pl.duplicateClips(ids)} title={tip('Duplicate', 'playlist.duplicate')}>
           Duplicate
-        </button>
-        <button className="btn small" onClick={() => pl.copyClips(ids)} title="Copy (Ctrl+C)">
+        </Button>
+        <Button onClick={() => pl.copyClips(ids)} title={tip('Copy', 'playlist.copy')}>
           Copy
-        </button>
-        <button className="btn small" disabled={!pl.clipHasFx(arr, clip)} onClick={() => (pl.copyClipFx(clip.id), copied((n) => n + 1))} title="Copy this clip's effects">
+        </Button>
+        <Button disabled={!pl.clipHasFx(arr, clip)} onClick={() => (pl.copyClipFx(clip.id), copied((n) => n + 1))} title="Copy this clip's effects">
           Copy effects
-        </button>
-        <button className="btn small" disabled={!pl.hasFxClipboard()} onClick={() => pl.pasteClipFx(ids)} title="Put the copied effects on this clip">
+        </Button>
+        <Button disabled={!pl.hasFxClipboard()} onClick={() => pl.pasteClipFx(ids)} title="Put the copied effects on this clip">
           Paste effects
-        </button>
-        <button
-          className="btn small danger"
-          onClick={() => pl.deleteClips(ids)}
-          title="Delete (Del)"
-        >
-          Delete
-        </button>
-      </div>
-      {linked > 1 && (
-        <p className="linked-note">
-          <span title="Sound changes here also change the linked copies">Linked to {linked - 1} cop{linked > 2 ? 'ies' : 'y'}</span>
-          {' · '}
-          <button className="link" onClick={() => pl.makeUnique([clip.id])} title="Give this clip its own sound, so editing it leaves the copies alone">
+        </Button>
+        {linked > 1 && (
+          <Button onClick={() => pl.makeUnique(ids)} title={`Linked to ${linked - 1} cop${linked > 2 ? 'ies' : 'y'}: sound changes here also change them. Click to give this clip its own sound.`}>
             Make unique
-          </button>
-        </p>
-      )}
+          </Button>
+        )}
+        <Swatches colors={PAD_COLORS} value={color} onPick={(c) => pl.setClipProps(ids, { color: c })} />
+      </div>
       <SoundEditor all level="clip" clipId={clip.id} songId={clip.songId} />
     </section>
   )

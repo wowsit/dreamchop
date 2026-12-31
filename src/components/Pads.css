@@ -1,56 +1,53 @@
-/* Pads window and Pad settings window (Dream Deck). */
-
-.pads-song { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink); }
-
 /* ---------- pads ---------- */
+.pads-song { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-medium); font-weight: 700; }
 /* The pads share the window's height, so all of them always show. */
 .dd-body > .pads-win { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 10px; }
-.pads-win .pads, .pads-win .pads.numpad { flex: 1 1 0; min-height: 0; width: 100%; max-width: none; gap: 8px; grid-auto-rows: minmax(0, 1fr); container: pads / size; }
-.pads-win .pads .pad { aspect-ratio: auto; min-height: 0; overflow: hidden; }
-.pads-win .pad-wave { max-height: 90px; }
+.pads { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 8px; flex: 1 1 0; min-height: 0; width: 100%; container: pads / size; }
+.pads.numpad { grid-template-columns: repeat(3, 1fr); }
 .pads-win .pattern { flex: none; }
 .pads-win .takes { max-height: 76px; overflow-y: auto; }
-@container pads (max-height: 190px) { .pads .pad .pad-foot { display: none; } }
-.pads .pad {
-  display: flex; flex-direction: column; gap: 2px; min-width: 0; aspect-ratio: 1.4; padding: 4px 7px 3px;
+@container pads (max-height: 190px) { .pad .pad-foot { display: none; } }
+
+.pad {
+  position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 0; padding: 4px 7px 3px; overflow: hidden;
   border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: var(--r-card); background: var(--c);
+  cursor: pointer; user-select: none; touch-action: manipulation; transition: transform 120ms var(--ease-out), filter 120ms;
 }
-.pads .pad.sel { border-width: 3px; border-bottom-width: 5px; padding: 3px 6px 2px; transform: translateY(-1px); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent), 0 4px 0 #3A2A5E1F; }
-.pads .pad.sel.hit, .pads .pad.sel:not(.off):active { transform: translateY(1px); }
-.pads .pad:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.pads .pad.empty { border: 1px solid #BBA5DB; background: var(--empty); padding: 5px 8px 4px; }
-.pads .pad.empty:not(.off):hover { border-color: var(--line-strong); }
-.pads .pad.empty.sel { border: 1px solid var(--ink-2); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); transform: none; }
+.pad:not(.off):hover { filter: brightness(1.04); }
+.pad.hit, .pad:not(.off):active { transform: translateY(2px); transition-duration: 0ms; }
+.pad.sel { border-width: 3px; border-bottom-width: 5px; padding: 3px 6px 2px; transform: translateY(-1px); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); }
+.pad.sel.hit, .pad.sel:not(.off):active { transform: translateY(1px); }
+.pad:focus-visible { outline-offset: 3px; }
+.pad.empty { padding: 5px 8px 4px; border: 1px solid var(--line-strong); background: var(--empty); }
+.pad.empty:not(.off):hover { border-color: var(--ink-2); filter: none; }
+.pad.empty.sel { border-color: var(--ink-2); transform: none; }
+.pad.off { cursor: default; }
+/* Something can be dropped here. */
+.pad.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.pad.empty.drop { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 
 .pad-top { display: flex; align-items: center; gap: 6px; height: 16px; flex: none; }
-.pads .pad-n { position: static; font-size: 13px; line-height: 16px; font-weight: 800; color: var(--ink); }
-.pads .pad.empty .pad-n { color: var(--ink); }
-.pads .pad-k { position: static; font-size: 10px; line-height: 16px; font-weight: 500; color: var(--ink-2); }
+.pad-n { font-size: var(--t-medium); line-height: 16px; font-weight: 800; }
+.pad-k { font-size: var(--t-tiny); line-height: 16px; font-weight: 500; color: var(--ink-2); }
 .pad-led { width: 9px; height: 9px; margin-left: auto; flex: none; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--paper); transition: background-color 180ms ease; }
 .pad-led.on { background: var(--live); transition: none; }
-
-.pad-wave { display: block; flex: 1 1 0; min-height: 8px; max-height: 30px; width: 100%; margin: auto 0; }
+.pad-wave { display: block; flex: 1 1 0; min-height: 8px; max-height: 90px; width: 100%; margin: auto 0; }
 .pad-gap { flex: 1; }
-
-.pad-foot { display: flex; align-items: baseline; gap: 6px; flex: none; min-width: 0; height: 14px; }
-.pad-len { flex: none; font-size: 10px; line-height: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
-.pads .pad-name { position: static; flex: 1; min-width: 0; font-size: 10px; line-height: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-.pads .pad-from { position: static; flex: 1; min-width: 0; font-size: 10px; line-height: 14px; color: var(--ink-2); }
-.pads .pad-plus { position: static; display: block; font-size: 18px; line-height: 14px; font-weight: 500; color: var(--ink); }
+.pad-foot { display: flex; align-items: baseline; gap: 6px; flex: none; min-width: 0; height: 14px; font-size: var(--t-tiny); line-height: 14px; }
+.pad-len { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pad-name, .pad-from { flex: 1; min-width: 0; font-weight: 500; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad-from::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: var(--sc); vertical-align: 1px; }
+.pad-plus { font-size: 18px; font-weight: 500; }
 
 /* ---------- Pad settings ---------- */
 .dd-body > .padset-win { padding: 10px 12px 12px; }
-.padset-win > .inspector { padding: 0; border: 0; gap: 10px; justify-content: flex-start; }
-.padset-win > .inspector.empty-state { min-height: 100%; justify-content: center; align-items: center; }
-.padset-swatch { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--ink); border-radius: 3px; }
-.dd-title-extra .padset-name {
-  flex: 0 1 auto; width: auto; min-width: 48px; height: 24px; padding: 0 4px; margin: 0 -2px;
-  font-size: 14px; font-weight: 800; color: var(--ink);
-}
-.dd-title-extra .padset-name::placeholder { color: var(--ink); opacity: 1; }
-.padset-len { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
-.dd-tools .btn.danger { background: none; color: var(--danger); }
-.dd-tools .btn.danger:not(:disabled):hover { background: var(--quiet); filter: none; }
+.inspector { display: flex; flex-direction: column; gap: 10px; }
+.inspector.empty-state { height: 100%; justify-content: center; align-items: center; }
+/* The name in the header of a sound window. */
+.swatch { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--ink); border-radius: var(--r-clip); }
+.sound-name { min-width: 48px; height: var(--h-small); margin: 0 -2px; padding: 0 4px; border: 1px solid transparent; border-radius: var(--r-control); background: none; font-size: var(--t-title); font-weight: 800; }
+.sound-name:is(:hover, :focus) { border-color: var(--line-strong); background: var(--surface); outline: none; }
+.sound-name::placeholder { color: var(--ink); opacity: 1; }
 
 .part-wave { position: relative; height: 104px; flex: none; border-radius: var(--r-card); background: var(--tint); overflow: hidden; }
 .part-wave canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
@@ -58,7 +55,7 @@
 .part-handle::before { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .part-handle::after {
   content: ''; position: absolute; left: 3px; top: -4px; width: 8px; height: 8px; box-sizing: border-box;
-  border: 1.5px solid var(--ink); border-radius: 2px; background: var(--paper);
+  border: 1.5px solid var(--ink); border-radius: var(--r-clip); background: var(--paper);
 }
 .part-handle.fixed { cursor: default; pointer-events: none; }
 .part-handle:focus-visible { outline: none; }
@@ -66,6 +63,6 @@
 .part-handle:not(.fixed):hover::after { background: var(--tint); }
 .part-handle > i {
   position: absolute; left: 3px; bottom: -4px; width: 8px; height: 8px; box-sizing: border-box;
-  border: 1.5px solid var(--ink); border-radius: 2px; background: var(--paper);
+  border: 1.5px solid var(--ink); border-radius: var(--r-clip); background: var(--paper);
 }
 .part-handle:focus-visible > i { background: var(--accent); }

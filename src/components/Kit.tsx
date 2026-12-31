@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { KIT_ID, NUMPAD_ORDER, PAD_COLORS, padCount, useStore, type Id } from '../store'
 import { resolvePad } from '../project/sound'
 import * as pat from '../project/patterns'
 import { hit } from '../audio/engine'
+import { exportPad } from '../audio/exportMix'
+import { Dialog } from '../ui/Dialog'
+import { Button, LabeledToggle } from '../ui/parts'
 import { SoundEditor } from './SoundEditor'
+import { SoundHeader } from './SoundHeader'
 import './Kit.css'
 
-/** Right of the Kit's pads: where the selected pad comes from, linked or not, and its sound. */
+/** Pad settings for a Kit pad: where it comes from, linked or not, and its sound. */
 export function KitInspector() {
   const i = useStore((s) => s.selectedPad)
   const project = useStore((s) => s.project)
@@ -16,38 +20,39 @@ export function KitInspector() {
 
   if (i === null || !kp) return <div className="inspector empty-state" />
   const src = project.songs.find((s) => s.id === kp.songId)
+  // Linked: the song's own pad is what gets changed.
+  const [bank, pad] = kp.linked ? [kp.songId, kp.pad] : [KIT_ID, i]
   return (
     <div className="inspector">
-      <div className="insp-head">
-        <span className="swatch" style={{ background: PAD_COLORS[i] }} />
-        <b className="kit-name">{r?.cut.name ?? `Pad ${kp.pad + 1}`}</b>
-        <span className="muted mono">{r ? `${(r.cut.end - r.cut.start).toFixed(2)}s` : ''}</span>
-      </div>
+      <SoundHeader
+        win="padset"
+        color={PAD_COLORS[i]}
+        name={r?.cut.name ?? ''}
+        placeholder={`Pad ${kp.pad + 1}`}
+        onName={(v) =>
+          useStore.getState().update((p) => {
+            const c = kp.linked ? p.songs.find((s) => s.id === kp.songId)?.pads[kp.pad] : p.kit.pads[i]?.cut
+            if (c) c.name = v || undefined
+          }, `name-kit-${i}`)
+        }
+        seconds={r ? r.cut.end - r.cut.start : undefined}
+        songId={bank}
+        at={{ level: 'cut', pad }}
+        onExport={() => void exportPad(KIT_ID, i)}
+        remove={{ label: 'Clear', title: 'Empty this pad', run: () => (pat.clearKitPad(i), set({ selectedPad: null })) }}
+      >
+        <Button onClick={() => set({ kitPick: i })} title="Choose another pad for this place">
+          Change pad
+        </Button>
+      </SoundHeader>
       <div className="kit-src">
         <span className="kit-dot" style={{ background: src?.color }} />
         <span className="kit-src-name" title={src?.name}>
-          {src ? `${src.name.split(' - ')[0]} · pad ${kp.pad + 1}` : 'Song removed'}
+          {src ? `${src.name.split(' - ')[0]} · pad ${kp.pad + 1}` : 'Song deleted'}
         </span>
+        <LabeledToggle label="Linked" title="Linked: changes here change the song's pad too, and the other way round. Unlinked: this pad is its own copy." on={kp.linked} onChange={(v) => pat.setKitLinked(i, v)} />
       </div>
-      <label className="kit-link" title="Linked: changes here change the song's pad too, and the other way round. Unlinked: this pad is its own copy.">
-        <input type="checkbox" checked={kp.linked} onChange={() => pat.setKitLinked(i, !kp.linked)} />
-        <span>Linked to the song's pad</span>
-      </label>
-      {kp.linked ? <SoundEditor level="cut" pad={kp.pad} songId={kp.songId} /> : <SoundEditor level="cut" pad={i} songId={KIT_ID} />}
-      <div className="insp-actions">
-        <button className="btn" onClick={() => set({ kitPick: i })}>
-          Change pad
-        </button>
-        <button
-          className="btn ghost"
-          onClick={() => {
-            pat.clearKitPad(i)
-            set({ selectedPad: null })
-          }}
-        >
-          Remove
-        </button>
-      </div>
+      <SoundEditor level="cut" pad={pad} songId={bank} />
     </div>
   )
 }
@@ -62,39 +67,20 @@ export function KitChooser() {
   const [songId, setSongId] = useState<Id | null>(null)
   const song = withPads.find((s) => s.id === songId) ?? withPads[0]
 
-  useEffect(() => {
-    if (slot === null) return
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      set({ kitPick: null })
-    }
-    window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
-  }, [slot, set])
-
   if (slot === null) return null
   return (
-    <div className="kit-overlay" onPointerDown={(e) => e.target === e.currentTarget && set({ kitPick: null })}>
-      <div className="kit-chooser" role="dialog" aria-label={`Choose a sound for Kit pad ${slot + 1}`}>
-        <div className="kit-chooser-head">
-          <b>Kit pad {slot + 1}</b>
-          <button className="icon-btn kit-close" onClick={() => set({ kitPick: null })} aria-label="Close" title="Close">
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
-            </svg>
-          </button>
-        </div>
+    <Dialog label={`Choose a sound for Kit pad ${slot + 1}`} title={`Kit pad ${slot + 1}`} className="kit-chooser" onClose={() => set({ kitPick: null })}>
+      <div className="kit-body">
         {withPads.length === 0 ? (
           <p className="muted">Chop a song first.</p>
         ) : (
           <>
             <div className="kit-songs">
               {withPads.map((s) => (
-                <button key={s.id} className={`song-tab ${s.id === song?.id ? 'on' : ''}`} onClick={() => setSongId(s.id)} style={{ '--c': s.color } as React.CSSProperties}>
-                  <span className="dot" />
-                  <span className="song-tab-name">{s.name}</span>
-                </button>
+                <Button key={s.id} chosen={s.id === song?.id} onClick={() => setSongId(s.id)}>
+                  <span className="kit-dot" style={{ background: s.color }} />
+                  <span className="kit-src-name">{s.name}</span>
+                </Button>
               ))}
             </div>
             <div className={`kit-grid ${layout}`}>
@@ -119,6 +105,6 @@ export function KitChooser() {
           </>
         )}
       </div>
-    </div>
+    </Dialog>
   )
 }
