@@ -15,6 +15,7 @@ import { STATIC_HOST } from '../platform/hosting'
 import { semitonesBetween } from '../audio/key'
 import { NOTE_NAMES } from '../project/notes'
 import './Library.css'
+import { recall, remember } from '../project/remember'
 
 const KEYS = NOTE_NAMES.flatMap((n) => [`${n} major`, `${n} minor`])
 
@@ -34,10 +35,10 @@ export function Library() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [dropping, setDropping] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
-  const [folded, setFoldedState] = useState<string[]>(() => JSON.parse(localStorage.getItem('dreamchop.libFolded') ?? '[]'))
+  const [folded, setFoldedState] = useState<string[]>(() => recall('dreamchop.libFolded', []))
   const setFolded = (v: string[]) => {
     setFoldedState(v)
-    localStorage.setItem('dreamchop.libFolded', JSON.stringify(v))
+    remember('dreamchop.libFolded', v)
   }
 
   const addButton = useRef<HTMLButtonElement>(null)

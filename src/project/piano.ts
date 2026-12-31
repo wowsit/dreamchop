@@ -78,7 +78,7 @@ export const CHORDS: Record<string, { name: string; notes: number[] }> = {
 }
 
 /** The 7-note scale chords are built from: pentatonic and blues borrow theirs, "all notes" uses major. */
-export function chordScale(scale: string): string {
+function chordScale(scale: string): string {
   if (scale === 'pentaMinor' || scale === 'blues') return 'minor'
   if (scale === 'pentaMajor' || scale === 'off' || !SCALES[scale]) return 'major'
   return scale
@@ -164,8 +164,6 @@ export function duplicate(hits: Hit[], grid: number): Hit[] {
   const span = Math.max(grid, Math.ceil((to - from) / grid - 1e-6) * grid)
   return hits.map((h) => ({ ...h, id: uid(), beat: h.beat + span }))
 }
-
-export const clampPitch = (hits: Hit[], low: number, high: number): Hit[] => hits.map((h) => ({ ...h, pitch: Math.max(low, Math.min(high, h.pitch ?? 0)) }))
 
 /** Fit to scale: move every note onto the nearest note of the scale. */
 export const fitToScale = (hits: Hit[], root: number, scale: string): Hit[] => hits.map((h) => ({ ...h, pitch: snapToScale(h.pitch ?? 0, root, scale) }))

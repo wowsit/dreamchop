@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { freeze, produce, type Draft } from 'immer'
 import type { Arrangement, Cut, Id, MasterFx, Media, Project, Song, SoundSettings, Track } from './project/types'
 import { NO_FX, combine, resolvePad, uid } from './project/sound'
+import { recall, remember } from './project/remember'
 
 export * from './project/types'
 export type { Draft } from 'immer'
@@ -80,7 +81,7 @@ export const DEFAULT_MASTER: MasterFx = { volume: 0 }
 export const DEFAULT_OPTIONS: Options = { layout: 'numpad', snap: true, chopStyle: 'pick', advanced: false, overdrive: false, grid: 1, follow: true, mp3Kbps: 320, recCountIn: 1, recClick: true, recFeel: 0, recHold: false, recAlong: 'playlist', recBars: 0, recGrid: 0.25, teAlong: false, teAdvanced: false }
 const loadOptions = (): Options => {
   try {
-    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}')
+    const saved = recall<Partial<Options> & { alongFixed?: boolean; holdFixed?: boolean }>(OPTIONS_KEY, {})
     // "Hold for length" was on by default by mistake: a tap should record the whole sound.
     if (!saved.alongFixed) {
       saved.recAlong = 'playlist'
@@ -283,7 +284,7 @@ export const useStore = create<State>((set, get) => ({
   },
   setOption: (p) => {
     const options = { ...get().options, ...p }
-    localStorage.setItem(OPTIONS_KEY, JSON.stringify(options))
+    remember(OPTIONS_KEY, options)
     const sel = get().selectedPad
     set({ options, selectedPad: sel !== null && sel >= padCount(options.layout) ? null : sel })
   },

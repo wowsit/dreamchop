@@ -22,7 +22,7 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 .deck-edge.t, .deck-edge.lt, .deck-edge.rt { top: -5px; }
 .deck-edge.b, .deck-edge.lb, .deck-edge.rb { bottom: -5px; }
 .deck-edge.lt, .deck-edge.rt, .deck-edge.lb, .deck-edge.rb { width: 16px; height: 16px; }
-.deck-edge:not(.lt, .rt, .lb, .rb)::after { content: ''; position: absolute; border-radius: 3px; background: var(--accent); opacity: 0; transition: opacity 120ms ease; }
+.deck-edge:not(.lt, .rt, .lb, .rb)::after { content: ''; position: absolute; border-radius: var(--r-clip); background: var(--accent); opacity: 0; transition: opacity 120ms ease; }
 .deck-edge.l::after, .deck-edge.r::after { top: 0; bottom: 0; width: 4px; }
 .deck-edge.t::after, .deck-edge.b::after { left: 0; right: 0; height: 4px; }
 .deck-edge.l::after { left: 4px; }
@@ -43,7 +43,7 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
   display: flex; align-items: center; gap: 4px; flex: none; min-height: 36px; padding: 0 8px 0 6px;
   background: var(--head); border-bottom: 1px solid var(--line); cursor: grab; user-select: none; touch-action: none;
 }
-.dd-head h2 { margin: 0 0 0 4px; font-size: 14px; line-height: 20px; font-weight: 800; white-space: nowrap; }
+.dd-head h2 { margin: 0 0 0 4px; font-size: var(--t-title); line-height: 20px; font-weight: 800; white-space: nowrap; }
 .dd-space { flex: 1; }
 .dd-tools { display: flex; align-items: center; gap: 6px; }
 .dd-light {
@@ -75,29 +75,11 @@ body.deck-dragging, body.deck-dragging * { user-select: none !important; cursor:
 /* ---------- list of windows ---------- */
 .dd-list { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 8px 12px; }
 .dd-group { flex: 1 1 150px; display: flex; flex-direction: column; gap: 3px; }
-.dd-group > span { font-size: 12px; line-height: 20px; font-weight: 500; color: var(--ink-2); }
+.dd-group > span { font-size: var(--t); line-height: 20px; font-weight: 500; color: var(--ink-2); }
 .dd-item { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 10px 0 5px; border: 0; border-radius: var(--r-card); background: var(--paper); text-align: left; font-weight: 700; cursor: pointer; }
 .dd-item:hover { background: var(--tint); }
 .dd-item > i { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-control); background: var(--pads); }
 .dd-item > span { flex: 1; }
-
-/* ---------- knob ---------- */
-.dd-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; font-size: 12px; line-height: 14px; color: var(--ink); }
-.dd-cell > :first-child { font-weight: 500; }
-.dd-cell > :last-child { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dd-cell[data-disabled] { opacity: 0.4; }
-.dd-knob { position: relative; width: 40px; height: 40px; border-radius: 50%; cursor: ns-resize; touch-action: none; }
-.dd-knob.s30 { width: 30px; height: 30px; }
-.dd-knob.s56 { width: 56px; height: 56px; }
-.dd-knob svg { display: block; width: 100%; height: 100%; fill: none; stroke-linecap: round; }
-.dd-knob .ring { stroke: var(--track); stroke-width: 6; }
-.dd-knob .value { stroke: var(--accent); stroke-width: 8; }
-.dd-knob .cap { fill: var(--paper); stroke: var(--ink); stroke-width: 5; transition: fill 120ms ease; }
-.dd-knob .hand { stroke: var(--ink); stroke-width: 7; }
-.dd-knob:hover .cap { fill: var(--tint); }
-.dd-knob input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ns-resize; pointer-events: none; }
-.dd-knob:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.dd-slider input { width: 96px; }
 
 @media (prefers-reduced-motion: reduce) {
   .deck-spot, .dd-window { transition: none !important; animation: none !important; }

@@ -24,7 +24,7 @@ export function patchAt(p: Project, songId: Id | null, at: SoundLevel): SoundPat
 }
 
 /** Find the patch object to change inside a draft project. */
-export function draftPatch(p: Draft<Project>, songId: Id | null, at: SoundLevel): Draft<SoundPatch> | undefined {
+function draftPatch(p: Draft<Project>, songId: Id | null, at: SoundLevel): Draft<SoundPatch> | undefined {
   if (at.level === 'clip') {
     const arr = p.arrangements.find((a) => a.id === p.arrangementId) ?? p.arrangements[0]
     const clip = arr.clips.find((c) => c.id === at.clipId)

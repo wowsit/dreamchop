@@ -21,7 +21,7 @@ import { ValueControl } from '../ui/ValueControl'
 import { Icon } from '../ui/icons'
 import { db } from '../ui/format'
 import { tip } from '../ui/actions'
-import { drag } from '../ui/drag'
+import { drag, PAD_MIME, PATTERN_MIME } from '../ui/drag'
 import { useWheelZoom } from '../ui/zoom'
 import { clamp } from '../project/util'
 import { renderMix, withBusy } from '../audio/exportMix'
@@ -29,8 +29,9 @@ import { download, wavBlob } from '../audio/render'
 import { WinTools } from './Deck'
 import { SoundEditor } from './SoundEditor'
 import './Playlist.css'
+import { recall, remember } from '../project/remember'
 
-export const TRACK_H = 56
+const TRACK_H = 56
 const HEAD_W = 172
 /** Height of the markers row plus the bar ruler, above the lanes. */
 const RULER_H = 40
@@ -41,8 +42,6 @@ const TOOLS: { v: Tool; label: React.ReactNode; title: string }[] = [
   { v: 'select', label: <Icon name="select" />, title: 'Select: move, resize and pick clips' },
   { v: 'cut', label: <Icon name="split" />, title: 'Split: click a clip to cut it in two there' },
 ]
-const PAD_MIME = 'application/x-dreamchop-pad'
-export const PATTERN_MIME = 'application/x-dreamchop-pattern'
 const GRIDS: { v: number; label: string }[] = [
   { v: 0, label: 'Bar' },
   { v: 1, label: 'Beat' },
@@ -139,7 +138,7 @@ function ClipMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: () =>
 }
 
 /** How long a clip's sound lasts, in beats (the most it can be resized to). */
-export function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): number {
+function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): number {
   if (clip.patternId) return 4096 // a pattern block repeats its pattern as far as you stretch it
   if (clip.chop) return secondsToBeats(totalOf(layout(project, arr, clip)), project.bpm)
   const r = resolvePad(project, clip.songId, clip.pad)
@@ -161,21 +160,21 @@ export function Playlist() {
   const playhead = useStore((s) => s.playhead)
   const selected = useStore((s) => s.selectedClips)
   const gridOpt = useStore((s) => s.options.grid)
-  const [ppb, setPpb] = useState(() => Number(localStorage.getItem('dreamchop.zoom')) || 22) // pixels per beat
+  const [ppb, setPpb] = useState(() => recall('dreamchop.zoom', 22) || 22) // pixels per beat
   const scroller = useRef<HTMLDivElement>(null)
   /** When you last scrolled or zoomed yourself (following the playhead waits a moment after). */
   const userScrolled = useRef(0)
   // Zoom and scroll position are remembered between visits.
-  useEffect(() => localStorage.setItem('dreamchop.zoom', String(ppb)), [ppb])
+  useEffect(() => remember('dreamchop.zoom', ppb), [ppb])
   useEffect(() => {
     const sc = scroller.current
     if (!sc) return
-    const saved = Number(localStorage.getItem('dreamchop.scroll'))
+    const saved = recall('dreamchop.scroll', 0)
     if (saved > 0) requestAnimationFrame(() => (sc.scrollLeft = saved))
     let t: ReturnType<typeof setTimeout> | undefined
     const onScroll = () => {
       clearTimeout(t)
-      t = setTimeout(() => localStorage.setItem('dreamchop.scroll', String(Math.round(sc.scrollLeft))), 250)
+      t = setTimeout(() => remember('dreamchop.scroll', Math.round(sc.scrollLeft)), 250)
     }
     sc.addEventListener('scroll', onScroll, { passive: true })
     return () => {

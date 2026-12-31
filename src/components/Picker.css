@@ -19,12 +19,12 @@
 .picker-wave ::part(region-handle-right):hover { background-position: center bottom 2px, center; }
 .picker-wave ::part(region-content) {
   display: inline-block; margin: 4px; padding: 0 5px; border: 1px solid var(--ink); border-radius: var(--r-clip);
-  background: var(--paper); font: 700 11px/15px var(--font); color: var(--ink);
+  background: var(--paper); font: 700 var(--t-small)/15px var(--font); color: var(--ink);
 }
 
 /* Times of the edges: they hang inward, or outward (.out) when the part is narrow. */
 .picker-flags { position: absolute; inset: 0 0 auto; height: 24px; overflow: hidden; pointer-events: none; }
-.flag { position: absolute; top: 2px; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--r-clip); background: var(--ink); font: 700 11px/1 var(--font); color: var(--paper); white-space: nowrap; }
+.flag { position: absolute; top: 2px; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--r-clip); background: var(--ink); font: 700 var(--t-small)/1 var(--font); color: var(--paper); white-space: nowrap; }
 .flag::after { content: ''; position: absolute; top: 18px; width: 1px; height: 6px; background: var(--ink); }
 .flag:is(.start:not(.out), .end.out) { border-bottom-left-radius: 0; }
 .flag:is(.start:not(.out), .end.out)::after { left: 0; }
@@ -47,7 +47,7 @@
 .fine-line.group { border-left-color: var(--grid-beat); }
 .fine-line.quarter { border-left-color: var(--grid-bar); }
 .fine-line.beat { border-left-color: var(--ink-2); }
-.fine-line i { position: absolute; top: 1px; left: 3px; padding: 1px 2px; border-radius: 2px; background: var(--paper); font: 700 10px/1 var(--font); color: var(--ink-2); white-space: nowrap; }
+.fine-line i { position: absolute; top: 1px; left: 3px; padding: 1px 2px; border-radius: 2px; background: var(--paper); font: 700 var(--t-tiny)/1 var(--font); color: var(--ink-2); white-space: nowrap; }
 .fine-line.beat i { color: var(--ink); }
 
 /* The part as it will play. */

@@ -27,7 +27,7 @@ export function matches(combo: string, e: Press): boolean {
 }
 
 /** What lies on top gets a key first. */
-export const LEVEL = { app: 0, window: 1, float: 2, dialog: 3, menu: 4 } as const
+const LEVEL = { app: 0, window: 1, float: 2, dialog: 3, menu: 4 } as const
 
 /** Return false to let the key go on to whatever lies below. */
 type Handler = (e: KeyboardEvent) => unknown

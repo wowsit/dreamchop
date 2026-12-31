@@ -7,6 +7,7 @@ import { uid } from './sound'
 import { DRUM_PRESETS, ROLES, type DrumPreset, type Role } from './drumPresets'
 import { newFx } from './fxList'
 import type { SoundPatch } from './types'
+import { recall, remember } from './remember'
 
 /**
  * Drum kits made in the app and beats made in the step sequencer.
@@ -16,7 +17,7 @@ import type { SoundPatch } from './types'
  * works on drums too. Change a sound and its piece of the audio is made again.
  */
 
-export const SLOT = 3.5
+const SLOT = 3.5
 const st = () => useStore.getState()
 
 // ---------- making the audio ----------
@@ -179,7 +180,7 @@ const hash = (a: number, b: number, c: number) => {
 }
 
 /** The hits a beat plays (made from its steps, swing and humanize). */
-export function seqHits(seq: Seq): Hit[] {
+function seqHits(seq: Seq): Hit[] {
   const step = 1 / seq.res
   const out: Hit[] = []
   seq.rows.forEach((row, ri) => {
@@ -578,13 +579,7 @@ export function addDrumSound(patId: Id, kind: DrumKind): number | null {
 /** Beats you saved: kept in this browser, usable on any kit (rows are matched by drum part). */
 export type MyBeat = { name: string; res: number; bars: number; swing: number; human: number; rows: { name: string; role: Role | null; steps: (SeqCell | null)[] }[] }
 export const MY_KEY = 'dreamchop.myBeats'
-export function myBeats(): MyBeat[] {
-  try {
-    return JSON.parse(localStorage.getItem(MY_KEY) ?? '[]') as MyBeat[]
-  } catch {
-    return []
-  }
-}
+export const myBeats = () => recall<MyBeat[]>(MY_KEY, [])
 export function saveMyBeat(patId: Id, name: string) {
   const pat = st().project.patterns.find((x) => x.id === patId)
   if (!pat?.seq) return
@@ -598,10 +593,10 @@ export function saveMyBeat(patId: Id, name: string) {
     rows: pat.seq.rows.filter((r) => r.steps.some(Boolean)).map((r) => ({ name: pads[r.pad] ?? '', role: roleOfName(pads[r.pad]), steps: clone(r.steps) })),
   }
   const all = myBeats().filter((b) => b.name !== name)
-  localStorage.setItem(MY_KEY, JSON.stringify([...all, beat]))
+  remember(MY_KEY, [...all, beat])
 }
 export function deleteMyBeat(name: string) {
-  localStorage.setItem(MY_KEY, JSON.stringify(myBeats().filter((b) => b.name !== name)))
+  remember(MY_KEY, myBeats().filter((b) => b.name !== name))
 }
 export function applyMyBeat(patId: Id, name: string) {
   const b = myBeats().find((x) => x.name === name)

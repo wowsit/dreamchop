@@ -27,7 +27,7 @@ export function onHit(cb: (key: string) => void) {
     listeners.delete(cb)
   }
 }
-export const emit = (key: string) => listeners.forEach((l) => l(key))
+const emit = (key: string) => listeners.forEach((l) => l(key))
 
 export function getMaster() {
   if (!master) master = makeMaster(useStore.getState().project.master)
@@ -139,7 +139,7 @@ function voiceFor(songId: Id, pad: number): Voice | null {
 }
 
 /** Play a pad now (or at a scheduled time). Plays as soon as its sound is rendered. */
-export function trigger(songId: Id, pad: number, time?: number, duration?: number) {
+function trigger(songId: Id, pad: number, time?: number, duration?: number) {
   const v = voiceFor(songId, pad)
   if (!v) return
   const t = time ?? Tone.now()

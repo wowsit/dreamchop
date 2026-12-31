@@ -230,11 +230,11 @@ function Display() {
       </div>
       <div className="tb-art" aria-hidden>
         <svg viewBox="0 0 300 70" preserveAspectRatio="xMidYMid slice">
-          <path d="M0 70 C60 40 120 62 180 48 S270 30 300 44 V70Z" fill="#3E2E6B" />
-          <circle ref={moon} cx="70" cy="30" r="13" fill="#F9CFE6" />
-          <circle cx="160" cy="16" r="1.6" fill="#BBA6DE" />
-          <circle cx="240" cy="38" r="1.6" fill="#BBA6DE" />
-          <circle cx="210" cy="10" r="1.2" fill="#BBA6DE" />
+          <path d="M0 70 C60 40 120 62 180 48 S270 30 300 44 V70Z" className="hill" />
+          <circle ref={moon} cx="70" cy="30" r="13" className="moon" />
+          <circle cx="160" cy="16" r="1.6" className="star" />
+          <circle cx="240" cy="38" r="1.6" className="star" />
+          <circle cx="210" cy="10" r="1.2" className="star" />
         </svg>
       </div>
     </div>

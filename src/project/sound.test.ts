@@ -12,7 +12,6 @@ import {
   combine,
   fxTail,
   lengthFactor,
-  padSound,
   resolvePad,
   secondsToBeats,
   snapBeat,
@@ -120,12 +119,6 @@ describe('combine (song → pad → clip sound levels)', () => {
 describe('pad and clip sounds', () => {
   const song = makeSong('s1', [{ start: 1, end: 2, sound: { gain: -2, pitch: 3 } }], { sound: { gain: 1 } })
   const other = makeSong('s2', [{ start: 4, end: 6, sound: { pan: 0.5 } }])
-
-  it('padSound combines the song and pad levels', () => {
-    expect(padSound(song, 0)).toMatchObject({ gain: -1, pitch: 3 })
-    // empty pad: just the song level
-    expect(padSound(song, 5)).toMatchObject({ gain: 1, pitch: 0 })
-  })
 
   it('resolvePad finds a song pad, or null', () => {
     const p = makeProject([song])

@@ -44,7 +44,6 @@
 .inspector { display: flex; flex-direction: column; gap: 10px; }
 .inspector.empty-state { height: 100%; justify-content: center; align-items: center; }
 /* The name in the header of a sound window. */
-.swatch { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--ink); border-radius: var(--r-clip); }
 .sound-name { min-width: 48px; height: var(--h-small); margin: 0 -2px; padding: 0 4px; border: 1px solid transparent; border-radius: var(--r-control); background: none; font-size: var(--t-title); font-weight: 800; }
 .sound-name:is(:hover, :focus) { border-color: var(--line-strong); background: var(--surface); outline: none; }
 .sound-name::placeholder { color: var(--ink); opacity: 1; }

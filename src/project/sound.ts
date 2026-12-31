@@ -59,10 +59,6 @@ export function combine(...levels: (SoundPatch | undefined)[]): SoundSettings {
   return out
 }
 
-export function padSound(song: Song, pad: number): SoundSettings {
-  return combine(song.sound, song.pads[pad]?.sound)
-}
-
 /** What a pad plays: the song whose audio it uses, the part, and its sound levels. */
 type ResolvedPad = { song: Song; cut: Cut; patches: (SoundPatch | undefined)[] }
 

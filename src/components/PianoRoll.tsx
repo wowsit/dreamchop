@@ -17,6 +17,7 @@ import { useWheelZoom } from '../ui/zoom'
 import { BPB, clamp } from '../project/util'
 import { WinTools } from './Deck'
 import './PianoRoll.css'
+import { recall, remember } from '../project/remember'
 
 const ROW = 14
 /** Width of the keys on the left (also in PianoRoll.css). */
@@ -87,7 +88,7 @@ export function PianoRoll() {
   const [octave, setOctave] = useState(-12)
   const [rec, setRec] = useState(false)
   /** The tools and longer lists for people who want them. Remembered. */
-  const [more, setMore] = useState(() => localStorage.getItem(MORE_KEY) === '1')
+  const [more, setMore] = useState(() => recall<number>(MORE_KEY, 0) === 1)
   const [ghosts, setGhosts] = useState(true)
   const media = useStore((s) => s.media)
   /** Editing keys (Delete, arrows, Ctrl+A/B) only act here when you last clicked in the piano. */
@@ -621,7 +622,7 @@ export function PianoRoll() {
           chosen={more}
           onClick={() => {
             setMore(!more)
-            localStorage.setItem(MORE_KEY, more ? '0' : '1')
+            remember(MORE_KEY, more ? 0 : 1)
           }}
           aria-expanded={more}
           title={more ? 'Hide the extra tools' : 'More: extra tools, note volumes, and more chords, scales and grids'}

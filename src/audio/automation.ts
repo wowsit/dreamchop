@@ -13,7 +13,7 @@ export const PARAMS: Record<AutomationParam, { label: string; min: number; max: 
   saturation: { label: 'Saturation', min: 0, max: 1, def: 0 },
 }
 
-export const staticValue = (t: Track, p: AutomationParam): number =>
+const staticValue = (t: Track, p: AutomationParam): number =>
   p === 'volume' ? t.volume : p === 'pan' ? t.pan : p === 'saturation' ? t.fx.saturation : 20000
 
 /** Value of a lane at a beat (points sorted by beat). */

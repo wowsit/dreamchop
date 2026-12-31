@@ -1,6 +1,8 @@
 # DreamChop: unify audit (step 1)
 
-Only an audit: no app code was changed. Every row names what differs today and the one standard to use.
+**Done** on the branch `unify` (steps 1 to 13). The rules that came out of it are in [RULES.md](RULES.md); this list stays as the reason for them.
+
+Every row names what differs today and the one standard to use.
 "Seen" = tried in the running app. Everything else was read in the code.
 
 Fixed rules: no features added or removed; sound, timing and the saved project format stay as they are;
@@ -99,7 +101,7 @@ Chop and the pad chooser keep their own look and layout. They share only what is
 | `unzip` | projectFile, sampleKit | one, with the same limits |
 | Beats per bar | recorder, Pattern, PianoRoll, TakeEditor | one constant |
 | Zoom with the wheel | Playlist, Automation, PianoRoll, ChopWindow, TakeEditor, wheelZoom | `ui/zoom.ts` |
-| Copy / paste of notes | PianoRoll, TakeEditor | one, without mixing the two clipboards |
+| Copy / paste of notes | PianoRoll, TakeEditor | stays apart: the piano pastes at the playhead or after the selection, a take at its cursor |
 | "Go to this song" (clears 5 things) | Library, TopBar, drums, pads, sampleKit | one `openSong()` |
 | Master volume | TopBar, Modules | one `OutputVolume` |
 | Song list | Library and the tabs in the top bar | Both stay, but share `openSong()` |

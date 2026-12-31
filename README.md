@@ -13,6 +13,7 @@ the playlist to build your own track → export it as WAV or MP3.
 - Stem splitting: turn a song into drums, bass, vocals and the rest (optional, see below).
 
 All keyboard shortcuts are listed in Settings → Shortcuts.
+New features follow [docs/RULES.md](docs/RULES.md).
 
 ## Run it
 

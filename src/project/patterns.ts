@@ -1,5 +1,6 @@
 import { useStore, PAD_COLORS, type Hit, type Id, type Pattern } from '../store'
 import { uid } from './sound'
+import { clone } from './util'
 
 const st = () => useStore.getState()
 
@@ -25,7 +26,7 @@ export function setKitLinked(slot: number, linked: boolean) {
     if (!kp) return
     if (!linked) {
       const src = p.songs.find((s) => s.id === kp.songId)?.pads[kp.pad]
-      kp.cut = kp.cut ?? (src ? JSON.parse(JSON.stringify(src)) : undefined)
+      kp.cut = kp.cut ?? (src ? clone(src) : undefined)
     }
     kp.linked = linked
   })
@@ -95,7 +96,7 @@ export function duplicatePattern(id: Id): Id | undefined {
   if (!src) return
   const nid = uid()
   st().update((p) => {
-    p.patterns.push({ ...JSON.parse(JSON.stringify(src)), id: nid, name: `${src.name} copy`, hits: src.hits.map((h) => ({ ...h, id: uid() })) })
+    p.patterns.push({ ...clone(src), id: nid, name: `${src.name} copy`, hits: src.hits.map((h) => ({ ...h, id: uid() })) })
   })
   st().set({ patternId: nid })
   return nid

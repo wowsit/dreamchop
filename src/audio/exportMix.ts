@@ -27,7 +27,7 @@ export type MixOptions = {
 type Item = { trackId: Id; start: number; offset: number; dur: number; r: Rendered; sound: SoundSettings; fadeIn?: number; fadeOut?: number }
 
 /** Seconds of the arrangement: end of the last clip. */
-function songEnd(items: Item[]) {
+function lastSound(items: Item[]) {
   return items.reduce((m, i) => Math.max(m, i.start + i.dur / i.r.rate), 0)
 }
 
@@ -74,7 +74,7 @@ export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
       return { trackId: clip.trackId, start, offset: offPlayed * r.rate, dur: durPlayed * r.rate, r, sound, fadeIn: ev.fadeIn, fadeOut: ev.fadeOut }
     })
   const items = (await Promise.all(jobs)).filter((x): x is Item => !!x)
-  const length = loop ? loopLen : songEnd(items) + TAIL
+  const length = loop ? loopLen : lastSound(items) + TAIL
   if (!items.length || length <= 0) throw new Error('Nothing to export')
 
   const tracks = arr.tracks.filter((t) => live(t.id))
@@ -144,7 +144,7 @@ export async function exportPad(bank: Id, pad: number) {
 }
 
 /** Main-thread MP3 encoding; the encoder is only downloaded when it's needed. */
-export async function encodeMp3(buf: AudioBuffer, kbps = 320): Promise<Blob> {
+async function encodeMp3(buf: AudioBuffer, kbps = 320): Promise<Blob> {
   const { mp3FromSamples } = await import('./mp3Encode')
   const right = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null
   return new Blob(mp3FromSamples(buf.getChannelData(0), right, buf.sampleRate, kbps) as BlobPart[], { type: 'audio/mpeg' })

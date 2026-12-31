@@ -532,7 +532,7 @@ export function Picker() {
             <span
               className="repeat-mark"
               style={{ left: mark * view.pps - view.scroll }}
-              title="Repeat point: drag to move, right click to remove"
+              title="Repeat point: drag to move, right-click to delete"
               onPointerDown={onMarkDown}
               onContextMenu={(e) => {
                 e.preventDefault()

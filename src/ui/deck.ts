@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { recall, remember } from '../project/remember'
 
 /**
  * The deck: every window has its own place on the screen. Making one bigger takes the space only from
@@ -236,7 +237,7 @@ function loadDrums(s: Partial<Saved>): Layout {
 function load(): Required<Saved> {
   for (const key of [KEY, 'dreamchop.deck3', 'dreamchop.deck2']) {
     try {
-      const s = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Saved> | null
+      const s = recall<Partial<Saved> | null>(key, null)
       if (!Array.isArray(s?.spots)) continue
       // Outlines that closed windows used to leave are filled by the windows beside them.
       const all = key === KEY ? s.spots : fromRows(s.spots)
@@ -350,5 +351,5 @@ export const useDeck = create<Deck>((set, get) => ({
 useDeck.subscribe(({ kind, spots, floats, other, locked }) => {
   const here = { spots, floats }
   const [song, kits] = kind === 'song' ? [here, other] : [other, here]
-  localStorage.setItem(KEY, JSON.stringify({ ...song, locked, drums: kits }))
+  remember(KEY, { ...song, locked, drums: kits })
 })

@@ -13,7 +13,7 @@ const THRESHOLD = 0.15
 const TRUST = 0.25
 
 /** One frame: the frequency in Hz and how clear it was (0 = perfect), or null. */
-export function yin(x: Float32Array, start: number, size: number, sr: number, minHz = 40, maxHz = 2000): { hz: number; clarity: number } | null {
+function yin(x: Float32Array, start: number, size: number, sr: number, minHz = 40, maxHz = 2000): { hz: number; clarity: number } | null {
   const maxTau = Math.min(Math.floor(sr / minHz), Math.floor(size / 2))
   const minTau = Math.max(2, Math.floor(sr / maxHz))
   if (maxTau <= minTau + 2 || start + size + maxTau > x.length) return null
@@ -62,7 +62,7 @@ export function yin(x: Float32Array, start: number, size: number, sr: number, mi
 }
 
 /** The start of the steadiest loud stretch of `len` samples (after the attack), or -1 if it is all quiet. */
-export function steadiest(x: Float32Array, sr: number, len: number): number {
+function steadiest(x: Float32Array, sr: number, len: number): number {
   const hop = Math.max(1, Math.floor(sr * 0.01))
   const n = Math.floor(x.length / hop)
   const rms = new Float64Array(n)
@@ -132,7 +132,7 @@ export function detectPitch(x: Float32Array, sr: number): number | null {
 export const hzToMidi = (hz: number) => 69 + 12 * Math.log2(hz / 440)
 
 /** Average the channels into one. */
-export function monoOf(channels: Float32Array[]): Float32Array {
+function monoOf(channels: Float32Array[]): Float32Array {
   if (channels.length === 1) return channels[0]
   const out = new Float32Array(channels[0].length)
   for (const ch of channels) for (let i = 0; i < out.length; i++) out[i] += ch[i] / channels.length

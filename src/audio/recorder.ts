@@ -6,6 +6,7 @@ import { getMaster, playHit, prepareHits, stopAllPads, wake } from './engine'
 import { hitBeats } from '../project/hits'
 import { rollChance } from '../project/piano'
 import { playPlaylist, setCountInClick, setKeepRunning, stopPlaylist, transportStartTime } from './transport'
+import { BPB } from '../project/util'
 
 /**
  * Pattern recording at the pads. Record (optionally with a count-in), play the pads, and every
@@ -15,7 +16,6 @@ import { playPlaylist, setCountInClick, setKeepRunning, stopPlaylist, transportS
  * to play along with: nothing, the playlist, or a whole song or stem.
  */
 
-const BPB = 4
 let takeKey = ''
 /** The pattern being recorded, and whether it loops (free = grows until stop). */
 let recId: Id | null = null
@@ -137,7 +137,7 @@ useStore.subscribe((s, prev) => {
 })
 
 /** The bank the pads are showing: the Kit or the current song. */
-export function currentBank(): Id | null {
+function currentBank(): Id | null {
   const s = useStore.getState()
   return s.kitOpen ? KIT_ID : s.songId
 }

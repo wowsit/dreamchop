@@ -51,11 +51,10 @@ describe('piano tools added later', async () => {
     const s = p.strum(hs, 0.1).sort((a, b) => a.pitch! - b.pitch!)
     expect(s.map((x) => +x.beat.toFixed(2))).toEqual([0, 0.1, 0.2])
   })
-  it('fits to scale, inverts, and clamps', () => {
+  it('fits to scale and inverts', () => {
     expect(p.fitToScale([h(0, 1), h(0, 6)], 0, 'major').map((x) => x.pitch)).toEqual([0, 5])
     expect(p.invert([h(0, 0), h(0, 4), h(0, 7)], true).map((x) => x.pitch).sort((a, b) => a! - b!)).toEqual([4, 7, 12])
     expect(p.invert([h(0, 0), h(0, 4), h(0, 7)], false).map((x) => x.pitch).sort((a, b) => a! - b!)).toEqual([-5, 0, 4])
-    expect(p.clampPitch([h(0, 50)], -36, 36)[0].pitch).toBe(36)
   })
 })
 

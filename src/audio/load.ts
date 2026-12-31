@@ -10,7 +10,7 @@ export async function decode(blob: Blob): Promise<AudioBuffer> {
  * Find the tempo, folded into a normal 70-140 range (detectors often hear double or half time).
  * The detector already does its counting in its own worker (main thread blocked about 6 ms).
  */
-export async function detectBpm(buffer: AudioBuffer): Promise<number | null> {
+async function detectBpm(buffer: AudioBuffer): Promise<number | null> {
   try {
     const { guess } = await import('web-audio-beat-detector') // only needed when a song is added
     let bpm = (await guess(buffer)).bpm

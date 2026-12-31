@@ -220,7 +220,7 @@ function normalize(x: Float32Array, peak = 0.9) {
 // ---------- the drums ----------
 
 /** The 808's note: C1 plus `note` semitones. */
-export const noteHz = (note: number) => 32.703 * Math.pow(2, note / 12)
+const noteHz = (note: number) => 32.703 * Math.pow(2, note / 12)
 
 export function renderDrum(v: DrumVoice): Float32Array {
   const p = v.p

@@ -9,9 +9,9 @@ import { Button, NameField } from '../ui/parts'
 import { bars } from '../ui/format'
 import { BPB } from '../project/util'
 import { RecordControls } from './Record'
-import { PATTERN_MIME } from './Playlist'
 import { resolvePad } from '../project/sound'
 import './Pattern.css'
+import { PATTERN_MIME } from '../ui/drag'
 
 /** Under the pads: record what you play as takes you drag into the playlist. The beat grid is extra. */
 export function PatternStrip() {

@@ -8,6 +8,7 @@ import type { Arrangement, Project } from '../store'
 import { getMaster, wake } from './engine'
 import { renderSound } from './renderSound'
 import { makeTrackChain, type TrackChain } from './mixer'
+import { recall, remember } from '../project/remember'
 
 /** Playlist playback on the Tone.js transport. Clips are players synced to the transport. */
 
@@ -248,20 +249,10 @@ export function stopPlaylist() {
 
 // The playhead is remembered between visits.
 const PLAYHEAD_KEY = 'dreamchop.playhead'
-try {
-  const saved = Number(localStorage.getItem(PLAYHEAD_KEY))
-  if (saved > 0) useStore.setState({ playhead: saved })
-} catch {
-  /* no storage */
-}
+const saved = recall(PLAYHEAD_KEY, 0)
+if (saved > 0) useStore.setState({ playhead: saved })
 useStore.subscribe((s, prev) => {
-  if (s.playhead !== prev.playhead) {
-    try {
-      localStorage.setItem(PLAYHEAD_KEY, String(s.playhead))
-    } catch {
-      /* no storage */
-    }
-  }
+  if (s.playhead !== prev.playhead) remember(PLAYHEAD_KEY, s.playhead)
 })
 
 export function togglePlaylist() {

@@ -3,14 +3,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DrumAdd, DrumDesigner } from './DrumDesigner'
 import { setDrum } from '../project/drums'
 import { copyPad } from '../project/pads'
-import { SOUND_MIME, soundToPad } from '../project/sampleKit'
+import { soundToPad } from '../project/sampleKit'
 import { recordPress, recordRelease } from '../audio/recorder'
 import { DREAM_CANVAS, KIT_ID, NUMPAD_ORDER, PAD_COLORS, currentSong, padCount, padKeyLabel, usePadChops, useMedia, useSong, useStore, type Cut, type Draft, type Id, type Song } from '../store'
 import { hit, onHit, padKey, release } from '../audio/engine'
 import { bankPads, resolvePad } from '../project/sound'
 import { exportPad } from '../audio/exportMix'
 import { Button } from '../ui/parts'
-import { drag } from '../ui/drag'
+import { drag, PAD_MIME, SOUND_MIME } from '../ui/drag'
 import { SoundEditor } from './SoundEditor'
 import { SoundHeader } from './SoundHeader'
 import { WinTools } from './Deck'
@@ -114,7 +114,7 @@ export function Pads() {
                   return
                 }
                 // Drop a pad on an empty pad: a copy.
-                if (has || !e.dataTransfer.types.includes('application/x-dreamchop-pad')) return
+                if (has || !e.dataTransfer.types.includes(PAD_MIME)) return
                 e.preventDefault()
                 e.dataTransfer.dropEffect = 'copy'
                 e.currentTarget.classList.add('drop')
@@ -131,7 +131,7 @@ export function Pads() {
                 }
                 if (has) return
                 try {
-                  const d = JSON.parse(e.dataTransfer.getData('application/x-dreamchop-pad')) as { songId: string; pad: number }
+                  const d = JSON.parse(e.dataTransfer.getData(PAD_MIME)) as { songId: string; pad: number }
                   if (d.songId === bank) copyPad(bank, d.pad, i)
                 } catch {
                   /* not a pad */
@@ -147,7 +147,7 @@ export function Pads() {
               onKeyUp={(e) => (e.key === 'Enter' || e.key === ' ') && releasePad(i)}
               onDragStart={(e) => {
                 // Drag a pad onto the playlist to place it.
-                e.dataTransfer.setData('application/x-dreamchop-pad', JSON.stringify({ songId: bank, pad: i }))
+                e.dataTransfer.setData(PAD_MIME, JSON.stringify({ songId: bank, pad: i }))
                 e.dataTransfer.effectAllowed = 'copy'
               }}
               onPointerDown={(e) => e.button === 0 && (has || pick) && pressPad(i)}

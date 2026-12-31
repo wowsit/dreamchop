@@ -34,7 +34,7 @@
 .library.list .lib-item.stem .song-tab { height: 22px; font-size: var(--t); padding: 0 8px; }
 .library.list .lib-item.stem > .more { height: 20px; }
 .lib-section { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; }
-.lib-section-head { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px; border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--ink-2); cursor: pointer; text-align: left; }
+.lib-section-head { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px; border: 0; background: none; font-size: var(--t); font-weight: 500; color: var(--ink-2); cursor: pointer; text-align: left; }
 .lib-section-head:hover { color: var(--ink); }
 .lib-caret { width: 10px; font-size: var(--t-tiny); }
 .lib-count { margin-left: auto; font-weight: 500; }

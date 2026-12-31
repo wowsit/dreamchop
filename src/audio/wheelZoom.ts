@@ -1,7 +1,7 @@
 import type WaveSurfer from 'wavesurfer.js'
 
 /** Deep enough to place a cut on a single wave (the fine stage, with a fine grid). */
-export const MAX_PX_PER_SEC = 24000
+const MAX_PX_PER_SEC = 24000
 /**
  * The whole waveform may get at most this wide. Much wider and Firefox runs out of memory
  * and closes (a 4 minute song at full depth would be ~6 million pixels).

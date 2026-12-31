@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import * as Tone from 'tone'
 import { currentSong, useStore, type Id } from '../store'
 import { getMaster, wake } from '../audio/engine'
-import { SOUND_MIME, roleOfSound } from '../project/sampleKit'
+import { roleOfSound } from '../project/sampleKit'
 import { Dropdown } from '../ui/parts'
 import './KitSounds.css'
+import { SOUND_MIME } from '../ui/drag'
 
 /** Hear one sound of an uploaded kit. */
 let last: Tone.Player | null = null

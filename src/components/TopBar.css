@@ -27,11 +27,6 @@
 .tb-windows-foot { display: flex; justify-content: flex-end; padding: 0 12px; }
 
 /* The dark display. Fixed widths: nothing beside them moves while the numbers change. */
-.dd-lcd { display: flex; border-radius: 12px; overflow: hidden; background: var(--well); color: var(--well-text); }
-.dd-lcd > div { padding: 10px 16px; border-right: 1px solid var(--well-line); }
-.dd-lcd > div:last-child { border: 0; }
-.dd-lcd small { display: block; font: 600 var(--t-tiny)/14px var(--font); letter-spacing: 0.04em; color: var(--well-label); }
-.dd-lcd .live { color: var(--live); }
 .tb-lcd { flex: 1; min-width: 0; height: 64px; }
 .tb-lcd > div { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 6px 18px; font: 700 20px/26px var(--font-lcd); }
 .tb-lcd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -73,3 +68,6 @@
   .tb-play { width: 48px; height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .tb-play { transition: none; } }
+.tb-art .hill { fill: var(--well-hill); }
+.tb-art .moon { fill: var(--well-text); }
+.tb-art .star { fill: var(--well-label); }

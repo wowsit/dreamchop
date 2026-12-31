@@ -4,6 +4,7 @@ import { wavBlob } from '../audio/render'
 import { roleOfName } from './drums'
 import { ROLES } from './drumPresets'
 import { uid } from './sound'
+import { unzip } from './zip'
 
 /**
  * Uploaded drum kits: one-shot sounds (files, a folder or a .zip) put one after another into one
@@ -40,54 +41,12 @@ const cleanName = (path: string) =>
     .trim()
 const skip = (path: string) => /(^|[\\/])(__MACOSX|\.)/.test(path) || baseName(path).startsWith('._')
 
-/** The files inside a .zip (stored or deflated; that covers nearly every zip). */
-async function unzip(file: Blob): Promise<Named[]> {
-  const buf = new Uint8Array(await file.arrayBuffer())
-  const dv = new DataView(buf.buffer)
-  // End of central directory: the last record, with the list of files.
-  let eocd = -1
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
-    if (dv.getUint32(i, true) === 0x06054b50) {
-      eocd = i
-      break
-    }
-  }
-  if (eocd < 0) throw new Error("That zip file can't be read.")
-  const count = dv.getUint16(eocd + 10, true)
-  let p = dv.getUint32(eocd + 16, true)
-  const out: Named[] = []
-  const dec = new TextDecoder()
-  for (let k = 0; k < count && p + 46 <= buf.length; k++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) break
-    const method = dv.getUint16(p + 10, true)
-    const csize = dv.getUint32(p + 20, true)
-    const nlen = dv.getUint16(p + 28, true)
-    const xlen = dv.getUint16(p + 30, true)
-    const clen = dv.getUint16(p + 32, true)
-    const local = dv.getUint32(p + 42, true)
-    const name = dec.decode(buf.subarray(p + 46, p + 46 + nlen))
-    p += 46 + nlen + xlen + clen
-    if (name.endsWith('/') || skip(name) || !AUDIO.test(name)) continue
-    const lnlen = dv.getUint16(local + 26, true)
-    const lxlen = dv.getUint16(local + 28, true)
-    const start = local + 30 + lnlen + lxlen
-    const raw = buf.slice(start, start + csize)
-    if (method === 0) out.push({ name, data: new Blob([raw]) })
-    else if (method === 8) {
-      const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-      out.push({ name, data: await new Response(stream).blob() })
-    }
-    if (out.length >= MAX_SOUNDS) break
-  }
-  return out
-}
-
 /** All the audio files in what was picked or dropped (zips are opened). */
 export async function collect(files: File[]): Promise<Named[]> {
   const out: Named[] = []
   for (const f of files) {
     const path = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name
-    if (/\.zip$/i.test(f.name)) out.push(...(await unzip(f)))
+    if (/\.zip$/i.test(f.name)) out.push(...(await unzip(f, "That zip file can't be read.", (name) => !name.endsWith('/') && !skip(name) && AUDIO.test(name), MAX_SOUNDS)))
     else if (AUDIO.test(f.name) && !skip(path)) out.push({ name: path, data: f })
     if (out.length >= MAX_SOUNDS) break
   }
@@ -200,7 +159,6 @@ function commonFolder(paths: string[]): string {
   return dirs[0][0] && dirs.every((d) => d[0] === dirs[0][0]) ? dirs[0][0] : ''
 }
 
-export const SOUND_MIME = 'application/x-dreamchop-sound'
 
 /** Put a kit sound on a pad: on the kit's own pads, or on the Kit (which holds any song). */
 export function soundToPad(kitId: Id, index: number, bank: Id, slot: number): boolean {

@@ -2,6 +2,7 @@ import { current } from 'immer'
 import { currentArrangement, newTrack, useStore, type Arrangement, type Clip, type Draft, type FxSlot, type Id, type SoundPatch } from '../store'
 import { secondsToBeats, snapBeat, uid } from './sound'
 import { arrOf } from './util'
+import { clone } from './util'
 
 /** Everything that changes the playlist. All of it is undoable (goes through update). */
 
@@ -236,7 +237,7 @@ let fxClipboard: FxSlot[] | null = null
 export function copyClipFx(clipId: Id) {
   const arr = currentArrangement(st())
   const clip = arr.clips.find((c) => c.id === clipId)
-  fxClipboard = clip ? JSON.parse(JSON.stringify(arr.clipSounds[clip.soundRef]?.fx ?? [])) : null
+  fxClipboard = clip ? clone(arr.clipSounds[clip.soundRef]?.fx ?? []) : null
 }
 export const hasFxClipboard = () => !!fxClipboard?.length
 export const clipHasFx = (arr: Arrangement, clip: Clip) => !!arr.clipSounds[clip.soundRef]?.fx?.length

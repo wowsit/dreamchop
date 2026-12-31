@@ -4,7 +4,7 @@ import { bankPads } from '../project/sound'
 import { applyStyle, bankRoles, bankRows, addDrumSound, addRow, applyMyBeat, deleteMyBeat, myBeats, saveMyBeat, bassLine, BASS_LINES, newBeat, removeRow, newDrumKit, setSeq, vary } from '../project/drums'
 import { NOTE_NAMES } from '../project/notes'
 import { DRUM_KINDS, type DrumKind } from '../audio/drumSynth'
-import { SOUND_MIME, soundToPad } from '../project/sampleKit'
+import { soundToPad } from '../project/sampleKit'
 import { DRUM_PRESETS, PRESET_LIST } from '../project/drumPresets'
 import * as Tone from 'tone'
 import { hit, playHit, prepareHits } from '../audio/engine'
@@ -18,7 +18,7 @@ import { pct } from '../ui/format'
 import { tip } from '../ui/actions'
 import { useKeys } from '../ui/keys'
 import { useWheelZoom } from '../ui/zoom'
-import { drag } from '../ui/drag'
+import { drag, PAD_MIME, SOUND_MIME } from '../ui/drag'
 import { WinTools } from './Deck'
 import './BeatEditor.css'
 
@@ -328,7 +328,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
           ref={gridRef}
           style={{ '--cell': `${width}px` } as React.CSSProperties}
           onDragOver={(e) => {
-            if (e.dataTransfer.types.includes(SOUND_MIME) || e.dataTransfer.types.includes('application/x-dreamchop-pad')) {
+            if (e.dataTransfer.types.includes(SOUND_MIME) || e.dataTransfer.types.includes(PAD_MIME)) {
               e.preventDefault()
               e.dataTransfer.dropEffect = 'copy'
             }
@@ -336,7 +336,7 @@ export function BeatEditor({ p, bank }: { p: Pattern; bank: Id }) {
           onDrop={(e) => {
             // A pad or a kit sound dropped here gets its own row.
             const snd = e.dataTransfer.getData(SOUND_MIME)
-            const pd = e.dataTransfer.getData('application/x-dreamchop-pad')
+            const pd = e.dataTransfer.getData(PAD_MIME)
             e.preventDefault()
             if (snd) {
               const d = JSON.parse(snd) as { kitId: string; index: number }

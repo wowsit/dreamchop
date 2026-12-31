@@ -39,7 +39,7 @@ export function getFft(n: number): Fft {
   return f
 }
 
-export function fftMag(f: Fft, re: Float32Array, im: Float32Array, out: Float32Array) {
+function fftMag(f: Fft, re: Float32Array, im: Float32Array, out: Float32Array) {
   fftInPlace(f, re, im)
   for (let k = 0; k < out.length; k++) out[k] = Math.log1p(100 * Math.hypot(re[k], im[k]))
 }
@@ -208,7 +208,7 @@ function zeroCross(x: Float32Array, i: number, sr: number): number {
 }
 
 /** How many chops the Fewer…More slider asks for. */
-export const chopsFor = (amount: number) => Math.round(4 + amount * (PAD_MAX - 4))
+const chopsFor = (amount: number) => Math.round(4 + amount * (PAD_MAX - 4))
 
 /**
  * Cut points inside [from, to]. amount 0 = a few big chops, 1 = up to 16 small ones.
