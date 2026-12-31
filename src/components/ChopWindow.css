@@ -1,6 +1,6 @@
 /* Chop: its own look (a wide board with the sound above and the pieces below); buttons and knobs are the shared ones. */
 .chop-win {
-  width: min(1240px, 96vw); max-height: 96vh; display: flex; flex-direction: column; overflow: hidden; outline: none;
+  width: min(1240px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; outline: none;
   border: 2px solid var(--ink); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-high);
   font-size: var(--t-title); font-weight: 700; animation: chop-open 200ms var(--ease-out);
 }
@@ -20,6 +20,7 @@
   padding: 10px 12px 12px;
   overflow: auto;
 }
+.chop-body > * { flex: none; }
 .chop-lanehead {
   display: flex;
   align-items: center;
@@ -170,6 +171,7 @@
 /* bottom: play, loop, display, done */
 .chop-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding-top: 4px;
@@ -248,4 +250,8 @@
   .chop-play:active {
     transform: none;
   }
+}
+@media (max-width: 760px) {
+  .chop-lcd > div, .chop-lcd > div.wide { min-width: 0; padding: 8px 12px 6px; }
+  .chop-lcd span { font-size: 18px; }
 }

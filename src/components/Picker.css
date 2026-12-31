@@ -1,11 +1,11 @@
 /* The pad chooser: the song big, the part in the pad's color with an ink wave, a dark display for its edges. */
 .picker {
-  width: min(1200px, 94vw); max-height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px 16px; outline: none;
+  width: min(1200px, 100%); max-height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px 16px; outline: none;
   border: 2px solid var(--ink); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-high); animation: picker-open 200ms var(--ease-out);
 }
 @keyframes picker-open { from { opacity: 0; scale: 0.96; } }
-.picker-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-.picker-title { font-size: 18px; font-weight: 800; }
+.picker-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
+.picker-title { white-space: nowrap; font-size: 18px; font-weight: 800; }
 .picker-song { max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 
 .picker-stage { position: relative; min-width: 0; padding: 24px 0 12px; }
