@@ -204,10 +204,13 @@ const mixInto = (to: Float32Array, from: Float32Array, g: number) => {
 const span = (v: number, lo: number, hi: number) => lo + (hi - lo) * v * v
 /** Kick tone: a low-pass after the distortion (1 = open). */
 const kickTone = (x: Float32Array, t: number) => (t >= 0.99 ? x : biquad(biquad(x, 'lp', 150 + t * t * 9000, 0.6), 'lp', 150 + t * t * 9000, 0.6))
-/** Short fade at the very end so nothing clicks. */
-function tail(x: Float32Array) {
-  const n = Math.min(x.length, Math.round(SR * 0.004))
-  for (let i = 0; i < n; i++) x[x.length - 1 - i] *= i / n
+/**
+ * Lets a sound ring out to silence over its last part (0…1 of its length). Distortion lifts the
+ * quiet end of a sound, so without this a long 808 stops dead while it is still loud.
+ */
+function tail(x: Float32Array, part = 0.25) {
+  const n = Math.round(x.length * part)
+  for (let i = 0; i < n; i++) x[x.length - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / n)
   return x
 }
 function normalize(x: Float32Array, peak = 0.9) {
@@ -242,9 +245,9 @@ export function renderDrum(v: DrumVoice): Float32Array {
         const y = new Float32Array(m)
         y.set(x)
         sweep(m, (t) => f0 * 0.98 * (1 + 0.4 * Math.exp(-t / 0.02)), (t) => Math.exp((-t * 3) / long) * Math.min(1, t / 0.004), y, sub * 0.9)
-        return tail(normalize(kickTone(drive(y, g('drive') * 0.8 + g('punch') * 0.15), g('tone', 1))))
+        return tail(normalize(kickTone(drive(y, g('drive') * 0.8 + g('punch') * 0.15), g('tone', 1))), 0.5)
       }
-      return tail(normalize(kickTone(drive(x, g('drive') * 0.8 + g('punch') * 0.15), g('tone', 1))))
+      return tail(normalize(kickTone(drive(x, g('drive') * 0.8 + g('punch') * 0.15), g('tone', 1))), 0.5)
     }
     case '808': {
       const dur = span(g('length'), 0.35, 3)
@@ -256,7 +259,7 @@ export function renderDrum(v: DrumVoice): Float32Array {
       const c = biquad(env(noise(n, 23), (t) => Math.exp(-t / 0.003)), 'hp', 1800)
       mixInto(x, c, g('click') * 0.5)
       drive(x, g('drive'))
-      return tail(normalize(biquad(x, 'lp', 3000 + g('drive') * 6000)))
+      return tail(normalize(biquad(x, 'lp', 3000 + g('drive') * 6000)), 0.6)
     }
     case 'snare': {
       const dur = span(g('length'), 0.1, 0.7)

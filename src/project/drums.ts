@@ -57,6 +57,8 @@ function kitBuffer(voices: (DrumVoice | null)[], old?: AudioBuffer, only?: Set<n
 
 /** What each drum kit's audio was last made from (slot → voice JSON). */
 const madeFrom = new Map<Id, string[]>()
+/** Kit audio made in this session. Loaded audio isn't in here: an older version may have made it. */
+const fresh = new WeakSet<AudioBuffer>()
 let blobTimer: ReturnType<typeof setTimeout> | undefined
 const blobDue = new Set<Id>()
 
@@ -66,14 +68,19 @@ function syncKit(song: Song) {
   const now = voices.map((v) => JSON.stringify(v))
   const before = madeFrom.get(song.id)
   const media = st().media[song.id]
-  if (!before && media) {
-    madeFrom.set(song.id, now) // loaded from storage: the audio already matches
+  if (media && !fresh.has(media.buffer)) {
+    // Loaded from storage or a file: make it again, so old kits get today's sounds. The saved file can stay.
+    madeFrom.set(song.id, now)
+    const buffer = kitBuffer(voices)
+    fresh.add(buffer)
+    useStore.setState((s) => ({ media: { ...s.media, [song.id]: { blob: media.blob, buffer } } }))
     return
   }
   const changed = new Set(now.map((x, i) => (x !== before?.[i] ? i : -1)).filter((i) => i >= 0))
   if (media && !changed.size) return
   madeFrom.set(song.id, now)
   const buffer = kitBuffer(voices, media?.buffer, media ? changed : undefined)
+  fresh.add(buffer)
   useStore.setState((s) => ({ media: { ...s.media, [song.id]: { blob: s.media[song.id]?.blob ?? new Blob(), buffer } } }))
   // The file to save is made a moment later, once the knobs stop moving.
   blobDue.add(song.id)
