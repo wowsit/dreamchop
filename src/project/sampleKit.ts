@@ -1,7 +1,7 @@
 import { openSong } from './open'
 import { KIT_ID, SONG_COLORS, emptyPads, useStore, type Cut, type Id, type Song } from '../store'
 import { wavBlob } from '../audio/render'
-import { roleOfName } from './drums'
+import { roleOfName } from './drumRoles'
 import { ROLES } from './drumPresets'
 import { uid } from './sound'
 import { unzip } from './zip'

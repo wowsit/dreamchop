@@ -39,6 +39,17 @@ export function upgradeProject(project: Project): Project {
     s.sectionCuts ??= []
     s.key ??= null
     s.bpm ??= null
+    if (s.bass) {
+      const b = s.bass
+      b.notes ??= []
+      b.length = b.length > 0 ? b.length : 8
+      b.sound ??= '808'
+      b.p = { tone: 0.45, drive: 0.3, length: 0.75, glide: 0.45, ...(b.p as Partial<typeof b.p>) }
+      b.kick ??= {}
+      b.duck = { bass: 0, chop: 0, time: 0.18, ...(b.duck as Partial<typeof b.duck>) }
+      b.idea ??= { wild: 0.3, seed: 1 }
+      b.locks ??= []
+    }
   }
   linkOldStems(project)
   project.kit ??= { pads: [] }

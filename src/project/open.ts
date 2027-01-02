@@ -1,4 +1,4 @@
-import { useStore, type Id } from '../store'
+import { openable, useStore, type Id } from '../store'
 
 /** What closes when you go to another song or to the Kit. */
 const FRESH = { selectedPad: null, editing: null, picking: null, adding: false, error: null }
@@ -13,7 +13,7 @@ export const openAdd = () => useStore.getState().set({ adding: true, error: null
 /** The song before or after the open one. */
 export function stepSong(dir: 1 | -1) {
   const { project, songId } = useStore.getState()
-  const list = project.songs
+  const list = openable(project.songs)
   if (list.length < 2) return false
   const i = list.findIndex((s) => s.id === songId)
   openSong(list[(i + dir + list.length) % list.length].id)

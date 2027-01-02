@@ -192,6 +192,8 @@ export type State = {
   takeEditor: boolean
   /** The piano take open in the piano window (null = closed). */
   piano: Id | null
+  /** The bass shown in the Bass window. */
+  bass: Id | null
   /** The clip open in the chop window. */
   chopClip: Id | null
   /** Beats left in the count-in (0 = none). */
@@ -243,6 +245,7 @@ export const useStore = create<State>((set, get) => ({
   patternId: null,
   takeEditor: false,
   piano: null,
+  bass: null,
   chopClip: null,
   countIn: 0,
   playhead: 0,
@@ -321,8 +324,9 @@ export const useStore = create<State>((set, get) => ({
       for (const a of p.arrangements) a.clips = a.clips.filter((c) => c.patternId || (c.own ? c.own.songId !== id : c.songId !== id && resolveClip(p as Project, c)?.song.id !== id))
       p.songs = p.songs.filter((s) => s.id !== id)
     })
-    const songs = get().project.songs
-    set({ songId: songs[songs.length - 1]?.id ?? null, selectedPad: null, editing: null })
+    const songs = openable(get().project.songs)
+    const { songId, bass } = get()
+    set({ songId: songs.some((s) => s.id === songId) ? songId : (songs[songs.length - 1]?.id ?? null), bass: bass === id ? null : bass, selectedPad: null, editing: null })
   },
   setPad: (pad, cut) => {
     const id = get().songId
@@ -351,14 +355,18 @@ export const useStore = create<State>((set, get) => ({
   },
 }))
 
+/** Songs with pads to play. Basslines have their own window. */
+export const openable = (songs: Song[]) => songs.filter((s) => !s.bass)
+
 /** After undo/redo the selected things may be gone. */
 function fixSelection() {
   const s = useStore.getState()
-  const songIds = s.project.songs.map((x) => x.id)
+  const songIds = openable(s.project.songs).map((x) => x.id)
   const clipIds = new Set(currentArrangement(s).clips.map((c) => c.id))
   useStore.setState({
     songId: s.songId && songIds.includes(s.songId) ? s.songId : (songIds[songIds.length - 1] ?? null),
     selectedClips: s.selectedClips.filter((id) => clipIds.has(id)),
+    bass: s.bass && s.project.songs.some((x) => x.id === s.bass) ? s.bass : null,
     editing: s.editing?.level === 'clip' && !clipIds.has(s.editing.clipId) ? null : s.editing,
   })
 }

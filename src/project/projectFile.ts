@@ -1,4 +1,4 @@
-import { useStore, type Project } from '../store'
+import { openable, useStore, type Project } from '../store'
 import { decode } from '../audio/load'
 import { download } from '../audio/render'
 import { MY_KEY, myBeats, type MyBeat } from './drums'
@@ -31,7 +31,7 @@ export async function packProject(): Promise<{ blob: Blob; name: string }> {
     const m = s.media[song.id]
     if (m) files.push({ name: `audio/${song.id}`, data: new Uint8Array(await m.blob.arrayBuffer()) })
   }
-  const first = s.project.songs.find((x) => !x.stemOf && !x.drums && !x.sounds)?.name.split(' - ')[0]
+  const first = s.project.songs.find((x) => !x.stemOf && !x.drums && !x.sounds && !x.bass)?.name.split(' - ')[0]
   return { blob: zip(files), name: `${first ?? 'DreamChop project'}.dreamchop` }
 }
 
@@ -60,5 +60,5 @@ export async function openProject(file: Blob) {
     const names = new Set(mine.map((b) => b.name))
     remember(MY_KEY, [...mine, ...data.beats.filter((b) => !names.has(b.name))])
   }
-  useStore.setState({ project: data.project, media, songId: data.project.songs[0]?.id ?? null, kitOpen: false, selectedPad: null, editing: null, selectedClips: [], past: [], future: [], playhead: 0 })
+  useStore.setState({ project: data.project, media, songId: openable(data.project.songs)[0]?.id ?? null, bass: null, kitOpen: false, selectedPad: null, editing: null, selectedClips: [], past: [], future: [], playhead: 0 })
 }

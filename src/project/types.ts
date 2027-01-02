@@ -92,6 +92,33 @@ export type Song = {
   sounds?: { name: string; start: number; end: number; group?: string }[]
   /** Set when it was found with the search: its page, who made it and the license, to give credit. */
   from?: { url: string; by?: string; license?: string }
+  /** Set on basslines: the audio is made from this. */
+  bass?: Bass
+}
+
+export type BassSound = 'sub' | '808' | 'guitar' | 'synth'
+/** One note of a bassline. pitch: MIDI number (36 = C2). v: how loud, 0…1. Notes never overlap; notes that touch slide into each other. */
+export type BassNote = { id: Id; beat: number; length: number; pitch: number; v: number }
+/** A bassline: its notes and settings. Its volume is the song's own gain. */
+export type Bass = {
+  notes: BassNote[]
+  /** Length in beats (whole bars of four). It repeats. */
+  length: number
+  sound: BassSound
+  /** 0…1 each. */
+  p: { tone: number; drive: number; length: number; glide: number }
+  /** What it plays to: a pad, or a clip of it that was cut up. */
+  chop?: { songId: Id; pad: number; clip?: Id }
+  /** Where its kicks come from: a beat, or hits found in the chop (beats). */
+  kick: { pattern?: Id; hits?: number[] }
+  /** Duck: how far the bass and the chop go down on each kick (0…1), and how long they take to come back (seconds). */
+  duck: { bass: number; chop: number; time: number }
+  /** Bassline Ideas: simple 0 … 1 wild, and the number the last idea was made from. touched: notes were changed since. */
+  idea: { wild: number; seed: number; touched?: boolean }
+  /** You chose the key yourself: another chop doesn't change it. */
+  keySet?: boolean
+  /** Beats that ideas and accidents leave alone. */
+  locks: number[]
 }
 
 export type DrumKind = 'kick' | '808' | 'snare' | 'clap' | 'hat' | 'tom' | 'rim' | 'perc' | 'crash'

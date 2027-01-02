@@ -5,6 +5,7 @@ import { DRUM_KINDS, MAX_LEN, SR, drumVoice, renderDrum, type DrumKind, type Dru
 import { wavBlob } from '../audio/render'
 import { uid } from './sound'
 import { DRUM_PRESETS, ROLES, type DrumPreset, type Role } from './drumPresets'
+import { roleOfName } from './drumRoles'
 import { newFx } from './fxList'
 import type { SoundPatch } from './types'
 import { recall, remember } from './remember'
@@ -233,22 +234,6 @@ function parseSteps(txt: string, n: number): (SeqCell | null)[] {
 
 /** Which role a made-here drum sound plays. */
 const roleOfKind = (v: DrumVoice): Role => (v.kind === 'hat' ? ((v.p.open ?? 0) > 0.3 ? 'openhat' : 'hat') : v.kind)
-
-/** Which role a pad is, from its name (for using styles on kits that weren't made here). */
-export function roleOfName(name: string | undefined): Role | null {
-  const n = (name ?? '').toLowerCase()
-  if (/open/.test(n) && /hat|hh/.test(n)) return 'openhat'
-  if (/808|sub|bass/.test(n)) return '808'
-  if (/kick|bd|bass ?drum/.test(n)) return 'kick'
-  if (/snare|sd/.test(n)) return 'snare'
-  if (/clap/.test(n)) return 'clap'
-  if (/hat|hh/.test(n)) return 'hat'
-  if (/tom/.test(n)) return 'tom'
-  if (/rim/.test(n)) return 'rim'
-  if (/crash|cymbal/.test(n)) return 'crash'
-  if (/perc|bell|conga|shaker/.test(n)) return 'perc'
-  return null
-}
 
 export function bankRoles(bank: Id): Map<Role, number> {
   const s = st()

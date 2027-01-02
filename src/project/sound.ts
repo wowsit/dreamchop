@@ -76,7 +76,8 @@ export function resolvePad(project: Project, songId: Id, pad: number): ResolvedP
     return kp.cut ? { song, cut: kp.cut, patches: [song.sound, kp.cut.sound] } : null
   }
   const song = project.songs.find((s) => s.id === songId)
-  const cut = song?.pads[pad]
+  // A bassline is as long as its bars, at any tempo.
+  const cut = song?.bass && song.pads[pad] ? { ...song.pads[pad]!, start: 0, end: beatsToSeconds(song.bass.length, project.bpm) } : song?.pads[pad]
   return song && cut ? { song, cut, patches: [song.sound, cut.sound] } : null
 }
 

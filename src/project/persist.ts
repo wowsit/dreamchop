@@ -1,4 +1,4 @@
-import { emptyPads, newProject, useStore, type Cut, type Project } from '../store'
+import { emptyPads, newProject, openable, useStore, type Cut, type Project } from '../store'
 import { storage } from '../platform/storage'
 import { decode } from '../audio/load'
 import { upgradeProject } from './upgrade'
@@ -21,9 +21,9 @@ export async function restore() {
       /* unreadable audio: the song stays, without sound */
     }
   }
-  useStore.setState({ project, media, songId: project.songs[0]?.id ?? null, past: [], future: [], busy: null })
+  useStore.setState({ project, media, songId: openable(project.songs)[0]?.id ?? null, past: [], future: [], busy: null })
   // Songs from before key detection get their key now.
-  const missing = project.songs.filter((x) => !x.key && !x.drums && media[x.id])
+  const missing = project.songs.filter((x) => !x.key && !x.drums && !x.bass && media[x.id])
   if (missing.length) {
     // In a worker, so opening the app doesn't freeze while it listens.
     const { detectKeyAsync } = await import('../audio/keyAsync')
