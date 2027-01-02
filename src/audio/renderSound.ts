@@ -43,22 +43,33 @@ export const idOf = (b: AudioBuffer) => {
 
 const EPS = 1e-4
 
-/** A pad's pieces laid out, with each piece's own pitch (kept per pad, rendered once). */
-const joinedAudio = new WeakMap<Joined, { from: AudioBuffer; out: Promise<AudioBuffer> }>()
-function joinedOf(song: AudioBuffer, j: Joined): Promise<AudioBuffer> {
+const hasFx = (j: Joined): boolean => j.parts.some((p) => p.fx) || (!!j.of && hasFx(j.of))
+/** A pad's pieces laid out, with each piece's own pitch and effects (kept per pad, rendered once per tempo its echoes need). */
+const joinedAudio = new WeakMap<Joined, { from: AudioBuffer; bpm: number; out: Promise<AudioBuffer> }>()
+function joinedOf(song: AudioBuffer, j: Joined, tempo: number): Promise<AudioBuffer> {
+  const bpm = hasFx(j) ? tempo : 0
   const hit = joinedAudio.get(j)
-  if (hit?.from === song) return hit.out
+  if (hit?.from === song && hit.bpm === bpm) return hit.out
   const make = async () => {
-    const src = j.of ? await joinedOf(song, j.of) : song
+    const src = j.of ? await joinedOf(song, j.of, tempo) : song
     const shifts = (p: Joined['parts'][number]) => (!p.tape && p.pitch !== 0) || !!p.stretch
-    if (!j.of && !j.parts.some(shifts)) return sourceAudio(song, { joined: j })
+    if (!j.of && !j.parts.some((p) => shifts(p) || p.fx)) return sourceAudio(song, { joined: j })
     const shifted = await Promise.all(
       j.parts.map((p) => (shifts(p) ? enqueue(() => processOffline(sliceBuffer(src, p.from, p.to, false), p.stretch ?? 1, p.tape ? 0 : p.pitch, 0, true, 0, 0)) : null)),
     )
-    return layOut(src, j, shifted)
+    const ready = await Promise.all(
+      j.parts.map((p, i) => {
+        if (!p.fx) return shifted[i]
+        // By itself first: its own way round, at its own speed. Then the effects.
+        const { fx, ...dry } = p
+        const one = layOut(src, { parts: [{ ...dry, at: 0, gain: 0 }], length: p.len }, [shifted[i]])
+        return enqueue(() => applyFx(one, fx, bpm))
+      }),
+    )
+    return layOut(src, j, ready)
   }
   const out = make()
-  joinedAudio.set(j, { from: song, out })
+  joinedAudio.set(j, { from: song, bpm, out })
   out.catch(() => joinedAudio.delete(j))
   return out
 }
@@ -70,7 +81,7 @@ export async function renderSound(
   songBpm: number | null,
   projectBpm: number,
 ): Promise<Rendered> {
-  return renderPart(cut.joined ? await joinedOf(song, cut.joined) : song, cut, s, songBpm, projectBpm)
+  return renderPart(cut.joined ? await joinedOf(song, cut.joined, projectBpm * lengthFactor(s, songBpm, projectBpm)) : song, cut, s, songBpm, projectBpm)
 }
 
 function renderPart(

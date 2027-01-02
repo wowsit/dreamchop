@@ -21,17 +21,19 @@ export function sourceAudio(song: AudioBuffer, cut: Pick<Cut, 'joined'>): AudioB
 const IN = 0.002
 const OUT = 0.008
 
-/** Lay the pieces out. `shifted` holds the pieces that were stretched, or whose pitch was changed without changing their length. */
+/** Lay the pieces out. `shifted` holds the pieces that were stretched, or whose pitch was changed without changing their length.
+ * A part with effects must come finished (its own way round, with its tail). */
 export function layOut(src: AudioBuffer, j: Joined, shifted?: (AudioBuffer | null)[]): AudioBuffer {
   const sr = src.sampleRate
   const out = new AudioBuffer({ length: Math.max(1, Math.round(j.length * sr)), numberOfChannels: src.numberOfChannels, sampleRate: sr })
   j.parts.forEach((p, k) => {
     const ready = shifted?.[k]
     const from = ready ? 0 : p.from * sr
+    const wet = !!ready && !!p.fx
     const span = ready ? ready.length : (p.to - p.from) * sr
-    const n = Math.round(p.len * sr)
+    const n = wet ? ready.length : Math.round(p.len * sr)
     const at = Math.round(p.at * sr)
-    const step = p.tape || (p.stretch && !ready) ? span / n : 1
+    const step = wet ? 1 : p.tape || (p.stretch && !ready) ? span / n : 1
     const first = p.tape ? from : Math.round(from)
     const g = Math.pow(10, p.gain / 20)
     const fi = Math.min(n / 4, IN * sr)
@@ -40,7 +42,7 @@ export function layOut(src: AudioBuffer, j: Joined, shifted?: (AudioBuffer | nul
       const d = (ready ?? src).getChannelData(c)
       const o = out.getChannelData(c)
       for (let i = 0; i < n && at + i < o.length; i++) {
-        const x = first + (p.reverse ? n - 1 - i : i) * step
+        const x = first + (p.reverse && !wet ? n - 1 - i : i) * step
         const x0 = Math.floor(x)
         const v0 = d[x0] ?? 0
         const v = x === x0 ? v0 : v0 + ((d[x0 + 1] ?? 0) - v0) * (x - x0)

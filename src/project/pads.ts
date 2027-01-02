@@ -1,6 +1,6 @@
 import { openSong } from './open'
 import { clone } from './util'
-import type { Joined, JoinedPart } from './types'
+import type { FxSlot, Joined, JoinedPart } from './types'
 import { chopEvents } from './chop'
 import { KIT_ID, SONG_COLORS, currentArrangement, useStore, type Clip, type Cut, type Id, type SoundPatch } from '../store'
 import { combine, lengthFactor, resolveClip, resolvePad, uid } from './sound'
@@ -24,8 +24,9 @@ function mergePatch(a: SoundPatch, b: SoundPatch | undefined): SoundPatch {
 /**
  * What a chopped clip plays, laid out as pieces in the time of its pad's sound (so the pad's and the
  * clip's own settings, put on top, give what the clip sounds like). Null when it plays nothing.
+ * asHeard: the pieces already run the way they are heard, so the pad must not turn them round again.
  */
-function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
+function joinedFrom(clip: Clip): { cut: Pick<Cut, 'start' | 'end' | 'joined'>; asHeard: boolean } | null {
   const s = st()
   const arr = currentArrangement(s)
   const r = resolveClip(s.project, clip)
@@ -33,13 +34,14 @@ function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
   const bpm = s.project.bpm
   const whole = combine(...r.patches, arr.clipSounds[clip.soundRef])
   const lf = lengthFactor(whole, r.song.bpm, bpm)
-  const length = (clip.length * 60) / bpm / lf
+  let length = (clip.length * 60) / bpm / lf
   const parts: JoinedPart[] = []
   const evs = chopEvents(s.project, arr, clip).sort((a, b) => a.startBeat - b.startBeat)
   for (const ev of evs) {
     const own = lengthFactor(ev.sound, r.song.bpm, bpm)
     const off = ev.offset / own
-    const played = (ev.lengthBeats * 60) / bpm
+    const tail = ev.tail ?? 0
+    const played = (ev.lengthBeats * 60) / bpm - tail
     const take = played / own
     const from = ev.sound.reverse ? ev.cut.end - off - take : ev.cut.start + off
     const p: JoinedPart = {
@@ -54,10 +56,15 @@ function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
     }
     const longer = ev.sound.stretch / whole.stretch
     if (Math.abs(longer - 1) > 1e-6) p.stretch = longer
+    const fx = ev.sound.fx.slice(whole.fx.length) as FxSlot[]
+    if (fx.length) {
+      p.fx = clone(fx)
+      length = Math.max(length, p.at + p.len + tail / lf)
+    }
     // Neighbours that simply continue each other are one piece.
     const l = parts[parts.length - 1]
     const near = (a: number, b: number) => Math.abs(a - b) < 1e-4
-    if (l && l.reverse === p.reverse && l.gain === p.gain && l.pitch === p.pitch && near(l.stretch ?? 1, p.stretch ?? 1) && near(l.at + l.len, p.at) && near(p.reverse ? l.from : l.to, p.reverse ? p.to : p.from)) {
+    if (l && !l.fx && !p.fx && l.reverse === p.reverse && l.gain === p.gain && l.pitch === p.pitch && near(l.stretch ?? 1, p.stretch ?? 1) && near(l.at + l.len, p.at) && near(p.reverse ? l.from : l.to, p.reverse ? p.to : p.from)) {
       if (p.reverse) l.from = p.from
       else l.to = p.to
       l.len += p.len
@@ -65,16 +72,18 @@ function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
   }
   if (!parts.length || length <= 0.01) return null
   // The pad is reversed as a whole afterwards: lay the pieces out the other way round.
-  if (whole.reverse)
+  // Not with effects: an echo would then run backwards.
+  const asHeard = whole.reverse && parts.some((p) => p.fx)
+  if (whole.reverse && !asHeard)
     for (const p of parts) {
       p.at = Math.max(0, length - p.at - p.len)
       p.reverse = !p.reverse
     }
   const of = r.cut.joined
   const one = parts[0]
-  if (parts.length === 1 && !one.reverse && !one.gain && !one.pitch && !one.stretch && Math.abs(one.len - length) < 1e-3) return { start: one.from, end: one.to, ...(of ? { joined: of } : {}) }
+  if (parts.length === 1 && !one.reverse && !one.gain && !one.pitch && !one.stretch && !one.fx && Math.abs(one.len - length) < 1e-3) return { cut: { start: one.from, end: one.to, ...(of ? { joined: of } : {}) }, asHeard: false }
   const joined: Joined = { parts, length, ...(of ? { of } : {}) }
-  return { start: 0, end: length, joined }
+  return { cut: { start: 0, end: length, joined }, asHeard }
 }
 
 /** The part of the song a clip plays, as a pad. Take blocks can't be pads (null). */
@@ -91,7 +100,8 @@ export function cutFromClip(clip: Clip): { songId: Id; cut: Cut; srcPad: number 
   const own = { name: clip.name ?? r.cut.name, sound: mergePatch(r.cut.sound, patch) }
   if (clip.chop) {
     const j = joinedFrom(clip)
-    return j && { ...pad, cut: { ...j, ...own } }
+    if (j?.asHeard) own.sound = { ...own.sound, reverse: !own.sound.reverse }
+    return j && { ...pad, cut: { ...j.cut, ...own } }
   }
   const lf = lengthFactor(sound, r.song.bpm, s.project.bpm)
   const from = clip.offset / lf

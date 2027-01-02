@@ -19,6 +19,7 @@ import {
   pastePieces,
   resetChop,
   setMeter,
+  setPieceFx,
   setPieceLength,
   setSlices,
   sourceOf,
@@ -42,9 +43,11 @@ import { Dialog } from '../ui/Dialog'
 import type { Handlers } from '../ui/keys'
 import { ValueControl } from '../ui/ValueControl'
 import { Button, CloseLight, Dropdown, Swatches } from '../ui/parts'
+import { Menu, MenuItem, MenuLine } from '../ui/Menu'
+import { FxRack } from './FxRack'
 import { Icon, PlayIcon, StopIcon } from '../ui/icons'
 import { barsOrBeats, beats, semis, signed } from '../ui/format'
-import { tip } from '../ui/actions'
+import { tip, type ActionId } from '../ui/actions'
 import { clamp } from '../project/util'
 import './ChopWindow.css'
 
@@ -147,6 +150,8 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const [band, setBand] = useState<{ a: number; b: number } | null>(null)
   const [drop, setDrop] = useState<number | null>(null)
   const [hoverCur, setHoverCur] = useState('default')
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [fxOpen, setFxOpen] = useState(false)
   const [fit, setFit] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
   const [width, setWidth] = useState(1000)
@@ -394,7 +399,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
         g.font = `800 11px ${FONT}`
         g.fillStyle = on && !isNow ? C.lane : C.ink
         g.fillText(String(s.n ?? ''), x0 + 6, y0 + 16)
-        const signs = [s.mute ? 'M' : '', s.reverse ? 'R' : '', s.pitch ? signed(s.pitch) : ''].filter(Boolean).join(' ')
+        const signs = [s.mute ? 'M' : '', s.reverse ? 'R' : '', s.pitch ? signed(s.pitch) : '', s.fx?.some((f) => f.on) ? 'FX' : ''].filter(Boolean).join(' ')
         if (signs && w > 40) {
           const tw = g.measureText(signs).width
           g.fillText(signs, x0 + w - tw - 6, y0 + 16)
@@ -560,13 +565,16 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     const ready = await Promise.all(evs.map((e) => renderSound(m.buffer, e.cut, e.sound, e.song.bpm, s.project.bpm).catch(() => null)))
     const t0 = Tone.now() + 0.05
     const out = getMaster().input
+    let over = 0
     evs.forEach((e, i) => {
       const r = ready[i]
       if (!r) return
       const st0 = beatsToSeconds(e.startBeat, bpm)
       const en0 = st0 + beatsToSeconds(e.lengthBeats, bpm)
       const st = Math.max(st0, from)
-      const en = Math.min(en0, to)
+      // Effects ring out past the end of what is played.
+      const en = e.tail && en0 - e.tail < to + 2e-3 && !again ? en0 : Math.min(en0, to)
+      over = Math.max(over, en - to)
       if (en - st < 0.005) return
       const pl = new Tone.Player(r.buffer).connect(out)
       pl.playbackRate = r.rate
@@ -584,7 +592,8 @@ function ChopEditor({ clipId }: { clipId: Id }) {
         head.current.style.display = 'block'
         head.current.style.transform = `translateX(${t * view.current.pps}px)`
       }
-      const p = (extra ? L : layNow()).find((x) => t >= x.at && t < x.at + x.dur)
+      const u = Math.min(t, to - 1e-3) // while effects ring out, still the last piece
+      const p = (extra ? L : layNow()).find((x) => u >= x.at && u < x.at + x.dur)
       if (sndHead.current && p) {
         const sp = p.reverse ? p.to - (t - p.at) / p.lf : p.from + (t - p.at) / p.lf
         srcNow.current = sp
@@ -599,7 +608,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       raf.current = requestAnimationFrame(tick)
     }
     tick()
-    timers.current.push(setTimeout(() => (again ? run(0, to, true) : stopPreview()), (to - from + 0.05) * 1000))
+    timers.current.push(setTimeout(() => (again ? run(0, to, true) : stopPreview()), (to - from + over + 0.05) * 1000))
   }
   const playAll = () => {
     const end = totalOf(layNow())
@@ -725,15 +734,24 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       (_ev, moved) => {
         setDrop(null)
         if (!moved) {
-          if (ctrl) {
-            if (was) return setSel(ids.filter((x) => x !== p.id))
-          } else if (!e.shiftKey) setSel([p.id])
+          // Ctrl or Shift: only choosing, nothing plays
+          if (ctrl && was) setSel(ids.filter((x) => x !== p.id))
+          if (ctrl || e.shiftKey) return
+          setSel([p.id])
           setCursor(p.at)
           audition(p)
         }
       },
       x0,
     )
+  }
+
+  function onMenu(e: React.MouseEvent) {
+    e.preventDefault()
+    const h = hit(e.clientX, e.clientY)
+    if (!h) return
+    if (!sel.includes(h.p.id)) setSel([h.p.id])
+    setMenu({ x: e.clientX, y: e.clientY })
   }
 
   function onHover(e: React.PointerEvent) {
@@ -998,6 +1016,12 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const allRev = has && selected.every((x) => x.reverse)
   const joinable = !!chosen && selected.length === 1 && canJoin(chosen, nextOf(chosen))
 
+  const item = (name: string, f: () => unknown, action?: ActionId, on?: boolean) => (
+    <MenuItem action={action} on={on} danger={name === 'Delete'} onClick={() => (setMenu(null), f())}>
+      {name}
+    </MenuItem>
+  )
+
   return (
     <Dialog label="Chop" className="chop-win" onClose={close} keys={keys} undo stay>
         <header className="chop-head">
@@ -1075,7 +1099,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             </Button>
           </div>
           <div className="chop-scroll" ref={scroller} onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}>
-            <div className="chop-track" ref={track} style={{ width: W, height: H, cursor: hoverCur }} onPointerDown={onDown} onPointerMove={onHover} onPointerLeave={() => setHoverCut(null)}>
+            <div className="chop-track" ref={track} style={{ width: W, height: H, cursor: hoverCur }} onPointerDown={onDown} onContextMenu={onMenu} onPointerMove={onHover} onPointerLeave={() => setHoverCut(null)}>
               <canvas ref={canvas} style={{ position: 'absolute', left: scrollX, top: 0, width, height: H }} />
               {band && <div className="chop-band" style={{ left: band.a * pps, width: (band.b - band.a) * pps }} />}
               {range && <div className="chop-range" style={{ left: range.a * pps, width: Math.max(1, (range.b - range.a) * pps) }} />}
@@ -1094,6 +1118,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
                   onKeyDown={(e) => onSeamKey(e, l, r)}
                   onContextMenu={(e) => {
                     e.preventDefault()
+                    e.stopPropagation()
                     unCut(l)
                   }}
                   title="Drag to move the cut · right-click to remove it"
@@ -1123,6 +1148,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             </Button>
             <Button icon="trash" disabled={!has} onClick={act.del} title={tip('Delete', 'chop.delete')}>
               Delete
+            </Button>
+            <Button chosen={fxOpen && has} disabled={!has} onClick={() => setFxOpen(!fxOpen)} aria-expanded={fxOpen && has} title="Effects on the chosen pieces">
+              Effects
             </Button>
             <ValueControl
               label="Pitch"
@@ -1155,6 +1183,8 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             <Swatches colors={COLORS} value={chosen && colorsOf(chosen).body} disabled={!has} onPick={act.color} />
           </div>
 
+          {fxOpen && chosen && <FxRack key={sel.join()} fx={chosen.fx ?? []} onChange={(fx) => setPieceFx(clipId, sel, slicesNow().find((x) => x.id === chosen.id)?.fx ?? [], fx, `chop-fx-${sel.join()}`)} onEnd={hearOne} />}
+
           <footer className="chop-foot">
             <button className={`chop-play ${playing ? 'on' : ''}`} onClick={togglePlay} aria-label={playing ? 'Stop' : 'Play'} title={tip(playing ? 'Stop' : 'Play', 'chop.play')}>
               {playing ? <StopIcon size={26} /> : <PlayIcon size={26} />}
@@ -1185,6 +1215,19 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             </Button>
           </footer>
         </div>
+        {menu && (
+          <Menu at={menu} label="Piece" onClose={() => setMenu(null)}>
+            {item('Effects', () => setFxOpen(true))}
+            <MenuLine />
+            {item('Duplicate', act.dup, 'chop.duplicate')}
+            {item('Mute', act.mute, 'chop.mute', allMute)}
+            {item('Reverse', act.reverse, 'chop.reverse', allRev)}
+            {item('Fit to the beat', act.fitSel, 'chop.fitOne')}
+            {joinable && item('Join', act.join, 'chop.join')}
+            <MenuLine />
+            {item('Delete', act.del, 'chop.delete')}
+          </Menu>
+        )}
     </Dialog>
   )
 }

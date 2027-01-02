@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { newFx } from './fxList'
 import { cutPieces, fitPieces, movePieces, setSlices, startChop } from './chop'
 import { cutFromClip, padFromClip } from './pads'
 import { addClip, setClipSound } from './playlist'
@@ -68,6 +69,23 @@ describe('a clip dropped on a pad', () => {
     const p = cutFromClip(clip())!.cut.joined!.parts[1]
     expect(p).toMatchObject({ from: 2, to: 3, pitch: 12, tape: true })
     expect(p.len).toBeCloseTo(0.5)
+  })
+
+  it('pieces keep their effects, also in a reversed sound', () => {
+    for (const pad of [0, 1]) {
+      place(pad)
+      startChop(id)
+      const [second] = cutPieces(id, [1])
+      setSlices(id, [second], () => ({ fx: [newFx('delay')] }))
+      const { cut } = cutFromClip(clip())!
+      const [a, b] = cut.joined!.parts
+      expect([a.at, b.at, a.len, b.len]).toEqual([0, 1, 1, 1].map((x) => expect.closeTo(x)))
+      expect(a.fx).toBeUndefined()
+      expect(b.fx?.[0].type).toBe('delay')
+      expect(cut.joined!.length).toBeGreaterThan(2)
+      expect(!!cut.sound.reverse).toBe(false)
+      expect(b.reverse).toBe(pad === 1)
+    }
   })
 
   it('a piece fitted to the beat stays fitted', () => {

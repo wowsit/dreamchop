@@ -16,6 +16,7 @@ import {
   pastePieces,
   resetChop,
   setMeter,
+  setPieceFx,
   setPieceLength,
   setSlices,
   slicePatch,
@@ -28,6 +29,8 @@ import {
   type Laid,
 } from './chop'
 import { addClip, addPatternClip, resizeClip, setClipSound } from './playlist'
+import { newFx } from './fxList'
+import { fxTail } from './sound'
 import { newPattern } from './patterns'
 import { arr, makeSong, project, st, withSongs } from '../test/helpers'
 import type { ChopSlice } from './types'
@@ -355,6 +358,48 @@ describe('chop does not touch the pad', () => {
     setSlices(id, [a], (): Partial<ChopSlice> => ({ reverse: true }))
     resetChop(id)
     expect(project().songs[0].pads).toEqual(pads)
+  })
+})
+
+describe('effects on pieces', () => {
+  const echo = newFx('delay')
+  const lofi = newFx('lofi')
+  const types = () => slices().map((x) => (x.fx ?? []).map((f) => f.type))
+
+  it('only the piece with an echo gets it, and it rings out over the next one', () => {
+    const [a] = twoPieces()
+    setPieceFx(id, [a], [], [echo])
+    const [e1, e2] = chopEvents(project(), arr(), clip())
+    const tail = fxTail([echo], 90)
+    expect(tail).toBeGreaterThan(0)
+    expect(e1.tail).toBeCloseTo(tail)
+    expect(e1.lengthBeats).toBeCloseTo((1 + tail) * 1.5)
+    expect(e1.sound.fx).toHaveLength(1)
+    expect(e2).not.toHaveProperty('tail')
+    expect(e2.sound.fx).toHaveLength(0)
+    expect(clip().length).toBeCloseTo(3)
+  })
+  it('the last piece rings out past the clip, but not when the clip was made shorter', () => {
+    const [, b] = twoPieces()
+    setPieceFx(id, [b], [], [echo])
+    expect(chopEvents(project(), arr(), clip())[1].tail).toBeCloseTo(fxTail([echo], 90))
+    expect(chopEvents(project(), arr(), { ...clip(), length: 2.5 })[1]).not.toHaveProperty('tail')
+  })
+  it('changes go to all chosen pieces; each keeps what only it has', () => {
+    const [a, b] = twoPieces()
+    setPieceFx(id, [b], [], [lofi])
+    setPieceFx(id, [a, b], [], [echo])
+    expect(types()).toEqual([['delay'], ['lofi', 'delay']])
+    setPieceFx(id, [a, b], [echo], [{ ...echo, on: false }])
+    expect(slices().map((x) => x.fx!.at(-1)!.on)).toEqual([false, false])
+    setPieceFx(id, [a, b], [echo], [])
+    expect(types()).toEqual([[], ['lofi']])
+  })
+  it('pieces with different effects do not join', () => {
+    const [a] = twoPieces()
+    expect(canJoin(lay()[0], lay()[1])).toBe(true)
+    setPieceFx(id, [a], [], [echo])
+    expect(canJoin(lay()[0], lay()[1])).toBe(false)
   })
 })
 

@@ -4,8 +4,8 @@ import { combine, resolveClip, resolvePad, secondsToBeats } from './sound'
 import { extendCut, hitPatch } from './hits'
 import { playsInBlock } from './piano'
 
-/** One sound to play: what playback and export schedule. Positions in beats, offset in played seconds. */
-export type PlayEvent = { pad?: number; trackId: Id; startBeat: number; lengthBeats: number; offset: number; song: Song; cut: Cut; sound: SoundSettings; fadeIn?: number; fadeOut?: number }
+/** One sound to play: what playback and export schedule. Positions in beats, offset in played seconds. tail: how much of its length (seconds) is effects ringing out. */
+export type PlayEvent = { pad?: number; trackId: Id; startBeat: number; lengthBeats: number; offset: number; song: Song; cut: Cut; sound: SoundSettings; fadeIn?: number; fadeOut?: number; tail?: number }
 
 /**
  * A plain clip is one event. A pattern block is one event per hit, repeating the pattern across the block.

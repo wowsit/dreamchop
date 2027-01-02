@@ -1,7 +1,7 @@
 import { currentArrangement, useStore, type Arrangement, type ChopSlice, type Clip, type Id, type Project, type SoundPatch } from '../store'
-import { beatToBar, beatsPerBar, beatsToSeconds, combine, lengthFactor, resolveClip, secondsToBeats, uid } from './sound'
+import { beatToBar, beatsPerBar, beatsToSeconds, combine, fxTail, lengthFactor, resolveClip, secondsToBeats, uid } from './sound'
 import type { PlayEvent } from './events'
-import type { Cut, Meter } from './types'
+import type { Cut, FxSlot, Meter } from './types'
 import { arrOf } from './util'
 
 /**
@@ -16,7 +16,7 @@ const st = () => useStore.getState()
 export type Laid = ChopSlice & { at: number; dur: number; lf: number }
 
 /** What a slice adds on top of the clip's sound. */
-export const slicePatch = (s: ChopSlice): SoundPatch => ({ ...(s.reverse ? { reverse: true } : {}), ...(s.pitch ? { pitch: s.pitch } : {}), ...(s.gain ? { gain: s.gain } : {}), ...(s.stretch ? { stretch: s.stretch } : {}) })
+export const slicePatch = (s: ChopSlice): SoundPatch => ({ ...(s.reverse ? { reverse: true } : {}), ...(s.pitch ? { pitch: s.pitch } : {}), ...(s.gain ? { gain: s.gain } : {}), ...(s.stretch ? { stretch: s.stretch } : {}), ...(s.fx?.length ? { fx: s.fx } : {}) })
 
 function base(project: Project, arr: Arrangement, clip: Clip) {
   const r = resolveClip(project, clip)
@@ -67,6 +67,8 @@ export function chopEvents(project: Project, arr: Arrangement, clip: Clip): Play
   const end = beatsToSeconds(clip.length, project.bpm)
   const first = Math.min(...lay.map((x) => x.at))
   const last = totalOf(lay)
+  // Effects ring out past the clip's end too, unless the clip was made shorter than its pieces.
+  const limit = end > last - clip.offset - 2e-3 ? Infinity : end
   const out: PlayEvent[] = []
   for (const s of lay) {
     if (s.mute) continue
@@ -74,18 +76,21 @@ export function chopEvents(project: Project, arr: Arrangement, clip: Clip): Play
     if (a + s.dur <= 1e-4 || a >= end) continue
     const off = Math.max(0, -a)
     const start = Math.max(0, a)
-    const len = Math.min(s.dur - off, end - start)
-    if (len <= 1e-4) continue
+    const dry = Math.min(s.dur - off, end - start)
+    if (dry <= 1e-4) continue
     // The clip's fade in/out belong to its first and last piece only.
     const fades: SoundPatch = { ...(s.at > first + 1e-4 ? { fadeIn: 0 } : {}), ...(s.at + s.dur < last - 1e-4 ? { fadeOut: 0 } : {}) }
+    const sound = combine(...b.patches, slicePatch(s), fades)
+    const tail = s.fx?.some((f) => f.on) && dry > s.dur - off - 1e-3 ? Math.max(0, Math.min(fxTail(sound.fx, project.bpm), limit - start - dry)) : 0
     out.push({
       trackId: clip.trackId,
       startBeat: clip.start + secondsToBeats(start, project.bpm),
-      lengthBeats: secondsToBeats(len, project.bpm),
+      lengthBeats: secondsToBeats(dry + tail, project.bpm),
       offset: off,
       song: b.r.song,
       cut: sliceCut(project, arr, clip, s)!,
-      sound: combine(...b.patches, slicePatch(s), fades),
+      sound,
+      ...(tail ? { tail } : {}),
     })
   }
   return out
@@ -419,11 +424,31 @@ export function setSlices(clipId: Id, ids: Id[], fn: (x: ChopSlice) => Partial<C
   )
 }
 
+/**
+ * Change the effects of pieces the way the list shown (before) was changed (after). Each piece keeps
+ * effects that only it has: what was added, changed or deleted happens on all of them.
+ */
+export function setPieceFx(clipId: Id, ids: Id[], before: FxSlot[], after: FxSlot[], key?: string) {
+  const old = new Set(before.map((f) => f.id))
+  const now = new Map(after.map((f) => [f.id, f]))
+  setSlices(
+    clipId,
+    ids,
+    (x) => {
+      const own = x.fx ?? []
+      const same = own.length === before.length && own.every((f) => old.has(f.id))
+      const fx = same ? after : [...own.filter((f) => !old.has(f.id) || now.has(f.id)).map((f) => now.get(f.id) ?? f), ...after.filter((f) => !old.has(f.id))]
+      return { fx: fx.length ? fx : undefined }
+    },
+    key,
+  )
+}
+
 /** Two pieces can be joined when they sit back to back and continue each other in the source. */
 export function canJoin(a: Laid | undefined, b: Laid | undefined) {
   if (!a || !b) return false
   const same = !!a.reverse === !!b.reverse && (a.pitch ?? 0) === (b.pitch ?? 0) && (a.gain ?? 0) === (b.gain ?? 0) && Math.abs((a.stretch ?? 1) - (b.stretch ?? 1)) < 1e-3 && !!a.mute === !!b.mute
-  if (!same || Math.abs(a.at + a.dur - b.at) > 2e-3) return false
+  if (!same || JSON.stringify(a.fx ?? []) !== JSON.stringify(b.fx ?? []) || Math.abs(a.at + a.dur - b.at) > 2e-3) return false
   return a.reverse ? Math.abs(a.from - b.to) < 1e-3 : Math.abs(a.to - b.from) < 1e-3
 }
 /** Join a piece with the one right after it. Returns its id, or null when they can't be joined. */
