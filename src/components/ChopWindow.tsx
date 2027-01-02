@@ -989,7 +989,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const joinable = !!chosen && selected.length === 1 && canJoin(chosen, nextOf(chosen))
 
   return (
-    <Dialog label="Chop" className="chop-win" onClose={close} keys={keys} undo>
+    <Dialog label="Chop" className="chop-win" onClose={close} keys={keys} undo stay>
         <header className="chop-head">
           <CloseLight onClick={close} title={tip('Close', 'app.close')} />
           <span className="swatch" style={{ background: padColor }} aria-hidden="true" />

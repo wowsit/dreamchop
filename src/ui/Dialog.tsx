@@ -6,11 +6,11 @@ import { Button, CloseLight } from './parts'
 const FOCUS = 'button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 /**
- * The one dialog: a backdrop, Esc or a click beside it closes it, Tab stays inside, and the app's
+ * The one dialog: a backdrop, Esc or a click beside it closes it (not with `stay`), Tab stays inside, and the app's
  * own keys rest while it is open. Without a title it draws no header: Chop and the pad chooser
  * use it that way and keep their own look (`className`, `backdrop`).
  */
-export function Dialog({ label, title, tools, onClose, children, className = '', backdrop = '', keys, undo, focus = true }: {
+export function Dialog({ label, title, tools, onClose, children, className = '', backdrop = '', keys, undo, stay, focus = true }: {
   label: string
   title?: ReactNode
   tools?: ReactNode
@@ -22,6 +22,8 @@ export function Dialog({ label, title, tools, onClose, children, className = '',
   keys?: Handlers
   /** Undo and redo keep working. */
   undo?: boolean
+  /** A click beside it doesn't close it: for editors, where a slip of the mouse would throw work away. */
+  stay?: boolean
   /** Put the focus into the dialog when it opens. */
   focus?: boolean
 }) {
@@ -47,7 +49,7 @@ export function Dialog({ label, title, tools, onClose, children, className = '',
     }
   }
   return (
-    <div className={`backdrop ${backdrop}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`backdrop ${backdrop}`} onPointerDown={(e) => !stay && e.target === e.currentTarget && onClose()}>
       <div className={title ? `dialog ${className}` : className} role="dialog" aria-modal="true" aria-label={label} ref={box} tabIndex={-1} onKeyDown={tab}>
         {title && (
           <header className="dd-head dialog-head">

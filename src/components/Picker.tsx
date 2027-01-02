@@ -451,7 +451,7 @@ export function Picker() {
   const narrow = !!range && (range.end - range.start) * view.pps < 150
 
   return (
-    <Dialog label={`Choose a part for pad ${pad + 1}`} className="picker" onClose={close} undo keys={{ 'part.play': () => listen(), 'part.mark': markHere, 'part.keep': () => confirm() }}>
+    <Dialog label={`Choose a part for pad ${pad + 1}`} className="picker" onClose={close} undo stay keys={{ 'part.play': () => listen(), 'part.mark': markHere, 'part.keep': () => confirm() }}>
         <div className="picker-head">
           <span className="swatch" style={{ background: PAD_COLORS[pad] }} />
           <b className="picker-title">Pad {pad + 1}</b>
