@@ -67,7 +67,7 @@ export function newBass(chop: Bass['chop'], heard: Heard): Id {
     key: heard.key ?? 'C minor',
     color: SONG_COLORS[project.songs.length % SONG_COLORS.length],
     // Another pitch must not change its speed: it would run out of time.
-    sound: { repitch: false, gain: -2 },
+    sound: { repitch: false, gain: -6 },
     pads: Object.assign(emptyPads(), { 0: { start: 0, end: length, sound: {} } }),
     section: { start: 0, end: length },
     sectionCuts: [],
@@ -140,10 +140,11 @@ export function rekey(notes: BassNote[], from: BassKey, to: BassKey): BassNote[]
   if (by > 6) by -= 12
   return notes.map((n) => ({ ...n, pitch: intoRange(snapToScale(n.pitch + by, to.root, to.scale)) }))
 }
-/** Correct the key: the notes move with it, also the locked ones. */
+/** Correct the key: the chop still sounds the same, so only notes that don't fit the new key move, to the nearest one that does. */
 export function setKey(id: Id, key: string) {
   setBass(id, (b, song) => {
-    b.notes = oneVoice(rekey(b.notes, bassKey(song.key), bassKey(key)), b.length)
+    const to = bassKey(key)
+    b.notes = b.notes.map((n) => ({ ...n, pitch: intoRange(snapToScale(n.pitch, to.root, to.scale)) }))
     b.keySet = true
     song.key = key
   })

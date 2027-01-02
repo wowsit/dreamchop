@@ -82,6 +82,11 @@ describe('changing it', () => {
     setChop(id, { songId: 's', pad: 0 }, { ...heard, key: 'D minor' })
     expect(song().key).toBe('C# major')
   })
+  it('correcting to the relative key keeps every note: they are the same notes', () => {
+    const before = bass().notes
+    setKey(id, 'C major')
+    expect(bass().notes).toEqual(before)
+  })
   it('rekey takes the closest way', () => {
     expect(rekey([{ id: 'x', beat: 0, length: 1, pitch: 33, v: 1 }], bassKey('A minor'), bassKey('G minor'))[0].pitch).toBe(31)
   })

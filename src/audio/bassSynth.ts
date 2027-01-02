@@ -52,6 +52,9 @@ export function renderBass({ notes, length, sound, p }: Pick<Bass, 'notes' | 'le
   const lp = 1 - Math.exp((-TAU * Math.min(cut, sr * 0.4)) / sr)
   const hp = Math.exp((-TAU * 22) / sr)
 
+  // The strength of a string's partials.
+  const partials = Array.from({ length: 12 }, (_, m) => Math.sin((m + 1) * 0.62) * Math.pow(m + 1, -0.75) * 0.95)
+
   let at = -1
   let f = 0
   let f0 = 0
@@ -98,7 +101,7 @@ export function renderBass({ notes, length, sound, p }: Pick<Bass, 'notes' | 'le
       const v2 = s2 + g * v1
       s1 = 2 * v1 - s1
       s2 = 2 * v2 - s2
-      y = v2 * 1.05
+      y = v2 * 0.9
     } else {
       const sin = Math.sin(TAU * ph)
       const c2 = 2 * Math.cos(TAU * ph)
@@ -107,13 +110,15 @@ export function renderBass({ notes, length, sound, p }: Pick<Bass, 'notes' | 'le
         let a = 0
         let b = sin
         y = 0
-        for (let m = 1; m <= 12; m++) {
-          y += b * Math.sin(m * 0.62) * Math.pow(m, -0.75) * Math.exp(-t * (m - 1) * (x.slideIn ? 1.2 : 2.6 - 1.6 * tone))
+        const fall = Math.exp(-t * (x.slideIn ? 1.2 : 2.6 - 1.6 * tone))
+        let amp = 1
+        for (let m = 0; m < 12; m++) {
+          y += b * partials[m] * amp
+          amp *= fall
           const c = c2 * b - a
           a = b
           b = c
         }
-        y *= 0.95
       } else y = sin + sin * c2 * (sound === 'sub' ? 0.05 + tone * 0.25 : 0.06 + tone * 0.12)
       // The tick of the finger or the beater.
       if (!x.slideIn && t < 0.02 && sound !== 'sub') {
