@@ -15,6 +15,7 @@ export const WINDOWS: WinDef[] = [
   { id: 'pads', title: 'Pads', group: 'Play', bg: 'pads', icon: 'M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z' },
   { id: 'padset', title: 'Pad settings', group: 'Play', bg: 'surface', icon: 'M14 8A6 6 0 1 1 2 8A6 6 0 1 1 14 8ZM8 8l2.8-2.8' },
   { id: 'beat', title: 'Beat editor', group: 'Play', bg: 'surface', icon: 'M2 4h2M6 4h2M10 4h2M2 8h2M10 8h2M6 12h2M12 12h2' },
+  { id: 'bass', title: 'Bass', group: 'Play', bg: 'paper', icon: 'M2 5c2-4 4-4 6 0s4 4 6 0M4 12h8' },
   { id: 'playlist', title: 'Playlist', group: 'Arrange', bg: 'paper', icon: 'M2 4h7M5 8h9M2 12h6' },
   { id: 'mixer', title: 'Mixer', group: 'Arrange', bg: 'surface', icon: 'M4 2v12M8 2v12M12 2v12M2.5 10h3M6.5 5h3M10.5 8h3' },
   { id: 'automation', title: 'Automation', group: 'Arrange', bg: 'paper', icon: 'M2 12l4-6 3 3 5-6' },
@@ -278,6 +279,8 @@ type Deck = Layout & {
   /** Take a window out, to float at this place (px). */
   float: (id: string, at: Rect) => void
   setFloat: (id: string, at: Rect) => void
+  /** Open a window that needs room: large, above the others, until you put it into the layout. On phones it fills the screen. */
+  popOut: (id: string) => void
   front: (id: string) => void
   /** Put a floating window back into the layout. */
   dock: (id: string) => void
@@ -330,6 +333,15 @@ export const useDeck = create<Deck>((set, get) => ({
     set({ spots: without(spots, id), floats: [...floats, { id, ...at, before: spots }] })
   },
   setFloat: (id, at) => set({ floats: get().floats.map((f) => (f.id === id ? { ...f, ...at } : f)) }),
+  popOut: (id) => {
+    const { spots, floats, full } = get()
+    if (innerWidth <= 760) return set({ floats: isOpen({ spots, floats }, id) ? floats : [...floats, { id, x: 0, y: 0, w: innerWidth, h: innerHeight }], full: id })
+    if (full && full !== id) set({ full: null })
+    if (isOpen({ spots, floats }, id)) return get().front(id)
+    const w = Math.min(1120, innerWidth - 40)
+    const h = Math.min(700, innerHeight - 90)
+    set({ floats: [...floats, { id, w, h, x: Math.round((innerWidth - w) / 2), y: Math.round((innerHeight - h) / 2) + 20 }] })
+  },
   front: (id) => {
     const { floats } = get()
     const me = floats.find((f) => f.id === id)

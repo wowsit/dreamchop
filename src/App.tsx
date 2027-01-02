@@ -26,6 +26,7 @@ import './components/ChopWindow.css'
 import { Deck } from './components/Deck'
 import { CLIP_WIN, PIANO_WIN, isOpen, useDeck } from './ui/deck'
 import './components/PianoRoll.css'
+import './components/Bass.css'
 
 // Windows that aren't open at start load on demand (their CSS stays above, so styles and their order don't change).
 const loadPicker = () => import('./components/Picker')
@@ -33,6 +34,8 @@ const loadMixer = () => import('./components/Mixer')
 const loadAutomation = () => import('./components/Automation')
 const loadChop = () => import('./components/ChopWindow')
 const loadPiano = () => import('./components/PianoRoll')
+const loadBass = () => import('./components/Bass')
+const Bass = lazy(() => loadBass().then((m) => ({ default: m.Bass })))
 const Picker = lazy(() => loadPicker().then((m) => ({ default: m.Picker })))
 const Mixer = lazy(() => loadMixer().then((m) => ({ default: m.Mixer })))
 const Automation = lazy(() => loadAutomation().then((m) => ({ default: m.Automation })))
@@ -41,7 +44,7 @@ const PianoRoll = lazy(() => loadPiano().then((m) => ({ default: m.PianoRoll }))
 /** Fetch them once the app is idle, so opening one later is instant. */
 function preloadWindows() {
   const stretcher = () => import('signalsmith-stretch') // used by the first pad render
-  const go = () => [loadPicker, loadMixer, loadAutomation, loadChop, loadPiano, stretcher].forEach((f) => f().catch(() => {}))
+  const go = () => [loadPicker, loadMixer, loadAutomation, loadChop, loadPiano, loadBass, stretcher].forEach((f) => f().catch(() => {}))
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 })
   else setTimeout(go, 1500)
 }
@@ -112,7 +115,7 @@ export default function App() {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null
       if (e.button !== 0 || !t?.closest) return
-      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .dd-head, .dd-rs, .topdeck, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .piano-roll')) return
+      if (t.closest('.pad, button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], [draggable="true"], .dd-head, .dd-rs, .topdeck, .pl-scroll, .pattern, .picker, .inspector, .take-editor, .fx-rack, .piano-roll, .bass')) return
       stopAllPads()
       backgroundPause()
     }
@@ -181,6 +184,12 @@ export default function App() {
         return hasBank ? <section className="panel padset-win">{kitOpen ? <KitInspector /> : <PadInspector />}</section> : null
       case 'beat':
         return hasBank ? <TakeEditor /> : null
+      case 'bass':
+        return (
+          <Suspense fallback={null}>
+            <Bass />
+          </Suspense>
+        )
       case 'playlist':
         return <Playlist />
       case 'mixer':

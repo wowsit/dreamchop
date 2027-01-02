@@ -1,0 +1,63 @@
+/* The Bass window. One column: what it plays to, the chop with the notes below it, the sound and the plugins. */
+.dd-body > .bass { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 0; background: var(--paper); user-select: none; }
+.dd-body > .bass.empty { display: grid; place-items: center; }
+.bass-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: none; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.bass-bar label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t); font-weight: 500; }
+.bass-bar .dropdown { max-width: 150px; }
+.bass-hear { display: inline-flex; gap: 4px; }
+
+/* ---------- chop, locks, kicks, notes ---------- */
+.bass-roll { flex: 1 1 0; min-height: 190px; overflow: auto; overscroll-behavior: contain; }
+.bass-inner { position: relative; }
+.bass-top { position: sticky; top: 0; z-index: 4; background: var(--surface); border-bottom: 1.5px solid var(--ink); }
+.bass-line { display: flex; height: 18px; border-top: 1px solid var(--line); }
+.bass-line.wave { height: 46px; border-top: 0; }
+.bass-name, .bass-keys { position: sticky; left: 0; z-index: 3; flex: none; width: 52px; box-sizing: border-box; background: var(--surface); border-right: 1px solid var(--line-strong); }
+.bass-name { display: grid; align-items: center; padding-left: 8px; font-size: var(--t-small); font-weight: 700; color: var(--ink-2); }
+.bass-wave { position: relative; flex: none; overflow: hidden; background: var(--tint); }
+.bass-wave canvas { display: block; }
+.bass-wave i { position: absolute; top: 2px; padding: 0 4px; margin-left: 2px; border-radius: var(--r-clip); background: var(--accent); font: 700 var(--t-tiny)/14px var(--font); color: var(--paper); }
+.bass-locks { display: flex; flex: none; touch-action: none; }
+.bass-locks button { flex: 1 1 0; display: grid; place-items: center; min-width: 0; padding: 0; border: 0; border-left: 1px solid var(--grid-beat); background: var(--paper); color: var(--paper); }
+.bass-locks button:nth-child(4n + 1) { border-left-color: var(--grid-bar); }
+.bass-locks button:hover { background: var(--tint); }
+.bass-locks button.on { background: var(--accent); }
+.bass-kicks { position: relative; flex: none; background-color: var(--paper); cursor: pointer; }
+.bass-kicks i { position: absolute; top: 3px; width: 11px; height: 11px; box-sizing: border-box; margin-left: 1px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--hot); }
+.bass-notes { display: flex; }
+.bass-keys button { display: block; width: 100%; padding: 0 5px 0 0; border: 0; border-bottom: 1px solid var(--grid-beat); background: var(--white); font: 700 var(--t-tiny)/12px var(--font); color: var(--ink-2); text-align: right; }
+.bass-keys button.black { background: linear-gradient(90deg, var(--ink) 55%, var(--white) 55%); }
+.bass-keys button.out { opacity: 0.45; }
+.bass-keys button.root { color: var(--ink); }
+.bass-grid { position: relative; flex: none; background: var(--white); cursor: crosshair; touch-action: none; }
+.bass-grid > i { position: absolute; pointer-events: none; }
+.bass-grid .row { left: 0; right: 0; box-sizing: border-box; border-bottom: 1px solid var(--grid-fine); }
+.bass-grid .row.out { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.bass-grid .row.root { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.bass-grid .lines { inset: 0; }
+.bass-grid .kick { top: 0; bottom: 0; background: color-mix(in srgb, var(--hot) 55%, transparent); }
+.bass-grid .locked { top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 20%, transparent) 0 3px, transparent 3px 9px); }
+.bass-grid .slides { position: absolute; inset: 0; z-index: 2; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.bass-grid .note {
+  position: absolute; z-index: 1; box-sizing: border-box; overflow: hidden; border: 1.5px solid var(--ink); border-radius: var(--r-clip);
+  background: color-mix(in srgb, var(--light-close) calc(var(--v) * 100%), var(--white)); cursor: grab;
+}
+.bass-grid .note::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.bass-grid .note span { display: block; padding-left: 3px; font: 700 var(--t-tiny)/9px var(--font); color: var(--ink); pointer-events: none; }
+.bass-grid .note.sel { background: var(--accent); }
+.bass-grid .note.sel span { color: var(--paper); }
+.bass-grid .note.fresh { background: var(--sun); box-shadow: 0 0 0 2px var(--accent); }
+.bass-grid .head { position: absolute; top: 0; bottom: 0; left: 0; z-index: 3; display: none; width: 2px; background: var(--live); box-shadow: 0 0 0 1px var(--ink); pointer-events: none; }
+
+/* ---------- sound and plugins ---------- */
+.bass-foot { display: flex; flex-wrap: wrap; gap: 8px; flex: none; padding: 8px; border-top: 1.5px solid var(--ink); background: var(--surface); }
+.bass-card { flex: 1 1 auto; display: grid; align-content: space-between; justify-items: center; gap: 6px; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: var(--r-card); background: var(--paper); }
+.bass-card h3 { margin: 0; font-size: var(--t); line-height: 24px; font-weight: 700; }
+.bass-card > div:last-child { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; min-height: 72px; }
+
+/* Small windows and phones: the window itself scrolls. */
+@container (max-height: 460px) { .dd-body > .bass { height: auto; } }
+@media (max-width: 760px) {
+  .dd-body > .bass { height: auto; }
+  .bass-roll { flex: none; height: 300px; }
+}
