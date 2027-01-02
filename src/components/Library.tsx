@@ -13,6 +13,7 @@ import { importSong } from '../audio/load'
 import { stepText, useStemJob } from '../platform/stems'
 import { StemDialog } from './StemDialog'
 import { semitonesBetween } from '../audio/key'
+import { licenseHint } from '../platform/finder'
 import { NOTE_NAMES } from '../project/notes'
 import './Library.css'
 import { recall, remember } from '../project/remember'
@@ -384,6 +385,17 @@ function SongMenu({
             onClick={onStems}
           >
             {song.stem ? 'Clean up stem' : 'Split into stems'}
+          </MenuItem>
+        )}
+        {song.from && (
+          <MenuItem
+            title={[song.from.by, song.from.license && `${song.from.license}: ${licenseHint(song.from.license)}`].filter(Boolean).join(' · ') || song.from.url}
+            onClick={() => {
+              onClose()
+              window.open(song.from!.url, '_blank', 'noopener')
+            }}
+          >
+            Where it's from
           </MenuItem>
         )}
         <MenuItem

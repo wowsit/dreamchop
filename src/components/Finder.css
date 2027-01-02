@@ -1,0 +1,25 @@
+/* Search for songs and drum packs: in the Library window and on the start screen. */
+.lib-tabs { padding: 8px 8px 0; }
+.finder { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.library-win > .finder { flex: 1; min-height: 0; padding: 8px; }
+.import-box > .finder { padding-top: 12px; border-top: 1px solid var(--line); }
+.finder-bar, .finder-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
+.finder-ideas { gap: 2px; }
+.finder-form { display: flex; gap: 6px; }
+.finder-form .field { flex: 1; min-width: 0; height: var(--h); box-sizing: border-box; padding: 0 8px; border-radius: var(--r-control); font-size: var(--t); }
+.finder-form .dropdown { max-width: 45%; }
+.finder-note { margin: 0; font-size: var(--t); color: var(--ink-2); }
+.finder-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.import-box .finder-list { max-height: 300px; overflow-y: auto; }
+.finder-row { position: relative; display: flex; align-items: center; gap: 7px; flex: none; min-height: 32px; padding: 2px 4px; border-radius: var(--r-clip); }
+.finder-row:nth-child(even) { background: var(--paper); }
+.finder-row:hover { background: var(--tint); }
+.finder-head { position: relative; display: flex; align-items: center; gap: 7px; padding-bottom: 3px; }
+.finder-main { flex: 1; min-width: 0; display: grid; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: none; }
+.finder-title, .finder-by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finder-title { font-size: var(--t); font-weight: 700; }
+.finder-by { font-size: var(--t-tiny); color: var(--ink-2); }
+.finder-len, .finder-license { flex: none; font-size: var(--t-tiny); font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.finder-license { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: var(--r-clip); }
+
+@media (max-width: 760px) { .finder-form .field { font-size: 16px; } }

@@ -1,5 +1,5 @@
 import { openSong } from './open'
-import { KIT_ID, SONG_COLORS, emptyPads, useStore, type Cut, type Id } from '../store'
+import { KIT_ID, SONG_COLORS, emptyPads, useStore, type Cut, type Id, type Song } from '../store'
 import { wavBlob } from '../audio/render'
 import { roleOfName } from './drums'
 import { ROLES } from './drumPresets'
@@ -77,7 +77,7 @@ export async function droppedFiles(dt: DataTransfer): Promise<File[]> {
 }
 
 /** Decodes the sounds, puts them one after another and makes the kit. Returns its id. */
-export async function importDrumKit(files: File[], name?: string): Promise<Id | null> {
+export async function importDrumKit(files: File[], name?: string, from?: Song['from']): Promise<Id | null> {
   const named = await collect(files)
   if (!named.length) throw new Error('No sounds found (use wav, mp3, ogg or flac files, or a zip of them).')
   const ctx = new OfflineAudioContext(2, 1, SR)
@@ -143,6 +143,7 @@ export async function importDrumKit(files: File[], name?: string): Promise<Id | 
       section: { start: 0, end: out.duration },
       sectionCuts: [],
       sounds,
+      ...(from ? { from } : {}),
     })
   })
   useStore.setState((s) => ({ media: { ...s.media, [id]: { blob: wavBlob(out), buffer: out } } }))

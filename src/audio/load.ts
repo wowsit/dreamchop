@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { useStore } from '../store'
+import { useStore, type Song } from '../store'
 import { suggestZone } from './onsets'
 
 export async function decode(blob: Blob): Promise<AudioBuffer> {
@@ -23,7 +23,7 @@ async function detectBpm(buffer: AudioBuffer): Promise<number | null> {
 }
 
 /** Decode any audio/video file the browser understands and add it as a new song. */
-export async function importSong(blob: Blob, name: string) {
+export async function importSong(blob: Blob, name: string, from?: Song['from']) {
   const st = useStore.getState()
   st.set({ busy: 'Reading the song…', error: null })
   try {
@@ -39,7 +39,7 @@ export async function importSong(blob: Blob, name: string) {
       while (exact < 70) exact *= 2
       if (Math.abs(exact - bpm) / bpm < 0.04) bpm = exact
     }
-    const id = st.addSong({ blob, buffer }, name, bpm, zone)
+    const id = st.addSong({ blob, buffer }, name, bpm, zone, from)
     // Key detection runs after, so the song shows up right away.
     // Off the main thread, so the app keeps responding meanwhile.
     import('./keyAsync').then(async ({ detectKeyAsync }) => {

@@ -4,6 +4,9 @@ A simple sampler for chopping up songs, for people with little or no music backg
 Paste song links (or drop files) → press a pad and pick its part of the song → drag pads into
 the playlist to build your own track → export it as WAV or MP3.
 
+- Find songs and drum packs inside the app (start screen, or Library → Find): music that may be sampled
+  from the Internet Archive, without a key, also in the web version. YouTube and SoundCloud search need
+  the stems server (`docker compose -f stems/docker-compose.yml up -d --build`).
 - Several songs in one project, each with its own pads. Key and tempo are detected, and a song can be
   shifted to match another song's key.
 - Sound changes on three levels: the whole song, one pad, or one clip in the playlist.

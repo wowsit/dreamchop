@@ -4,9 +4,11 @@ DreamChop stem separation server (local use only).
 POST /jobs            multipart "file"  -> {"id": "..."}
 GET  /jobs/{id}                         -> {"status": "queued|working|done|error", "stems": [...], "error": "..."}
 GET  /jobs/{id}/{stem}.wav              -> the stem audio (drums, bass, other, vocals)
+GET  /search?site=youtube|soundcloud&q=... -> [{"url", "title", "by", "length"}] (yt-dlp, nothing is downloaded)
 GET  /download?url=...                  -> the link's audio as MP3 (yt-dlp; the app's backup when Cobalt fails)
 """
 import asyncio
+import json
 import os
 import shutil
 import subprocess
@@ -86,6 +88,32 @@ def stem(job_id: str, stem: str):
     if not path:
         raise HTTPException(404, "not ready")
     return FileResponse(path, media_type="audio/wav")
+
+
+SEARCH = {"youtube": "ytsearch", "soundcloud": "scsearch"}
+
+
+@app.get("/search")
+def search(q: str, site: str = "youtube"):
+    """Songs on YouTube or SoundCloud: only the list, nothing is downloaded."""
+    q = " ".join(q.split())
+    if site not in SEARCH or not q or len(q) > 200:
+        raise HTTPException(400, "That search doesn't look right.")
+    cmd = ["python", "-m", "yt_dlp", "--flat-playlist", "--no-warnings", "-q", "-J", "--", f"{SEARCH[site]}25:{q}"]
+    try:
+        p = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=45)
+        entries = [e for e in (json.loads(p.stdout) or {}).get("entries") or [] if e]
+    except (subprocess.TimeoutExpired, ValueError):
+        raise HTTPException(502, "The search didn't answer.") from None
+    if p.returncode != 0 and not entries:
+        raise HTTPException(502, "The search didn't answer.")
+    out = []
+    for e in entries:
+        url = e.get("webpage_url") or e.get("url") or ""
+        # No live streams and channels: only things with a length.
+        if url.startswith("https://") and e.get("title") and e.get("duration"):
+            out.append({"url": url, "title": e["title"], "by": e.get("channel") or e.get("uploader") or "", "length": e["duration"]})
+    return out
 
 
 @app.get("/download")
