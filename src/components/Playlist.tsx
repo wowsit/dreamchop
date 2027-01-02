@@ -21,7 +21,7 @@ import { ValueControl } from '../ui/ValueControl'
 import { Icon } from '../ui/icons'
 import { db } from '../ui/format'
 import { tip } from '../ui/actions'
-import { drag, PAD_MIME, PATTERN_MIME } from '../ui/drag'
+import { carried, drag, PAD_MIME, PATTERN_MIME } from '../ui/drag'
 import { useWheelZoom } from '../ui/zoom'
 import { clamp } from '../project/util'
 import { renderMix, withBusy } from '../audio/exportMix'
@@ -288,7 +288,36 @@ export function Playlist() {
   }
 
   // ---------- dropping pads in ----------
+  // What is dragged in, shown as the clip it will be: its real length, where it lands.
+  const [ghost, setGhost] = useState<Clip | null>(null)
+  useEffect(() => {
+    const end = () => setGhost(null)
+    window.addEventListener('dragend', end)
+    return () => window.removeEventListener('dragend', end)
+  }, [])
+  function onDragOver(e: React.DragEvent) {
+    if (!e.dataTransfer.types.includes(PAD_MIME) && !e.dataTransfer.types.includes(PATTERN_MIME)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    const s = useStore.getState()
+    const a = currentArrangement(s)
+    const { beat, ti } = at(e.clientX, e.clientY)
+    const trackId = a.tracks[clamp(ti, 0, a.tracks.length - 1)].id
+    const start = pl.snap(beat)
+    if (ghost && ghost.start === start && ghost.trackId === trackId) return
+    const clip = { id: 'ghost', trackId, start, offset: 0, soundRef: 'ghost' }
+    if (carried.mime === PATTERN_MIME) {
+      const p = s.project.patterns.find((x) => x.id === carried.data)
+      if (p) setGhost({ ...clip, songId: p.bank, pad: 0, patternId: p.id, length: p.length })
+    } else if (carried.mime === PAD_MIME) {
+      const { songId, pad } = JSON.parse(carried.data) as { songId: Id; pad: number }
+      const r = resolvePad(s.project, songId, pad)
+      if (r) setGhost({ ...clip, songId, pad, length: Math.max(0.0625, secondsToBeats(padSeconds(r, s.project.bpm), s.project.bpm)) })
+    }
+  }
+  const padSeconds = (r: NonNullable<ReturnType<typeof resolvePad>>, bpm: number) => soundSeconds(r.cut.end - r.cut.start, combine(...r.patches), r.song.bpm, bpm)
   function onDrop(e: React.DragEvent) {
+    setGhost(null)
     const s = useStore.getState()
     const { beat, ti } = at(e.clientX, e.clientY)
     const a = currentArrangement(s)
@@ -305,8 +334,7 @@ export function Playlist() {
     const { songId, pad } = JSON.parse(raw) as { songId: Id; pad: number }
     const r = resolvePad(s.project, songId, pad)
     if (!r) return
-    const secs = soundSeconds(r.cut.end - r.cut.start, combine(...r.patches), r.song.bpm, s.project.bpm)
-    pl.addClip(songId, pad, track.id, pl.snap(beat), secs)
+    pl.addClip(songId, pad, track.id, pl.snap(beat), padSeconds(r, s.project.bpm))
   }
 
   // ---------- dragging near the left/right edge scrolls the playlist along ----------
@@ -374,7 +402,8 @@ export function Playlist() {
     }
     const el = e.currentTarget as HTMLElement
     const rect = el.getBoundingClientRect()
-    const edge = e.clientX - rect.left < 7 ? 'left' : rect.right - e.clientX < 7 ? 'right' : null
+    const grip = Math.min(7, rect.width / 6) // short clips: most of it moves the clip (as in Playlist.css)
+    const edge = e.clientX - rect.left < grip ? 'left' : rect.right - e.clientX < grip ? 'right' : null
     const s = useStore.getState()
     let sel = s.selectedClips
     if (e.ctrlKey || e.metaKey || e.shiftKey) sel = sel.includes(clip.id) ? sel.filter((x) => x !== clip.id) : [...sel, clip.id]
@@ -620,12 +649,8 @@ export function Playlist() {
               style={{ width, height: arr.tracks.length * TRACK_H }}
               onPointerDown={onLanesDown}
               onContextMenu={onLanesMenu}
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes(PAD_MIME) || e.dataTransfer.types.includes(PATTERN_MIME)) {
-                  e.preventDefault()
-                  e.dataTransfer.dropEffect = 'copy'
-                }
-              }}
+              onDragOver={onDragOver}
+              onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setGhost(null)}
               onDrop={onDrop}
               title={arr.clips.length ? undefined : 'Drop pads here'}
             >
@@ -656,6 +681,11 @@ export function Playlist() {
                   />
                 )
               })}
+              {ghost && (
+                <div className="pl-ghost">
+                  <ClipView clip={ghost} ppb={ppb} top={arr.tracks.findIndex((t) => t.id === ghost.trackId) * TRACK_H} selected onPointerDown={() => {}} onContextMenu={() => {}} renaming={false} onRenameDone={() => {}} />
+                </div>
+              )}
               {arr.markers.map((m) => (
                 <div key={m.id} className="pl-marker-line" style={{ left: m.beat * ppb }} />
               ))}
@@ -1026,8 +1056,13 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
           {fadeOutPx > 0.5 && <polygon points={`${w},0 ${w - fadeOutPx},0 ${w},${H}`} />}
         </svg>
       )}
-      <div className="pl-fade-handle in" style={{ left: Math.min(fadeInPx, Math.max(0, w - 24)) }} onPointerDown={(e) => onFadeDown(e, 'in')} title="Drag to fade in" />
-      <div className="pl-fade-handle out" style={{ right: Math.min(fadeOutPx, Math.max(0, w - 24)) }} onPointerDown={(e) => onFadeDown(e, 'out')} title="Drag to fade out" />
+      {/* On a short clip they would leave nothing to grab it by. */}
+      {w >= 40 && (
+        <>
+          <div className="pl-fade-handle in" style={{ left: Math.min(fadeInPx, Math.max(0, w - 24)) }} onPointerDown={(e) => onFadeDown(e, 'in')} title="Drag to fade in" />
+          <div className="pl-fade-handle out" style={{ right: Math.min(fadeOutPx, Math.max(0, w - 24)) }} onPointerDown={(e) => onFadeDown(e, 'out')} title="Drag to fade out" />
+        </>
+      )}
       {label && <span className="pl-clip-label">{label}</span>}
     </div>
   )

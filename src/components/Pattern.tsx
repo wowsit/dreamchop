@@ -11,7 +11,7 @@ import { BPB } from '../project/util'
 import { RecordControls } from './Record'
 import { resolvePad } from '../project/sound'
 import './Pattern.css'
-import { PATTERN_MIME } from '../ui/drag'
+import { carry, PATTERN_MIME } from '../ui/drag'
 
 /** Under the pads: record what you play as takes you drag into the playlist. The beat grid is extra. */
 export function PatternStrip() {
@@ -56,8 +56,7 @@ export function PatternStrip() {
               style={{ '--c': x.color } as React.CSSProperties}
               draggable
               onDragStart={(e) => {
-                e.dataTransfer.setData(PATTERN_MIME, x.id)
-                e.dataTransfer.effectAllowed = 'copy'
+                carry(e, PATTERN_MIME, x.id, x.name, x.color)
               }}
               onClick={() => set(x.piano ? { patternId: x.id, piano: x.id } : { patternId: x.id, takeEditor: true })}
               onKeyDown={(e) => {

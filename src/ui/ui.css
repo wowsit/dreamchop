@@ -87,6 +87,7 @@ button:disabled { cursor: default; opacity: 0.4; }
 .menu-box > .swatches { padding: 6px 10px; }
 
 /* ---------- dialog ---------- */
+.drag-chip { position: fixed; top: -100px; left: 0; max-width: 200px; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1.5px solid var(--ink); border-radius: var(--r-control); color: var(--ink); font-size: var(--t); font-weight: 700; }
 .backdrop { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: 16px; background: var(--dim); animation: ui-fade 120ms ease-out; }
 .backdrop.top { z-index: var(--z-ask); }
 @keyframes ui-fade { from { opacity: 0; } }

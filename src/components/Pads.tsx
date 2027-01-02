@@ -10,7 +10,7 @@ import { hit, onHit, padKey, release } from '../audio/engine'
 import { bankPads, resolvePad } from '../project/sound'
 import { exportPad } from '../audio/exportMix'
 import { Button } from '../ui/parts'
-import { drag, PAD_MIME, SOUND_MIME } from '../ui/drag'
+import { carry, drag, PAD_MIME, SOUND_MIME } from '../ui/drag'
 import { SoundEditor } from './SoundEditor'
 import { SoundHeader } from './SoundHeader'
 import { WinTools } from './Deck'
@@ -147,8 +147,7 @@ export function Pads() {
               onKeyUp={(e) => (e.key === 'Enter' || e.key === ' ') && releasePad(i)}
               onDragStart={(e) => {
                 // Drag a pad onto the playlist to place it.
-                e.dataTransfer.setData(PAD_MIME, JSON.stringify({ songId: bank, pad: i }))
-                e.dataTransfer.effectAllowed = 'copy'
+                carry(e, PAD_MIME, JSON.stringify({ songId: bank, pad: i }), cut?.name ?? `Pad ${i + 1}`, PAD_COLORS[i])
               }}
               onPointerDown={(e) => e.button === 0 && (has || pick) && pressPad(i)}
               onPointerUp={() => releasePad(i)}

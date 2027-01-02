@@ -79,12 +79,14 @@
   position: absolute; box-sizing: border-box; overflow: hidden; border-radius: var(--r-clip); background: var(--c);
   border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); cursor: grab; user-select: none; touch-action: none;
 }
-.pl-clip::before, .pl-clip::after { content: ''; position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.pl-clip::before, .pl-clip::after { content: ''; position: absolute; top: 0; bottom: 0; width: min(7px, 16.67%); cursor: ew-resize; }
 .pl-clip::before { left: 0; }
 .pl-clip::after { right: 0; }
 .pl-clip.sel { border: 2px solid var(--ink); box-shadow: 0 0 0 1px var(--paper) inset; }
 .pl-clip.missing { background: repeating-linear-gradient(45deg, var(--grid-beat) 0 6px, var(--grid-fine) 6px 12px); }
 .pl-clip-name { display: flex; gap: 6px; align-items: center; padding: 0 6px; background: color-mix(in srgb, var(--c), var(--ink) 22%); color: var(--ink); font-size: var(--t-small); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 16px; }
+/* Dragged in from the pads: the clip as it will be. */
+.pl-ghost { pointer-events: none; opacity: 0.75; }
 /* Take clips (beat patterns): white body, the pattern's color on the name strip, colored note bars. */
 .pl-clip.take { background: var(--paper); }
 .pl-clip.take .pl-clip-name { background: var(--c); }
