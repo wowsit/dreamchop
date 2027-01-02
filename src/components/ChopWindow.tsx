@@ -47,7 +47,7 @@ import { Button, CloseLight, Dropdown, Swatches } from '../ui/parts'
 import { Menu, MenuItem, MenuLine } from '../ui/Menu'
 import { FxRack } from './FxRack'
 import { Icon, PlayIcon, StopIcon } from '../ui/icons'
-import { barsOrBeats, beats, semis, signed } from '../ui/format'
+import { barsAndBeats, barsOrBeats, clock, semis, signed } from '../ui/format'
 import { tip, type ActionId } from '../ui/actions'
 import { clamp } from '../project/util'
 import './ChopWindow.css'
@@ -116,8 +116,9 @@ const LENGTHS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16
 const longer = (n: number) => LENGTHS.find((x) => x > n + 1e-3)
 const shorter = (n: number) => [...LENGTHS].reverse().find((x) => x < n - 1e-3)
 
-/** Beat label like 1, 1.2, 2.3 (bar.beat), with num beats in a bar. */
-const beatLabel = (k: number, num: number) => (k % num === 0 ? String(k / num + 1) : `${Math.floor(k / num) + 1}.${(k % num) + 1}`)
+/** Seconds between two numbers on the sound's ruler. */
+const TICKS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
+const seconds = (t: number) => `${t.toFixed(2)} s`
 
 function ChopEditor({ clipId }: { clipId: Id }) {
   const project = useStore((s) => s.project)
@@ -262,27 +263,24 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     g.setTransform(dpr, 0, 0, dpr, -vx0 * dpr, 0)
     g.clearRect(vx0, 0, sndWidth, SH)
     const sr = audio.sampleRate
-    // ruler (beats of the sound as it plays)
+    // ruler (seconds: the sound itself isn't on the beat)
     g.fillStyle = C.background
     g.beginPath()
     g.roundRect(vx0, 0, sndWidth, SRH + SWH, 8)
     g.fill()
-    const bpx = (spb / lf0) * spx * unit // pixels per beat
-    g.font = `700 11px ${FONT}`
-    const fine = bpx >= 160 ? 0.0625 : bpx >= 80 ? 0.25 : 0
-    for (let k = Math.max(0, Math.floor(vx0 / bpx) - 1); k * bpx < vx1; k++) {
-      const x = Math.round(k * bpx) + 0.5
-      if (fine) {
-        g.fillStyle = C.fine
-        for (let q = fine; q < 1 - 1e-6; q += fine) g.fillRect(Math.round((k + q) * bpx), SRH, 1, SWH)
-      }
-      if (bpx < 6 && k % num) continue
-      g.fillStyle = k % num === 0 ? C.bar : C.beat
-      g.fillRect(x - 0.5, 4, 1, SRH - 4)
-      if (bpx > 34 || (k % num === 0 && bpx * num > 30)) {
-        g.fillStyle = C.ink
-        g.fillText(beatLabel(k, num), x + 4, 14)
-      }
+    const px = spx / lf0 // pixels per second as it plays
+    const step = TICKS.find((t) => t * px >= 56) ?? TICKS[TICKS.length - 1]
+    g.font = `600 11px ${FONT}`
+    for (let k = Math.max(0, Math.floor(vx0 / (step * px)) - 1); k * step * px < vx1; k++) {
+      const x = Math.round(k * step * px)
+      const mid = Math.round((k + 0.5) * step * px)
+      g.fillStyle = C.fine
+      g.fillRect(x, SRH, 1, SWH)
+      g.fillStyle = C.bar
+      g.fillRect(x, 4, 1, SRH - 4)
+      g.fillRect(mid, SRH - 6, 1, 6)
+      g.fillStyle = C.ink
+      g.fillText(clock(k * step, step), x + 4, 14)
     }
     g.fillStyle = C.lane
     g.fillRect(vx0, SRH, sndWidth, 1)
@@ -313,7 +311,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       g.lineWidth = 1
       g.strokeRect(x0 + 0.5, by + 0.5, Math.max(1, x1 - x0 - 1), 5)
     }
-  }, [audio, src, wave, sndWidth, sndX, spx, pick, byTime, lf0, spb, padColor, num, unit])
+  }, [audio, src, wave, sndWidth, sndX, spx, pick, byTime, lf0, padColor])
 
   // ---------- drawing: pieces ----------
   useEffect(() => {
@@ -336,24 +334,41 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     g.fillRect(vx0, 0, vw, RH)
     g.fillStyle = C.lane
     g.fillRect(vx0, RH, vw, PH)
-    g.font = `700 11px ${FONT}`
+    // A bar starts with a strong line and a big number, its beats have small ones. Between two beats: the middle, then quarters.
     const upx = ppb * unit
-    const fine = upx >= 40 ? 0.25 : upx >= 20 ? 0.5 : 0
+    const every = [1, 2, 4, 8, 16, 32, 64, 128].find((n) => n * num * upx >= 36) ?? 256 // bars from number to number
     for (let k = Math.max(0, Math.floor(vx0 / upx) - 1); k <= Math.ceil(vx1 / upx); k++) {
-      const x = Math.round(k * upx) + 0.5
+      const x = Math.round(k * upx)
       const first = k % num === 0
-      if (fine) {
+      if (upx >= 24) {
+        const mid = Math.round((k + 0.5) * upx)
+        g.fillStyle = C.bar
+        g.fillRect(mid, RH - 5, 1, 5)
+        g.fillStyle = C.beat
+        g.globalAlpha = 0.6
+        g.fillRect(mid, RH, 1, PH)
+        g.globalAlpha = 1
+      }
+      if (upx >= 64) {
         g.fillStyle = C.fine
-        for (let q = fine; q < 1 - 1e-6; q += fine) g.fillRect(Math.round((k + q) * upx), RH, 1, PH)
+        for (const q of [0.25, 0.75]) g.fillRect(Math.round((k + q) * upx), RH, 1, PH)
       }
       if (!first && upx < 8) continue
+      if (first && num * upx < 8 && (k / num) % every) continue
       g.fillStyle = first ? C.bar : C.beat
-      g.fillRect(x - 0.5, RH, 1, PH)
-      g.fillStyle = C.bar
-      g.fillRect(x - 0.5, 4, 1, RH - 4)
-      if (upx > 34 || (first && upx * num > 30)) {
+      g.fillRect(first ? x - 1 : x, RH, first ? 2 : 1, PH)
+      g.fillStyle = first ? C.ink : C.bar
+      g.fillRect(first ? x - 1 : x, first ? 3 : 11, first ? 2 : 1, RH - (first ? 3 : 11))
+      if (first && (k / num) % every === 0) {
+        g.font = `800 14px ${FONT}`
         g.fillStyle = C.ink
-        g.fillText(beatLabel(k, num), x + 4, 15)
+        g.fillText(String(k / num + 1), x + 5, 16)
+      } else if (!first && upx >= 26) {
+        g.font = `600 9px ${FONT}`
+        g.globalAlpha = 0.65
+        g.fillStyle = C.ink
+        g.fillText(String((k % num) + 1), x + 4, 17)
+        g.globalAlpha = 1
       }
     }
     g.fillStyle = C.beat
@@ -376,6 +391,20 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       g.fillRect(x0, y0, w, h)
       g.fillStyle = isNow ? C.live : on ? C.ink : strip
       g.fillRect(x0, y0, w, STRIP)
+      // the grid goes on through the piece, behind its wave
+      g.fillStyle = C.ink
+      for (let k = Math.floor(Math.max(x0, vx0) / upx); k * upx < Math.min(x0 + w, vx1); k++) {
+        const first = k % num === 0
+        if (first ? num * upx >= 8 : upx >= 8) {
+          g.globalAlpha = first ? 0.4 : 0.2
+          g.fillRect(Math.round(k * upx) - (first ? 1 : 0), y0 + STRIP, first ? 2 : 1, h - STRIP)
+        }
+        if (upx >= 24) {
+          g.globalAlpha = 0.1
+          g.fillRect(Math.round((k + 0.5) * upx), y0 + STRIP, 1, h - STRIP)
+        }
+      }
+      g.globalAlpha = 1
       // filled, mirrored wave: source runs from→to, or to→from when reversed
       const mid = y0 + STRIP + (h - STRIP) / 2
       const amp = (h - STRIP) / 2 - 5
@@ -1013,7 +1042,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   if (!clip) return null
   const has = selected.length > 0
   const pitchV = chosen?.pitch ?? 0
-  const pickBeats = pick ? ((pick.b - pick.a) * lf0) / spb : src ? (src.len * lf0) / spb : 0
+  const pickSeconds = (pick ? pick.b - pick.a : srcLen) * lf0
   const allMute = has && selected.every((x) => x.mute)
   const allRev = has && selected.every((x) => x.reverse)
   const inTime = byTime.filter((x) => sel.includes(x.id))
@@ -1043,7 +1072,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             <span>Sound</span>
             <span className="spacer" />
             <span className="chop-lcdtext" title={pick ? 'Picked part' : 'Whole sound'}>
-              {beats(pickBeats)}
+              {seconds(pickSeconds)}
             </span>
             <Button onClick={act.mark} title={tip('Add a marker where it plays. Or double-click the wave', 'chop.mark')}>
               Marker
@@ -1064,7 +1093,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
               {pick && (
                 <>
                   <div className="chop-pick" style={{ left: pick.a * spx, width: (pick.b - pick.a) * spx, top: SRH, height: SWH }} />
-                  <PartGrips x0={pick.a * spx} x1={pick.b * spx} top={SRH} bottom={SBH} width={Math.max(sndWidth, srcLen * spx)} label={(edge) => beats((pick[edge === 'start' ? 'a' : 'b'] * lf0) / spb)} onStep={stepPick} />
+                  <PartGrips x0={pick.a * spx} x1={pick.b * spx} top={SRH} bottom={SBH} width={Math.max(sndWidth, srcLen * spx)} label={(edge) => seconds(pick[edge === 'start' ? 'a' : 'b'] * lf0)} onStep={stepPick} />
                 </>
               )}
               {rp && allMarks && (
@@ -1206,7 +1235,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
               </div>
               <div>
                 <small>Length</small>
-                <span>{beats(endBeats)}</span>
+                <span>{barsAndBeats(endBeats, bar)}</span>
               </div>
             </div>
             <span className="spacer" />

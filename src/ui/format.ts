@@ -15,5 +15,18 @@ export const hz = (v: number) => (v >= 1000 ? `${+(v / 1000).toFixed(v >= 10000 
 const count = (n: number, one: string) => `${+n.toFixed(2)} ${one}${Math.abs(n - 1) < 0.01 ? '' : 's'}`
 export const beats = (n: number) => count(n, 'beat')
 export const bars = (n: number) => count(n, 'bar')
+/** "5 bars", "4 bars + 1.5 beats", "3 beats". bar: how many beats a bar has. */
+export const barsAndBeats = (n: number, bar = 4) => {
+  const whole = Math.floor((n + 0.005) / bar)
+  const rest = n - whole * bar
+  return !whole ? beats(n) : rest < 0.01 ? bars(whole) : `${bars(whole)} + ${beats(rest)}`
+}
+/** A place on a ruler in seconds: "0.5", "12", "1:05". step: from one number to the next. */
+export const clock = (t: number, step = 1) => {
+  const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2
+  const m = Math.floor((t + 1e-6) / 60)
+  const s = Math.max(0, t - m * 60).toFixed(digits)
+  return m ? `${m}:${s.padStart(digits ? digits + 3 : 2, '0')}` : s
+}
 /** Whole bars from one bar on, else beats: "2 bars", "1.5 beats". bar: how many beats a bar has. */
 export const barsOrBeats = (n: number, bar = 4) => (n > bar - 0.01 && Math.abs(n / bar - Math.round(n / bar)) < 0.01 ? bars(Math.round(n / bar)) : beats(n))

@@ -1,3 +1,4 @@
+import { barsAndBeats, clock } from '../ui/format'
 import { describe, expect, it } from 'vitest'
 import {
   CUT_OFF,
@@ -208,6 +209,16 @@ describe('length of a sound', () => {
   it('converts beats and seconds', () => {
     expect(beatsToSeconds(4, 120)).toBe(2)
     expect(secondsToBeats(2, 90)).toBe(3)
+  })
+})
+
+describe('lengths and times as text', () => {
+  it('bars with the beats left over', () => {
+    expect([20, 17.5, 3, 4, 19.999].map((n) => barsAndBeats(n))).toEqual(['5 bars', '4 bars + 1.5 beats', '3 beats', '1 bar', '5 bars'])
+    expect(barsAndBeats(7, 3)).toBe('2 bars + 1 beat')
+  })
+  it('places on a ruler in seconds', () => {
+    expect([clock(0), clock(0.5, 0.5), clock(12, 2), clock(65, 5), clock(60.5, 0.5)]).toEqual(['0', '0.5', '12', '1:05', '1:00.5'])
   })
 })
 
