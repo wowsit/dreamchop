@@ -19,8 +19,9 @@ import { tip } from '../ui/actions'
 import { db } from '../ui/format'
 import { openAdd, openKit, openSong } from '../project/open'
 import { newBeat, newDrumKit } from '../project/drums'
+import { openBass, startBass } from '../project/openBass'
 import './TopBar.css'
-import { useDeck } from '../ui/deck'
+import { isOpen, useDeck } from '../ui/deck'
 import { WindowList } from './Deck'
 
 function ExportMenu() {
@@ -30,7 +31,7 @@ function ExportMenu() {
   const loopOn = useStore((s) => currentArrangement(s).loop.on)
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
-  const baseName = () => useStore.getState().project.songs[0]?.name ?? 'DreamChop'
+  const baseName = () => useStore.getState().project.songs.find((x) => !x.bass)?.name ?? 'DreamChop'
   const empty = hasClips ? undefined : 'Put something in the playlist first'
 
   function exportChops() {
@@ -139,6 +140,8 @@ function Tabs() {
   const adding = useStore((s) => s.adding)
   const songId = useStore((s) => (s.adding || s.kitOpen ? null : s.songId))
   const kitOpen = useStore((s) => s.kitOpen && !s.adding)
+  const bass = useStore((s) => s.bass)
+  const bassOpen = useDeck((d) => isOpen(d, 'bass'))
   return (
     <>
       <button className={`tb-tab kit ${kitOpen ? 'chosen' : ''}`} aria-pressed={kitOpen} onClick={openKit} title="Your own pad bank: pads from any song">
@@ -146,7 +149,13 @@ function Tabs() {
       </button>
       <nav className="tb-tabs" aria-label="Songs">
         {songs.map((s) => (
-          <button key={s.id} className={`tb-tab ${s.id === songId ? 'chosen' : ''}`} aria-pressed={s.id === songId} onClick={() => openSong(s.id)} title={s.name}>
+          <button
+            key={s.id}
+            className={`tb-tab ${s.id === songId || (bassOpen && s.id === bass) ? 'chosen' : ''}`}
+            aria-pressed={s.id === songId || (bassOpen && s.id === bass)}
+            onClick={() => (s.bass ? openBass(s.id) : openSong(s.id))}
+            title={s.name}
+          >
             {s.name.split(' - ')[0]}
           </button>
         ))}
@@ -157,6 +166,11 @@ function Tabs() {
       <Button look="quiet" size="large" onClick={() => newBeat(newDrumKit('kanyesoul'), 'kanyesoul')} title="New drums: a drum kit with a beat to start from">
         + Drums
       </Button>
+      {songs.length > 0 && (
+        <Button look="quiet" size="large" onClick={() => void startBass()} title="New bass: a bassline that fits the chop you are working on">
+          + Bass
+        </Button>
+      )}
     </>
   )
 }

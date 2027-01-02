@@ -8,7 +8,8 @@ import * as Tone from 'tone'
 import { FADE_IN, FADE_OUT } from '../project/hits'
 import { barToBeat, beatToBar, beatsPerBar, beatsToSeconds, clipSound, combine, resolveClip, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
 import { clipEvents } from '../project/events'
-import { renderSound } from '../audio/renderSound'
+import { renderEvent } from '../audio/eventSound'
+import { openBass } from '../project/openBass'
 import * as pl from '../project/playlist'
 import { layout, sliceCut, totalOf } from '../project/chop'
 import { getMaster, wake } from '../audio/engine'
@@ -58,9 +59,8 @@ async function previewClip(clip: Clip) {
   const bpm = s.project.bpm
   const t0 = Tone.now() + 0.05
   for (const ev of clipEvents(s.project, arr, clip)) {
-    const media = s.media[ev.song.id]
-    if (!media) continue
-    const r = await renderSound(media.buffer, ev.cut, ev.sound, ev.song.bpm, bpm)
+    const r = await renderEvent(ev)
+    if (!r) continue
     const dur = Math.min(beatsToSeconds(ev.lengthBeats, bpm), r.seconds - ev.offset)
     if (dur <= 0.001) continue
     const at = beatsToSeconds(ev.startBeat - clip.start, bpm)
@@ -105,6 +105,7 @@ function ClipMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: () =>
       </Menu>
     )
   const ids = selected.includes(clip.id) ? selected : [clip.id]
+  const isBass = useStore((s) => s.project.songs.some((x) => x.id === clip.songId && x.bass))
   const hasFx = pl.clipHasFx(arr, clip)
   return (
     <Menu at={menu} onClose={onClose} label="Clip">
@@ -121,7 +122,8 @@ function ClipMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: () =>
           Split here
         </MenuItem>
       )}
-      {!clip.patternId && <MenuItem onClick={run(() => useStore.getState().set({ chopClip: clip.id, selectedClips: [clip.id] }))}>Chop</MenuItem>}
+      {isBass && <MenuItem onClick={run(() => openBass(clip.songId))}>Edit notes</MenuItem>}
+      {!clip.patternId && !isBass && <MenuItem onClick={run(() => useStore.getState().set({ chopClip: clip.id, selectedClips: [clip.id] }))}>Chop</MenuItem>}
       <MenuItem action="playlist.duplicate" onClick={run(() => pl.duplicateClips(ids))}>
         Duplicate
       </MenuItem>
@@ -143,6 +145,7 @@ function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): number {
   if (clip.chop) return secondsToBeats(totalOf(layout(project, arr, clip)), project.bpm)
   const r = resolveClip(project, clip)
   if (!r) return clip.length
+  if (r.song.bass) return 4096 // so does a bassline
   return secondsToBeats(soundSeconds(r.cut.end - r.cut.start, clipSound(project, arr, clip), r.song.bpm, project.bpm), project.bpm)
 }
 
@@ -150,6 +153,7 @@ export function clipLabel(project: Project, clip: Clip) {
   if (clip.name) return clip.name
   if (clip.patternId) return project.patterns.find((x) => x.id === clip.patternId)?.name ?? 'Missing take'
   const r = resolveClip(project, clip)
+  if (r?.song.bass) return r.song.name
   const bank = clip.songId === KIT_ID ? 'Kit' : (r?.song.name.split(' - ')[0] ?? 'Missing song')
   return r?.cut.name ?? `${bank} · ${clip.pad + 1}`
 }
@@ -895,6 +899,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
   const media = useStore((s) => (rp ? s.media[rp.song.id] : undefined))
   const song = rp?.song
   const cut = rp?.cut
+  const line = song?.bass
   const canvas = useRef<HTMLCanvasElement>(null)
   const w = Math.max(4, clip.length * ppb)
   const color = clip.color ?? (pattern ? pattern.color : PAD_COLORS[clip.pad]) ?? SONG_COLORS[0]
@@ -971,7 +976,7 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
 
   useEffect(() => {
     const c = canvas.current
-    if (!c || !media || !cut) return
+    if (!c || !media || !cut || line) return
     const W = Math.min(4000, Math.round(w))
     const H = TRACK_H - 22
     c.width = W
@@ -1028,17 +1033,40 @@ function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, rena
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [media, cut, clip, Math.min(4000, Math.round(w)), project.bpm, soundKey, song?.bpm, clip.chop ? arr.clipSounds : null])
 
+  // A bassline: its notes by height, repeating like it sounds.
+  useEffect(() => {
+    const c = canvas.current
+    if (!c || !line) return
+    const W = Math.min(4000, Math.round(w))
+    const Hh = TRACK_H - 22
+    c.width = W
+    c.height = Hh
+    const g = c.getContext('2d')!
+    g.clearRect(0, 0, W, Hh)
+    const pitches = line.notes.map((n) => n.pitch)
+    const top = Math.max(...pitches, 0)
+    const span = Math.max(6, top - Math.min(...pitches, top))
+    const off = secondsToBeats(clip.offset, project.bpm)
+    const pxb = W / clip.length
+    for (let k = 0; k * line.length < clip.length + off; k++) {
+      g.fillStyle = DREAM_CANVAS.waveQuiet
+      if (k > 0) g.fillRect((k * line.length - off) * pxb, 0, 1, Hh)
+      g.fillStyle = `${DREAM_CANVAS.ink}D9`
+      for (const n of line.notes) g.fillRect((k * line.length + n.beat - off) * pxb, 2 + ((top - n.pitch) / span) * (Hh - 8), Math.max(2, n.length * pxb - 1), 4)
+    }
+  }, [line, clip.length, clip.offset, w, project.bpm])
+
   const hasFade = fadeInPx > 0.5 || fadeOutPx > 0.5
 
   return (
     <div
       ref={el}
       data-clip-id={clip.id}
-      className={`pl-clip ${pattern ? 'take' : ''} ${selected ? 'sel' : ''} ${!cut && !pattern ? 'missing' : ''} ${label ? 'dragging' : ''}`}
+      className={`pl-clip ${pattern || line ? 'take' : ''} ${selected ? 'sel' : ''} ${!cut && !pattern ? 'missing' : ''} ${label ? 'dragging' : ''}`}
       style={{ left: clip.start * ppb, top: top + 2, width: w, height: H, '--c': color, '--s': song?.color ?? 'var(--line-strong)' } as React.CSSProperties}
       onPointerDown={onPointerDown}
       onContextMenu={onContextMenu}
-      onDoubleClick={() => useStore.setState({ editing: { level: 'clip', clipId: clip.id }, selectedClips: [clip.id] })}
+      onDoubleClick={() => (line ? openBass(clip.songId) : useStore.setState({ editing: { level: 'clip', clipId: clip.id }, selectedClips: [clip.id] }))}
       title={`${clipLabel(project, clip)}${linked > 1 ? ` · linked to ${linked - 1} other cop${linked > 2 ? 'ies' : 'y'}` : ''}`}
     >
       {renaming ? (
@@ -1085,6 +1113,7 @@ export function ClipInspector() {
     const on = t > clip.start + 0.01 && t < clip.start + clip.length - 0.01
     pl.splitClips(ids, on ? t : clip.start + clip.length / 2)
   }
+  const isBass = project.songs.some((s) => s.id === clip.songId && s.bass)
   const color = clip.color ?? PAD_COLORS[clip.pad]
   const label = clipLabel(project, { ...clip, name: undefined })
   return (
@@ -1104,6 +1133,10 @@ export function ClipInspector() {
       <div className="clip-actions">
         {take ? (
           <Button look="main" onClick={() => useStore.setState(take.piano ? { patternId: take.id, piano: take.id, editing: null } : { patternId: take.id, takeEditor: true })} title={take.piano ? 'Open the piano' : 'Open the take'}>
+            Edit notes
+          </Button>
+        ) : isBass ? (
+          <Button look="main" onClick={() => openBass(clip.songId)} title="Open the Bass window">
             Edit notes
           </Button>
         ) : (

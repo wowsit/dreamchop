@@ -49,7 +49,7 @@ function RecordSettings() {
         <Dropdown label="Play along with" value={o.recAlong} onChange={(e) => setOption({ recAlong: e.target.value })}>
           <option value="none">Nothing</option>
           <option value="playlist">The playlist</option>
-          {songs.map((x) => (
+          {songs.filter((x) => !x.bass).map((x) => (
             <option key={x.id} value={x.id}>
               {x.stemOf ? `  ${x.name}` : x.name}
             </option>

@@ -63,7 +63,7 @@ export function KitChooser() {
   const songs = useStore((s) => s.project.songs)
   const layout = useStore((s) => s.options.layout)
   const set = useStore((s) => s.set)
-  const withPads = useMemo(() => songs.filter((s) => s.pads.some(Boolean)), [songs])
+  const withPads = useMemo(() => songs.filter((s) => !s.bass && s.pads.some(Boolean)), [songs])
   const [songId, setSongId] = useState<Id | null>(null)
   const song = withPads.find((s) => s.id === songId) ?? withPads[0]
 

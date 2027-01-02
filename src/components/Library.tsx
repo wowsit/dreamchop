@@ -6,6 +6,7 @@ import { confirm } from '../ui/Dialog'
 import { Button, Dropdown, NameField, Swatches } from '../ui/parts'
 import { droppedFiles, importDrumKit } from '../project/sampleKit'
 import { kitFromSong, newBeat, newDrumKit } from '../project/drums'
+import { openBass, startBass } from '../project/openBass'
 import { copySong } from '../project/pads'
 import { SONG_COLORS, useStore } from '../store'
 import type { Draft, Song } from '../store'
@@ -14,11 +15,10 @@ import { stepText, useStemJob } from '../platform/stems'
 import { StemDialog } from './StemDialog'
 import { semitonesBetween } from '../audio/key'
 import { licenseHint } from '../platform/finder'
-import { NOTE_NAMES } from '../project/notes'
+import { KEYS } from '../project/notes'
 import './Library.css'
 import { recall, remember } from '../project/remember'
 
-const KEYS = NOTE_NAMES.flatMap((n) => [`${n} major`, `${n} minor`])
 
 function updateSong(id: string, fn: (s: Draft<Song>) => void, key?: string) {
   useStore.getState().update((p) => {
@@ -101,8 +101,9 @@ export function Library() {
         </span>
         <span className="song-tab-name">Kit</span>
       </button>
-      {section('songs', 'Songs', songs.filter((s) => !isKitSong(s) && (!s.stemOf || !songs.some((p) => p.id === s.stemOf))))}
+      {section('songs', 'Songs', songs.filter((s) => !isKitSong(s) && !s.bass && (!s.stemOf || !songs.some((p) => p.id === s.stemOf))))}
       {section('kits', 'Drum kits', songs.filter((s) => isKitSong(s)))}
+      {section('bass', 'Bass', songs.filter((s) => s.bass))}
       <Button ref={addButton} className="lib-add" chosen={addOpen} onClick={() => setAddOpen(!addOpen)} aria-expanded={addOpen} aria-haspopup="menu" title="Add a song or a drum kit">
         + Add
       </Button>
@@ -112,6 +113,7 @@ export function Library() {
             [
               ['Song', openAdd, undefined],
               ['New drums', () => newBeat(newDrumKit('kanyesoul'), 'kanyesoul'), 'A drum kit made in DreamChop, with a beat to start from'],
+              ...(songs.length ? [['New bass', () => void startBass(), 'A bassline that fits the chop you are working on'] as const] : []),
               ['Drum kit folder', () => kitFolder.current?.click(), 'Choose a kit folder (sounds in it, or in folders like Kick, Snare, Hi Hat)'],
               ['Drum kit files / zip', () => kitFiles.current?.click(), 'Sound files or a .zip'],
             ] as const
@@ -184,9 +186,9 @@ export function Library() {
             ) : (
               <button
                 className={`song-tab ${on ? 'on' : ''}`}
-                onClick={() => openSong(s.id)}
+                onClick={() => (s.bass ? openBass(s.id) : openSong(s.id))}
                 onDoubleClick={() => {
-                  openSong(s.id)
+                  if (!s.bass) openSong(s.id)
                   setRenaming(s.id)
                 }}
                 title={s.name}
@@ -196,8 +198,7 @@ export function Library() {
                 {working && <span className="muted mono">{stepText(working)}</span>}
                 {!working && !stemLabel && (
                   <span className="muted mono">
-                    {s.bpm ? `${Math.round(s.bpm)} BPM` : ''}
-                    {s.key ? ` · ${s.key}` : ''}
+                    {[s.bpm && `${Math.round(s.bpm)} BPM`, s.key].filter(Boolean).join(' · ')}
                   </span>
                 )}
               </button>
@@ -210,7 +211,7 @@ export function Library() {
             {on && menu === s.id && (
               <SongMenu
                 song={s}
-                others={songs.filter((o) => o.id !== s.id)}
+                others={songs.filter((o) => o.id !== s.id && !o.bass)}
                 at={more}
                 onRename={() => {
                   closeMenu()
