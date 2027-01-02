@@ -9,12 +9,17 @@ import {
   cutPieces,
   deletePieces,
   duplicatePieces,
+  fitEach,
+  fitPieces,
   joinNext,
   layout,
+  meterOf,
   moveCut,
   movePieces,
   pastePieces,
   resetChop,
+  setMeter,
+  setPieceLength,
   setSlices,
   sourceOf,
   startChop,
@@ -36,9 +41,9 @@ import { addMark, marksOf, nearest, setMarks } from '../project/marks'
 import { Dialog } from '../ui/Dialog'
 import type { Handlers } from '../ui/keys'
 import { ValueControl } from '../ui/ValueControl'
-import { Button, CloseLight, Swatches } from '../ui/parts'
+import { Button, CloseLight, Dropdown, Swatches } from '../ui/parts'
 import { Icon, PlayIcon, StopIcon } from '../ui/icons'
-import { beats, semis, signed } from '../ui/format'
+import { barsOrBeats, beats, semis, signed } from '../ui/format'
 import { tip } from '../ui/actions'
 import { clamp } from '../project/util'
 import './ChopWindow.css'
@@ -101,8 +106,14 @@ function colorsOf(s: ChopSlice) {
   return { body: PAD_COLORS[i], strip: PAD_STRIPS[i] }
 }
 
-/** Beat label like 1, 1.2, 2.3 (bar.beat). */
-const beatLabel = (k: number) => (k % 4 === 0 ? String(k / 4 + 1) : `${Math.floor(k / 4) + 1}.${(k % 4) + 1}`)
+const METERS = ['4/4', '3/4', '2/4', '5/4', '6/8', '7/8', '12/8']
+/** Lengths a piece can be stretched to (beats). */
+const LENGTHS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24, 32, 48, 64]
+const longer = (n: number) => LENGTHS.find((x) => x > n + 1e-3)
+const shorter = (n: number) => [...LENGTHS].reverse().find((x) => x < n - 1e-3)
+
+/** Beat label like 1, 1.2, 2.3 (bar.beat), with num beats in a bar. */
+const beatLabel = (k: number, num: number) => (k % num === 0 ? String(k / num + 1) : `${Math.floor(k / num) + 1}.${(k % num) + 1}`)
 
 function ChopEditor({ clipId }: { clipId: Id }) {
   const project = useStore((s) => s.project)
@@ -120,6 +131,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const total = totalOf(lay)
   const bpm = project.bpm
   const spb = 60 / bpm
+  const { num, den } = clip ? meterOf(arr, clip) : { num: 4, den: 4 }
+  const unit = 4 / den // beats from one line of the grid to the next
+  const bar = num * unit
   const padColor = (clip && (clip.color ?? PAD_COLORS[clip.pad])) || PAD_COLORS[0]
 
   const [sel, setSel] = useState<Id[]>([])
@@ -159,7 +173,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const pps = ppb / spb
   const view = useRef({ pps: 0, spx: 0 }) // for the moving lines, also when zoomed while it plays
   const endBeats = secondsToBeats(total, bpm)
-  const W = Math.min(5e6, Math.max(width, Math.ceil((Math.ceil(endBeats / 4) * 4 + 4) * ppb)))
+  const W = Math.min(5e6, Math.max(width, Math.ceil((Math.ceil(endBeats / bar) * bar + bar) * ppb)))
   const srcLen = src?.len ?? 0
   const spx1 = srcLen > 0 ? sndWidth / srcLen : 1 // sound lane: pixels per source second when it all fits
   const spx = spx1 * sndZoom
@@ -247,7 +261,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     g.beginPath()
     g.roundRect(vx0, 0, sndWidth, SRH + SWH, 8)
     g.fill()
-    const bpx = (spb / lf0) * spx // pixels per beat
+    const bpx = (spb / lf0) * spx * unit // pixels per beat
     g.font = `700 11px ${FONT}`
     const fine = bpx >= 160 ? 0.0625 : bpx >= 80 ? 0.25 : 0
     for (let k = Math.max(0, Math.floor(vx0 / bpx) - 1); k * bpx < vx1; k++) {
@@ -256,12 +270,12 @@ function ChopEditor({ clipId }: { clipId: Id }) {
         g.fillStyle = C.fine
         for (let q = fine; q < 1 - 1e-6; q += fine) g.fillRect(Math.round((k + q) * bpx), SRH, 1, SWH)
       }
-      if (bpx < 6 && k % 4) continue
-      g.fillStyle = k % 4 === 0 ? C.bar : C.beat
+      if (bpx < 6 && k % num) continue
+      g.fillStyle = k % num === 0 ? C.bar : C.beat
       g.fillRect(x - 0.5, 4, 1, SRH - 4)
-      if (bpx > 34 || (k % 4 === 0 && bpx * 4 > 30)) {
+      if (bpx > 34 || (k % num === 0 && bpx * num > 30)) {
         g.fillStyle = C.ink
-        g.fillText(beatLabel(k), x + 4, 14)
+        g.fillText(beatLabel(k, num), x + 4, 14)
       }
     }
     g.fillStyle = C.lane
@@ -293,7 +307,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       g.lineWidth = 1
       g.strokeRect(x0 + 0.5, by + 0.5, Math.max(1, x1 - x0 - 1), 5)
     }
-  }, [audio, src, wave, sndWidth, sndX, spx, pick, byTime, lf0, spb, padColor])
+  }, [audio, src, wave, sndWidth, sndX, spx, pick, byTime, lf0, spb, padColor, num, unit])
 
   // ---------- drawing: pieces ----------
   useEffect(() => {
@@ -317,22 +331,23 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     g.fillStyle = C.lane
     g.fillRect(vx0, RH, vw, PH)
     g.font = `700 11px ${FONT}`
-    const fine = ppb >= 40 ? 0.25 : ppb >= 20 ? 0.5 : 0
-    for (let k = Math.max(0, Math.floor(vx0 / ppb) - 1); k <= Math.ceil(vx1 / ppb); k++) {
-      const x = Math.round(k * ppb) + 0.5
-      const bar = k % 4 === 0
+    const upx = ppb * unit
+    const fine = upx >= 40 ? 0.25 : upx >= 20 ? 0.5 : 0
+    for (let k = Math.max(0, Math.floor(vx0 / upx) - 1); k <= Math.ceil(vx1 / upx); k++) {
+      const x = Math.round(k * upx) + 0.5
+      const first = k % num === 0
       if (fine) {
         g.fillStyle = C.fine
-        for (let q = fine; q < 1 - 1e-6; q += fine) g.fillRect(Math.round((k + q) * ppb), RH, 1, PH)
+        for (let q = fine; q < 1 - 1e-6; q += fine) g.fillRect(Math.round((k + q) * upx), RH, 1, PH)
       }
-      if (!bar && ppb < 8) continue
-      g.fillStyle = bar ? C.bar : C.beat
+      if (!first && upx < 8) continue
+      g.fillStyle = first ? C.bar : C.beat
       g.fillRect(x - 0.5, RH, 1, PH)
       g.fillStyle = C.bar
       g.fillRect(x - 0.5, 4, 1, RH - 4)
-      if (ppb > 34 || (bar && ppb * 4 > 30)) {
+      if (upx > 34 || (first && upx * num > 30)) {
         g.fillStyle = C.ink
-        g.fillText(beatLabel(k), x + 4, 15)
+        g.fillText(beatLabel(k, num), x + 4, 15)
       }
     }
     g.fillStyle = C.beat
@@ -399,7 +414,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       g.roundRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1, 4)
       g.stroke()
     }
-  }, [lay, audio, src, wave, width, scrollX, ppb, pps, sel, playing, now, markTimes]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lay, audio, src, wave, width, scrollX, ppb, pps, sel, playing, now, markTimes, num, unit]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- helpers ----------
   const gridStep = (() => {
@@ -854,6 +869,13 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     if (id) setSel([id])
   }
 
+  /** Hear the chosen piece as it is now (not when several are chosen). */
+  const hearOne = () => {
+    const q = sel.length === 1 && layNow().find((x) => x.id === sel[0])
+    if (q) audition(q)
+    else stopPreview()
+  }
+
   const act = {
     /** Where it plays; else at the line; else the chosen pieces in half. */
     cut: () => {
@@ -912,6 +934,25 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       audition(p)
     },
     mark: markHere,
+    /** All pieces onto the beat. */
+    fit: () => {
+      const on = playsAll.current
+      stopPreview()
+      fitPieces(clipId)
+      setCursor(0)
+      if (on) run(0, totalOf(layNow()), loop)
+    },
+    /** Only the chosen pieces. */
+    fitSel: () => {
+      if (!sel.length) return
+      fitEach(clipId, sel)
+      hearOne()
+    },
+    /** The chosen pieces last longer or shorter. */
+    length: (fn: (n: number) => number | null | undefined) => {
+      setPieceLength(clipId, sel, fn)
+      hearOne()
+    },
     add: () => pick && addPick(pick.a, pick.b, total),
     loop: () => setLoop((v) => !v),
   }
@@ -923,6 +964,8 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     'chop.add': () => (pick ? act.add() : false),
     'chop.mark': act.mark,
     'chop.split': act.cut,
+    'chop.fit': act.fit,
+    'chop.fitOne': act.fitSel,
     'chop.join': act.join,
     'chop.mute': act.mute,
     'chop.reverse': act.reverse,
@@ -1010,6 +1053,17 @@ function ChopEditor({ clipId }: { clipId: Id }) {
           <div className="chop-lanehead">
             <span>Pieces</span>
             <span className="spacer" />
+            <Dropdown label="Beats in a bar" value={`${num}/${den}`} title="Beats in a bar" onChange={(e) => {
+              const [n, d] = e.target.value.split('/').map(Number)
+              setMeter(clipId, { num: n, den: d })
+            }}>
+              {[...new Set([...METERS, `${num}/${den}`])].map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </Dropdown>
+            <Button icon="fit" disabled={!lay.length} onClick={act.fit} title={tip('Stretch all pieces so they land on the beat and fill whole bars. The pitch stays', 'chop.fit')}>
+              Fit all
+            </Button>
             <Button look="main" icon="cut" onClick={act.cut} title={tip('Cut where it plays, or at the line. Or click the wave; drag to cut out a part', 'chop.split')}>
               Cut
             </Button>
@@ -1076,6 +1130,22 @@ function ChopEditor({ clipId }: { clipId: Id }) {
               onChange={(v) => setSlices(clipId, sel, () => ({ pitch: v || undefined }), `chop-pitch-${clipId}`)}
               title="Pitch in semitones (− / +)"
             />
+            <div className="chop-len" role="group" aria-label="Length" title="How long it plays. The pitch stays the same">
+              <span>Length</span>
+              <Button className="only-icon" disabled={!has} onClick={() => act.length(shorter)} aria-label="Shorter" title="Shorter">
+                −
+              </Button>
+              <b>{chosen ? barsOrBeats(secondsToBeats(chosen.dur, bpm), bar) : '–'}</b>
+              <Button className="only-icon" disabled={!has} onClick={() => act.length(longer)} aria-label="Longer" title="Longer">
+                +
+              </Button>
+              <Button icon="fit" disabled={!has} onClick={act.fitSel} title={tip('Stretch only the chosen pieces to the closest length on the beat', 'chop.fitOne')}>
+                Fit
+              </Button>
+              <Button disabled={!selected.some((x) => x.stretch)} onClick={() => act.length(() => null)} title="Back to its own length">
+                Original
+              </Button>
+            </div>
             <Swatches colors={COLORS} value={chosen && colorsOf(chosen).body} disabled={!has} onPick={act.color} />
           </div>
 

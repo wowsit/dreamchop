@@ -164,6 +164,9 @@
   font-weight: 400;
   color: var(--ink);
 }
+.chop-len { display: inline-flex; align-items: center; gap: 4px; }
+.chop-len span { margin-right: 4px; color: var(--ink-2); }
+.chop-len b { min-width: 84px; height: var(--h); padding: 0 8px; border-radius: var(--r-control); background: var(--quiet); line-height: var(--h); text-align: center; }
 /* Its colors are a bit bigger, in one row. */
 .chop-actions .swatches { grid-template-columns: repeat(10, 20px); gap: 6px; }
 .chop-actions .swatches button { width: 20px; height: 20px; border: 1.5px solid var(--ink); }

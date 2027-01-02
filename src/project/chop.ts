@@ -1,7 +1,7 @@
 import { currentArrangement, useStore, type Arrangement, type ChopSlice, type Clip, type Id, type Project, type SoundPatch } from '../store'
-import { beatsToSeconds, combine, lengthFactor, resolveClip, secondsToBeats, uid } from './sound'
+import { beatToBar, beatsPerBar, beatsToSeconds, combine, lengthFactor, resolveClip, secondsToBeats, uid } from './sound'
 import type { PlayEvent } from './events'
-import type { Cut } from './types'
+import type { Cut, Meter } from './types'
 import { arrOf } from './util'
 
 /**
@@ -16,7 +16,7 @@ const st = () => useStore.getState()
 export type Laid = ChopSlice & { at: number; dur: number; lf: number }
 
 /** What a slice adds on top of the clip's sound. */
-export const slicePatch = (s: ChopSlice): SoundPatch => ({ ...(s.reverse ? { reverse: true } : {}), ...(s.pitch ? { pitch: s.pitch } : {}), ...(s.gain ? { gain: s.gain } : {}) })
+export const slicePatch = (s: ChopSlice): SoundPatch => ({ ...(s.reverse ? { reverse: true } : {}), ...(s.pitch ? { pitch: s.pitch } : {}), ...(s.gain ? { gain: s.gain } : {}), ...(s.stretch ? { stretch: s.stretch } : {}) })
 
 function base(project: Project, arr: Arrangement, clip: Clip) {
   const r = resolveClip(project, clip)
@@ -277,13 +277,144 @@ export function pastePieces(clipId: Id, list: Copied, at: number): Id[] {
   return fresh.map((x) => x.id)
 }
 
-/** Change pieces' own settings (color, pitch, gain …). */
+// ---------- fitting to the beat ----------
+/** What a chopped clip counts in: its own choice, else the arrangement's where it starts. */
+export function meterOf(arr: Arrangement, clip: Clip): Meter {
+  const { num, den } = clip.chop?.meter ?? beatToBar(arr, clip.start).sig
+  return { num, den }
+}
+export function setMeter(clipId: Id, meter: Meter) {
+  st().update((p) => {
+    const c = arrOf(p).clips.find((x) => x.id === clipId)
+    if (c?.chop) c.chop.meter = meter
+  })
+}
+
+/** The musical length closest to n beats: whole bars, or a simple part of a bar for something short. */
+export function niceLength(n: number, bar: number): number {
+  const whole = Math.max(1, Math.floor(n / bar)) * bar
+  const all = [...[0.25, 0.5, 1, 2].filter((x) => x <= bar * 0.7), whole, whole + bar]
+  const off = (x: number) => Math.abs(Math.log(x / n))
+  return all.reduce((a, b) => (off(b) < off(a) ? b : a))
+}
+
+/** Where edges (beats, rising, all over 0) go so that the last one fills whole bars and the others land on quarter beats. */
+export function fitEdges(edges: number[], bar: number): number[] {
+  const last = edges[edges.length - 1]
+  const end = niceLength(last, bar)
+  const plain = edges.map((e) => (e / last) * end)
+  let prev = 0
+  const out = plain.map((e, i) => {
+    if (i === plain.length - 1) return end
+    const r = Math.round(e * 4) / 4
+    // Too close to its neighbour for a grid line of its own: it keeps its distance.
+    prev = r > prev + 1e-6 && r < end - 1e-6 ? r : Math.max(e, prev + e - (plain[i - 1] ?? 0))
+    return prev
+  })
+  return out.every((e, i) => e > (out[i - 1] ?? 0) + 1e-6) ? out : plain
+}
+
+const stretched = (x: ChopSlice, by: number): number | undefined => {
+  const s = (x.stretch ?? 1) * by
+  return Math.abs(s - 1) < 1e-6 ? undefined : s
+}
+
+/**
+ * What to stretch a piece by so that the song's beats become the project's: 16 beats of a 120 BPM song
+ * count 18.7 in a project at 140. Never more than about 1.4 either way (half or double time). 1 when the
+ * tempo isn't known, or when the piece was given a length on the grid already.
+ */
+function ownTempo(l: Laid, songBpm: number | null, bpm: number): number {
+  const n = secondsToBeats(l.dur, bpm) * 4
+  if (!songBpm || (l.stretch && Math.abs(n - Math.round(n)) < 0.02)) return 1
+  const own = l.stretch ?? 1 // measured from the length it has by itself
+  const g = Math.log2(((l.to - l.from) * songBpm * own) / (l.dur * bpm))
+  return 2 ** (g - Math.round(g)) / own
+}
+
+/** Pieces with other lengths (by: times as long). A piece that touches the one before moves along; after a gap it stays, unless it is reached. */
+function relength(lay: Laid[], by: Map<Id, number>): Laid[] {
+  const done: { end: number; now: number }[] = []
+  const out = new Map<Id, Laid>()
+  for (const l of [...lay].sort((a, b) => a.at - b.at)) {
+    const before = done.filter((d) => d.end <= l.at + 2e-3)
+    const touching = before.filter((d) => d.end > l.at - 2e-3)
+    const at = touching.length ? Math.max(...touching.map((d) => d.now)) : Math.max(l.at, ...before.map((d) => d.now))
+    const k = by.get(l.id) ?? 1
+    out.set(l.id, { ...l, at, dur: l.dur * k, lf: l.lf * k, stretch: stretched(l, k) })
+    done.push({ end: l.at + l.dur, now: at + l.dur * k })
+  }
+  return lay.map((l) => out.get(l.id)!)
+}
+const placed = (lay: Laid[], bpm: number) => lay.map((l) => ({ ...strip(l), beat: secondsToBeats(l.at, bpm) }))
+
+/** Stretch and move all pieces so that they start and end on the beat and together fill whole bars. Pitch stays. */
+export function fitPieces(clipId: Id) {
+  const c = current(clipId)
+  if (!c) return
+  const now = c.lay()
+  const lay = relength(now, new Map(now.map((l) => [l.id, ownTempo(l, c.src.song.bpm, c.bpm)])))
+  const edges: number[] = []
+  for (const t of lay.flatMap((l) => [l.at, l.at + l.dur]).sort((a, b) => a - b)) if (t - (edges[edges.length - 1] ?? 0) > 2e-3) edges.push(t)
+  if (!edges.length) return
+  const to = fitEdges(
+    edges.map((t) => secondsToBeats(t, c.bpm)),
+    beatsPerBar({ bar: 0, ...meterOf(c.arr, c.clip) }),
+  )
+  const near = (t: number) => edges.reduce((a, _e, i) => (Math.abs(edges[i] - t) < Math.abs(edges[a] - t) ? i : a), 0)
+  const map = (t: number) => (t <= 2e-3 ? 0 : to[near(t)])
+  write(
+    clipId,
+    lay.map((l) => {
+      const a = map(l.at)
+      const len = map(l.at + l.dur) - a
+      return len > 0 ? { ...strip(l), beat: a, stretch: stretched(l, beatsToSeconds(len, c.bpm) / l.dur) } : { ...strip(l), beat: a }
+    }),
+  )
+}
+
+/** Stretch only these pieces, each to the musical length closest to it. What comes after them moves along. */
+export function fitEach(clipId: Id, ids: Id[]) {
+  const c = current(clipId)
+  if (!c) return
+  const bar = beatsPerBar({ bar: 0, ...meterOf(c.arr, c.clip) })
+  const lay = c.lay()
+  const by = lay
+    .filter((l) => ids.includes(l.id))
+    .map((l): [Id, number] => [l.id, beatsToSeconds(niceLength(secondsToBeats(l.dur, c.bpm) * ownTempo(l, c.src.song.bpm, c.bpm), bar), c.bpm) / l.dur])
+  write(clipId, placed(relength(lay, new Map(by)), c.bpm))
+}
+
+/** Make pieces last another number of beats (same pitch). What comes after them moves along. null: their own length. */
+export function setPieceLength(clipId: Id, ids: Id[], fn: (beats: number) => number | null | undefined) {
+  const c = current(clipId)
+  if (!c) return
+  const lay = c.lay()
+  const by = new Map<Id, number>()
+  for (const l of lay) {
+    if (!ids.includes(l.id)) continue
+    const want = fn(secondsToBeats(l.dur, c.bpm))
+    if (want === null) by.set(l.id, 1 / (l.stretch ?? 1))
+    else if (want) by.set(l.id, beatsToSeconds(want, c.bpm) / l.dur)
+  }
+  write(clipId, placed(relength(lay, by), c.bpm))
+}
+
+/** Change pieces' own settings (color, pitch, gain …). A fitted piece keeps its length when its pitch changes. */
 export function setSlices(clipId: Id, ids: Id[], fn: (x: ChopSlice) => Partial<ChopSlice>, key?: string) {
   const c = current(clipId)
   if (!c) return
   write(
     clipId,
-    c.clip.chop!.slices.map((x) => (ids.includes(x.id) ? { ...x, ...fn(x) } : x)),
+    c.clip.chop!.slices.map((x) => {
+      if (!ids.includes(x.id)) return x
+      const y = { ...x, ...fn(x) }
+      if (x.stretch && y.stretch === x.stretch && y.pitch !== x.pitch) {
+        const [a, b] = c.lay([x, y])
+        y.stretch = stretched(y, a.lf / b.lf) ?? 1
+      }
+      return y
+    }),
     key,
   )
 }
@@ -291,7 +422,7 @@ export function setSlices(clipId: Id, ids: Id[], fn: (x: ChopSlice) => Partial<C
 /** Two pieces can be joined when they sit back to back and continue each other in the source. */
 export function canJoin(a: Laid | undefined, b: Laid | undefined) {
   if (!a || !b) return false
-  const same = !!a.reverse === !!b.reverse && (a.pitch ?? 0) === (b.pitch ?? 0) && (a.gain ?? 0) === (b.gain ?? 0) && !!a.mute === !!b.mute
+  const same = !!a.reverse === !!b.reverse && (a.pitch ?? 0) === (b.pitch ?? 0) && (a.gain ?? 0) === (b.gain ?? 0) && Math.abs((a.stretch ?? 1) - (b.stretch ?? 1)) < 1e-3 && !!a.mute === !!b.mute
   if (!same || Math.abs(a.at + a.dur - b.at) > 2e-3) return false
   return a.reverse ? Math.abs(a.from - b.to) < 1e-3 : Math.abs(a.to - b.from) < 1e-3
 }

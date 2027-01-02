@@ -63,6 +63,8 @@ export const ACTIONS = {
   'chop.add': { label: 'Add the picked part', keys: ['Enter'] },
   'chop.mark': { label: 'Add a marker', keys: ['K'] },
   'chop.split': { label: 'Cut where it plays', keys: ['S'] },
+  'chop.fit': { label: 'Fit all to the beat', keys: ['F'] },
+  'chop.fitOne': { label: 'Fit the chosen pieces to the beat', keys: ['Shift+F'] },
   'chop.join': { label: 'Join with the next piece', keys: ['J'] },
   'chop.mute': { label: 'Mute', keys: ['M'] },
   'chop.reverse': { label: 'Reverse', keys: ['R'] },

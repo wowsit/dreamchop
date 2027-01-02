@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { cutPieces, movePieces, setSlices, startChop } from './chop'
+import { cutPieces, fitPieces, movePieces, setSlices, startChop } from './chop'
 import { cutFromClip, padFromClip } from './pads'
 import { addClip, setClipSound } from './playlist'
 import { extendCut } from './hits'
@@ -68,6 +68,21 @@ describe('a clip dropped on a pad', () => {
     const p = cutFromClip(clip())!.cut.joined!.parts[1]
     expect(p).toMatchObject({ from: 2, to: 3, pitch: 12, tape: true })
     expect(p.len).toBeCloseTo(0.5)
+  })
+
+  it('a piece fitted to the beat stays fitted', () => {
+    startChop(id)
+    const c0 = clip().chop!.slices[0]
+    setSlices(id, [c0.id], () => ({ stretch: 0.9 })) // 1.8 beats
+    fitPieces(id)
+    const c = cutFromClip(clip())!.cut
+    expect(c.joined).toBeUndefined()
+    expect(c.end - c.start).toBeCloseTo(2)
+    setSlices(id, [c0.id], () => ({ stretch: 2 }))
+    const j = cutFromClip(clip())!.cut.joined!
+    expect(j.length).toBeCloseTo(4)
+    expect(j.parts[0]).toMatchObject({ from: 1, to: 3, stretch: 2 })
+    expect(j.parts[0].len).toBeCloseTo(4)
   })
 
   it('a pad made of pieces can be chopped or trimmed again', () => {

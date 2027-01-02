@@ -50,10 +50,10 @@ function joinedOf(song: AudioBuffer, j: Joined): Promise<AudioBuffer> {
   if (hit?.from === song) return hit.out
   const make = async () => {
     const src = j.of ? await joinedOf(song, j.of) : song
-    const shifts = (p: Joined['parts'][number]) => !p.tape && p.pitch !== 0
+    const shifts = (p: Joined['parts'][number]) => (!p.tape && p.pitch !== 0) || !!p.stretch
     if (!j.of && !j.parts.some(shifts)) return sourceAudio(song, { joined: j })
     const shifted = await Promise.all(
-      j.parts.map((p) => (shifts(p) ? enqueue(() => processOffline(sliceBuffer(src, p.from, p.to, false), 1, p.pitch, 0, true, 0, 0)) : null)),
+      j.parts.map((p) => (shifts(p) ? enqueue(() => processOffline(sliceBuffer(src, p.from, p.to, false), p.stretch ?? 1, p.tape ? 0 : p.pitch, 0, true, 0, 0)) : null)),
     )
     return layOut(src, j, shifted)
   }

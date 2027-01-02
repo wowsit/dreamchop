@@ -6,11 +6,17 @@ import {
   cutPieces,
   deletePieces,
   duplicatePieces,
+  fitEach,
+  fitEdges,
+  fitPieces,
   joinNext,
   layout,
   movePieces,
+  niceLength,
   pastePieces,
   resetChop,
+  setMeter,
+  setPieceLength,
   setSlices,
   slicePatch,
   sliceCut,
@@ -349,5 +355,94 @@ describe('chop does not touch the pad', () => {
     setSlices(id, [a], (): Partial<ChopSlice> => ({ reverse: true }))
     resetChop(id)
     expect(project().songs[0].pads).toEqual(pads)
+  })
+})
+
+describe('fitting to the beat', () => {
+  const at = () => lay().map((l) => [l.at * 1.5, l.dur * 1.5].map((x) => +x.toFixed(4))) // in beats (90 BPM)
+
+  it('finds the closest musical length', () => {
+    expect(niceLength(3.7, 4)).toBe(4)
+    expect(niceLength(7, 4)).toBe(8)
+    expect(niceLength(9, 4)).toBe(8)
+    expect(niceLength(1.1, 4)).toBe(1)
+    expect(niceLength(7, 3)).toBe(6)
+    expect(niceLength(2.8, 3)).toBe(3)
+  })
+  it('keeps edges in order, also when they are very close', () => {
+    const out = fitEdges([0.05, 0.06, 1.1, 3.79, 3.8], 4)
+    expect(out[out.length - 1]).toBe(4)
+    out.forEach((e, i) => expect(e).toBeGreaterThan(out[i - 1] ?? 0))
+  })
+  it('3 beats become one bar of 4/4, and stay as they are in 3/4', () => {
+    twoPieces()
+    setMeter(id, { num: 3, den: 4 })
+    fitPieces(id)
+    expect(at()).toEqual([[0, 1.5], [1.5, 1.5]])
+    expect(slices().every((x) => x.stretch === undefined)).toBe(true)
+    setMeter(id, { num: 4, den: 4 })
+    fitPieces(id)
+    expect(at()).toEqual([[0, 2], [2, 2]])
+    expect(clip().length).toBeCloseTo(4)
+    const before = at()
+    fitPieces(id)
+    expect(at()).toEqual(before)
+  })
+  it('counts in the beats of the song when its tempo is known', () => {
+    withSongs([{ ...makeSong('s1', [{ start: 0, end: 8, sound: {} }]), bpm: 120 }], 140) // 16 beats, 18.7 of the project's
+    id = addClip('s1', 0, arr().tracks[0].id, 0, 8)
+    startChop(id)
+    fitPieces(id)
+    expect(clip().length).toBeCloseTo(16)
+    fitPieces(id)
+    expect(clip().length).toBeCloseTo(16)
+  })
+  it('fits only the chosen piece; the next one moves along', () => {
+    const [a, b] = twoPieces() // 1.5 beats each
+    fitEach(id, [b])
+    expect(at()).toEqual([[0, 1.5], [1.5, 2]])
+    fitEach(id, [a])
+    expect(at()).toEqual([[0, 2], [2, 2]])
+  })
+  it('pieces on top of each other push what follows only once', () => {
+    const [a] = twoPieces()
+    const [copy] = pastePieces(id, copyOf([lay()[0]]), 0)
+    setPieceLength(id, [a, copy], () => 2)
+    expect(at()).toEqual([[0, 2], [2, 1.5], [0, 2]])
+  })
+  it('one piece at its own length again fits back onto the beat, also after a tempo change', () => {
+    withSongs([{ ...makeSong('s1', [{ start: 0, end: 8, sound: {} }]), bpm: 120 }], 140)
+    id = addClip('s1', 0, arr().tracks[0].id, 0, 8)
+    startChop(id)
+    cutPieces(id, [2, 4])
+    fitPieces(id)
+    const beatsOf = () => lay().map((l) => +((l.dur * project().bpm) / 60).toFixed(3))
+    expect(beatsOf()).toEqual([4, 4, 8])
+    setPieceLength(id, [slices()[0].id], () => null)
+    fitPieces(id)
+    expect(beatsOf()).toEqual([4, 4, 8])
+    st().update((p) => void (p.bpm = 97))
+    fitPieces(id)
+    expect(beatsOf()).toEqual([4, 4, 8])
+  })
+  it('the events play the stretched sound', () => {
+    twoPieces()
+    fitPieces(id)
+    const evs = chopEvents(project(), arr(), clip())
+    expect(evs.map((e) => e.lengthBeats)).toEqual([expect.closeTo(2), expect.closeTo(2)])
+    expect(evs[0].sound.stretch).toBeCloseTo(4 / 3)
+  })
+  it('a longer piece pushes what comes after it, and goes back', () => {
+    const [a] = twoPieces()
+    setPieceLength(id, [a], () => 2)
+    expect(at()).toEqual([[0, 2], [2, 1.5]])
+    setPieceLength(id, [a], () => null)
+    expect(at()).toEqual([[0, 1.5], [1.5, 1.5]])
+  })
+  it('a fitted piece keeps its length when its pitch changes', () => {
+    const [a] = twoPieces()
+    fitPieces(id)
+    setSlices(id, [a], () => ({ pitch: 5 }))
+    expect(at()[0]).toEqual([0, 2])
   })
 })

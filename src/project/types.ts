@@ -60,9 +60,10 @@ export type Cut = {
 /**
  * Pieces laid out in time (seconds). from/to: the part of the song (or of `of`, when the pieces were
  * cut from a pad that was itself made of pieces). tape: pitch changes the piece's length.
+ * stretch: how much longer it plays at the same pitch.
  */
 export type Joined = { parts: JoinedPart[]; length: number; of?: Joined }
-export type JoinedPart = { from: number; to: number; at: number; len: number; reverse: boolean; gain: number; pitch: number; tape: boolean }
+export type JoinedPart = { from: number; to: number; at: number; len: number; reverse: boolean; gain: number; pitch: number; tape: boolean; stretch?: number }
 
 export type Song = {
   id: Id
@@ -154,12 +155,13 @@ export type Clip = {
 
 /** A piece of a chopped clip: from/to are seconds into the pad's sound (source time). */
 /** beat: where it starts, in beats from the clip start (free placement; missing = right after the one before). n: its number, which never changes. */
-export type ChopSlice = { id: Id; from: number; to: number; beat?: number; n?: number; color?: string; mute?: boolean; reverse?: boolean; pitch?: number; gain?: number }
-/** orig: the clip's length and trim before it was chopped (for "Reset"). */
-export type Chop = { slices: ChopSlice[]; orig: { length: number; offset: number } }
+export type ChopSlice = { id: Id; from: number; to: number; beat?: number; n?: number; color?: string; mute?: boolean; reverse?: boolean; pitch?: number; gain?: number; stretch?: number }
+/** orig: the clip's length and trim before it was chopped (for "Reset"). meter: what its pieces are fitted to (default: the arrangement's). */
+export type Chop = { slices: ChopSlice[]; orig: { length: number; offset: number }; meter?: Meter }
 
 export type Marker = { id: Id; beat: number; name: string }
 /** Time signature from a bar onwards. The first one is always at bar 0. */
+export type Meter = Pick<TimeSig, 'num' | 'den'>
 export type TimeSig = { bar: number; num: number; den: number }
 
 export type Arrangement = {

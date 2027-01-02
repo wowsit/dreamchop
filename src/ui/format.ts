@@ -15,5 +15,5 @@ export const hz = (v: number) => (v >= 1000 ? `${+(v / 1000).toFixed(v >= 10000 
 const count = (n: number, one: string) => `${+n.toFixed(2)} ${one}${Math.abs(n - 1) < 0.01 ? '' : 's'}`
 export const beats = (n: number) => count(n, 'beat')
 export const bars = (n: number) => count(n, 'bar')
-/** Whole bars from one bar on, else beats: "2 bars", "1.5 beats". */
-export const barsOrBeats = (n: number) => (n >= 4 && Math.abs(n / 4 - Math.round(n / 4)) < 0.01 ? bars(Math.round(n / 4)) : beats(n))
+/** Whole bars from one bar on, else beats: "2 bars", "1.5 beats". bar: how many beats a bar has. */
+export const barsOrBeats = (n: number, bar = 4) => (n > bar - 0.01 && Math.abs(n / bar - Math.round(n / bar)) < 0.01 ? bars(Math.round(n / bar)) : beats(n))

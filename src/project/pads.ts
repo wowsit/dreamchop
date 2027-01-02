@@ -52,10 +52,12 @@ function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
       pitch: ev.sound.pitch - whole.pitch,
       tape: ev.sound.repitch,
     }
+    const longer = ev.sound.stretch / whole.stretch
+    if (Math.abs(longer - 1) > 1e-6) p.stretch = longer
     // Neighbours that simply continue each other are one piece.
     const l = parts[parts.length - 1]
     const near = (a: number, b: number) => Math.abs(a - b) < 1e-4
-    if (l && l.reverse === p.reverse && l.gain === p.gain && l.pitch === p.pitch && near(l.at + l.len, p.at) && near(p.reverse ? l.from : l.to, p.reverse ? p.to : p.from)) {
+    if (l && l.reverse === p.reverse && l.gain === p.gain && l.pitch === p.pitch && near(l.stretch ?? 1, p.stretch ?? 1) && near(l.at + l.len, p.at) && near(p.reverse ? l.from : l.to, p.reverse ? p.to : p.from)) {
       if (p.reverse) l.from = p.from
       else l.to = p.to
       l.len += p.len
@@ -70,7 +72,7 @@ function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
     }
   const of = r.cut.joined
   const one = parts[0]
-  if (parts.length === 1 && !one.reverse && !one.gain && !one.pitch && Math.abs(one.len - length) < 1e-3) return { start: one.from, end: one.to, ...(of ? { joined: of } : {}) }
+  if (parts.length === 1 && !one.reverse && !one.gain && !one.pitch && !one.stretch && Math.abs(one.len - length) < 1e-3) return { start: one.from, end: one.to, ...(of ? { joined: of } : {}) }
   const joined: Joined = { parts, length, ...(of ? { of } : {}) }
   return { start: 0, end: length, joined }
 }
