@@ -5,7 +5,9 @@ import { beatsToSeconds, combine, resolvePad } from '../project/sound'
 import { download, wavBlob } from './render'
 import { arrangementEvents } from '../project/events'
 import type { Id, SoundSettings } from '../project/types'
-import { renderForExport, renderSound, type Rendered } from './renderSound'
+import { renderForExport, type Rendered } from './renderSound'
+import { renderEvent } from './eventSound'
+import { syncBass } from './bassSync'
 import { makeChainsFor } from './mixer'
 import { valueAt } from './automation'
 import { makeMaster } from './sounds'
@@ -32,6 +34,7 @@ function lastSound(items: Item[]) {
 }
 
 export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
+  syncBass()
   const s = useStore.getState()
   const p = s.project
   const all = currentArrangement(s)
@@ -52,10 +55,9 @@ export async function renderMix(opts: MixOptions = {}): Promise<AudioBuffer> {
   const jobs = arrangementEvents(p, arr)
     .filter((ev) => live(ev.trackId))
     .map(async (ev): Promise<Item | null> => {
-      const media = s.media[ev.song.id]
-      if (!media) return null
       const sound = ev.sound
-      const r = await renderSound(media.buffer, ev.cut, sound, ev.song.bpm, p.bpm)
+      const r = await renderEvent(ev)
+      if (!r) return null
       const clip = ev
       // Same maths as transport.ts: offset/length are in played seconds.
       let start = beatsToSeconds(ev.startBeat, p.bpm)

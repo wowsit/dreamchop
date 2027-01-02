@@ -6,7 +6,8 @@ import { beatsToSeconds, secondsToBeats } from '../project/sound'
 import { clipEvents, type PlayEvent } from '../project/events'
 import type { Arrangement, Project } from '../store'
 import { getMaster, wake } from './engine'
-import { renderSound } from './renderSound'
+import { renderEvent } from './eventSound'
+import type { Rendered } from './renderSound'
 import { makeTrackChain, type TrackChain } from './mixer'
 import { recall, remember } from '../project/remember'
 
@@ -77,11 +78,11 @@ function renderSig(ev: PlayEvent, bpm: number) {
   void pan
   void mode
   const m = useStore.getState().media[ev.song.id]
-  return JSON.stringify([ev.song.id, m ? idOf(m.buffer) : 0, ev.cut.start, ev.cut.end, ev.cut.joined, rest, ev.startBeat, ev.lengthBeats, ev.offset, ev.fadeIn, ev.fadeOut, ev.trackId, bpm])
+  return JSON.stringify([ev.song.id, m ? idOf(m.buffer) : 0, ev.cut.start, ev.cut.end, ev.cut.joined, rest, ev.startBeat, ev.lengthBeats, ev.offset, ev.fadeIn, ev.fadeOut, ev.trackId, bpm, ev.duck])
 }
 
 /** Put a rendered event on the transport. crossfade: it comes in softly (it replaces a sound that was playing). */
-function makeVoice(ev: PlayEvent, r: Awaited<ReturnType<typeof renderSound>>, bpm: number, sig: string, crossfade = false): Voice | null {
+function makeVoice(ev: PlayEvent, r: Rendered, bpm: number, sig: string, crossfade = false): Voice | null {
   const chain = chains.get(ev.trackId)
   if (!chain) return null
   // Offset and duration are in buffer time; the clip's are in played time.
@@ -112,7 +113,7 @@ async function schedule() {
   const arr = currentArrangement(s)
   syncChains()
   const events = silent ? [] : keyedEvents(p, arr)
-  const ready = await Promise.all(events.map((x) => renderEvent(x.ev)))
+  const ready = await Promise.all(events.map((x) => renderOrNot(x.ev)))
   if (my !== token) return false
   clearVoices()
   ready.forEach((r, i) => {
@@ -131,12 +132,7 @@ async function schedule() {
   return true
 }
 
-function renderEvent(ev: PlayEvent) {
-  const s = useStore.getState()
-  const media = s.media[ev.song.id]
-  if (!media) return Promise.resolve(null)
-  return renderSound(media.buffer, ev.cut, ev.sound, ev.song.bpm, s.project.bpm).catch(() => null)
-}
+const renderOrNot = (ev: PlayEvent) => renderEvent(ev).catch(() => null)
 
 /**
  * An edit while playing: volume and pan change on the sounds that are playing; a clip whose sound
@@ -166,7 +162,7 @@ async function liveUpdate() {
     voices.delete(k)
   }
   if (!changed.length) return
-  const ready = await Promise.all(changed.map((x) => renderEvent(x.ev)))
+  const ready = await Promise.all(changed.map((x) => renderOrNot(x.ev)))
   // Superseded by a newer edit, or playback was started again meanwhile.
   if (my !== liveToken || run !== token || !useStore.getState().playing) return
   ready.forEach((r, i) => {
@@ -311,8 +307,11 @@ useStore.subscribe((s, prev) => {
   const patternsChanged = s.project.patterns !== prev.project.patterns || s.project.kit !== prev.project.kit
   // While a pattern records or loops, the recorder plays it: no restart.
   if ((!changed && !patternsChanged) || s.recording || keepRunning()) return
-  // A new tempo or new audio moves everything: start again from here. Anything else updates live.
-  if (s.project.bpm !== prev.project.bpm || s.media !== prev.media) {
+  // A new tempo or new audio moves everything: start again from here. Anything else updates live, also a
+  // bassline: its audio is new after every change.
+  const isBass = (id: Id) => !!s.project.songs.find((x) => x.id === id)?.bass
+  const newAudio = s.media !== prev.media && Object.keys(s.media).some((id) => s.media[id] !== prev.media[id] && !isBass(id))
+  if (s.project.bpm !== prev.project.bpm || newAudio) {
     clearTimeout(pending)
     pending = setTimeout(() => {
       if (useStore.getState().playing) playPlaylist(livePosition())

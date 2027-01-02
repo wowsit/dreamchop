@@ -187,7 +187,7 @@ function prewarm() {
   const st = useStore.getState()
   for (const id of dirty) {
     const song = st.project.songs.find((s) => s.id === id)
-    if (!song || !st.media[id]) continue
+    if (!song || song.bass || !st.media[id]) continue
     song.pads.forEach((c, i) => {
       if (c) getSound(id, i).catch(() => {})
     })
