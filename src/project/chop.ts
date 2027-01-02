@@ -468,27 +468,51 @@ export function setPieceFx(clipId: Id, ids: Id[], before: FxSlot[], after: FxSlo
   )
 }
 
-/** Two pieces can be joined when they sit back to back and continue each other in the source. */
+/** Two pieces that sit back to back, continue each other in the source and have the same settings: as if never cut. */
 export function canJoin(a: Laid | undefined, b: Laid | undefined) {
   if (!a || !b) return false
   const same = !!a.reverse === !!b.reverse && (a.pitch ?? 0) === (b.pitch ?? 0) && (a.gain ?? 0) === (b.gain ?? 0) && Math.abs((a.stretch ?? 1) - (b.stretch ?? 1)) < 1e-3 && !!a.mute === !!b.mute
   if (!same || JSON.stringify(a.fx ?? []) !== JSON.stringify(b.fx ?? []) || Math.abs(a.at + a.dur - b.at) > 2e-3) return false
   return a.reverse ? Math.abs(a.from - b.to) < 1e-3 : Math.abs(a.to - b.from) < 1e-3
 }
-/** Join a piece with the one right after it. Returns its id, or null when they can't be joined. */
-export function joinNext(clipId: Id, id: Id): Id | null {
+/** Pieces that are neighbours in the sound can become one, whatever their settings (the first one's count then). */
+export const canFuse = (a: Laid, b: Laid) => Math.abs(a.to - b.from) < 1e-3 || (!!a.reverse && !!b.reverse && Math.abs(a.from - b.to) < 1e-3)
+/** Join pieces that follow each other, as long as they are neighbours in the sound. Returns what the chosen ones became, or null when none could be joined. */
+export function joinPieces(clipId: Id, ids: Id[]): Id[] | null {
   const c = current(clipId)
   if (!c) return null
   const lay = c.lay()
-  const a = lay.find((x) => x.id === id)
-  const b = a && lay.filter((x) => x.id !== id && Math.abs(x.at - (a.at + a.dur)) < 2e-3)[0]
-  if (!a || !b || !canJoin(a, b)) return null
-  const merged: ChopSlice = a.reverse ? { ...strip(a), from: b.from } : { ...strip(a), to: b.to }
+  const out: Laid[] = []
+  for (const l of lay.filter((x) => ids.includes(x.id)).sort((a, b) => a.at - b.at)) {
+    const a = out[out.length - 1]
+    if (!a || !canFuse(a, l)) {
+      out.push(l)
+      continue
+    }
+    const from = Math.min(a.from, l.from)
+    const to = Math.max(a.to, l.to)
+    // Together as long as before, also when one of them was stretched more.
+    const dur = a.dur + l.dur
+    const k = dur / ((to - from) * a.lf)
+    out[out.length - 1] = { ...a, from, to, dur, ...(Math.abs(k - 1) > 1e-3 ? { stretch: stretched(a, k), lf: a.lf * k } : {}) }
+  }
+  if (out.length === ids.length) return null
+  const made = new Map(out.map((l) => [l.id, l]))
   write(
     clipId,
-    lay.filter((x) => x.id !== b.id).map((x) => (x.id === id ? merged : strip(x))),
+    placed(
+      lay.filter((x) => !ids.includes(x.id) || made.has(x.id)).map((x) => made.get(x.id) ?? x),
+      c.bpm,
+    ),
   )
-  return id
+  return out.map((l) => l.id)
+}
+/** Join a piece with the one right after it. Returns its id, or null when they can't be joined. */
+export function joinNext(clipId: Id, id: Id): Id | null {
+  const lay = current(clipId)?.lay() ?? []
+  const a = lay.find((x) => x.id === id)
+  const b = a && lay.find((x) => x.id !== id && Math.abs(x.at - (a.at + a.dur)) < 2e-3 && canFuse(a, x))
+  return b ? (joinPieces(clipId, [id, b.id])?.[0] ?? null) : null
 }
 
 /** Drag the cut between two pieces that touch: the left one ends later, the right one starts later. */

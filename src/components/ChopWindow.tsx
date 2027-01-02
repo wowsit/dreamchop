@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as Tone from 'tone'
 import { DREAM_CANVAS, PAD_COLORS, PAD_STRIPS, currentArrangement, useArrangement, useStore, type ChopSlice, type Id, type Project } from '../store'
 import {
-  canJoin,
+  canFuse,
   chopEvents,
   copyOf,
   cutPieces,
@@ -12,6 +12,7 @@ import {
   fitEach,
   fitPieces,
   joinNext,
+  joinPieces,
   layout,
   meterOf,
   moveCut,
@@ -513,7 +514,6 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   }
   const selected = lay.filter((x) => sel.includes(x.id))
   const chosen = selected[0] as Laid | undefined
-  const nextOf = (p: Laid | undefined) => (p ? lay.find((x) => x.id !== p.id && Math.abs(x.at - (p.at + p.dur)) < 2e-3) : undefined)
 
   // ---------- listening ----------
   const players = useRef<Tone.Player[]>([])
@@ -926,9 +926,11 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     copy: () => selected.length && (clipboard = copyOf(selected)),
     paste: () => clipboard.length && setSel(pastePieces(clipId, clipboard, cursor)),
     join: () => {
-      if (!chosen) return
-      const id = joinNext(clipId, chosen.id)
-      if (id) setSel([id])
+      const ids = sel.length > 1 ? joinPieces(clipId, sel) : chosen && joinNext(clipId, chosen.id)
+      if (!ids) return
+      setSel([ids].flat())
+      useStore.getState().endGesture()
+      if (playing) stopPreview()
     },
     mute: () => {
       const all = selected.length > 0 && selected.every((x) => x.mute)
@@ -1014,7 +1016,8 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const pickBeats = pick ? ((pick.b - pick.a) * lf0) / spb : src ? (src.len * lf0) / spb : 0
   const allMute = has && selected.every((x) => x.mute)
   const allRev = has && selected.every((x) => x.reverse)
-  const joinable = !!chosen && selected.length === 1 && canJoin(chosen, nextOf(chosen))
+  const inTime = byTime.filter((x) => sel.includes(x.id))
+  const joinable = inTime.length > 1 ? inTime.some((x, i) => i > 0 && canFuse(inTime[i - 1], x)) : !!chosen && lay.some((x) => x.id !== chosen.id && Math.abs(x.at - (chosen.at + chosen.dur)) < 2e-3 && canFuse(chosen, x))
 
   const item = (name: string, f: () => unknown, action?: ActionId, on?: boolean) => (
     <MenuItem action={action} on={on} danger={name === 'Delete'} onClick={() => (setMenu(null), f())}>
@@ -1143,7 +1146,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             <Button icon="reverse" on={allRev} disabled={!has} onClick={act.reverse} title={tip('Plays backwards', 'chop.reverse')}>
               Reverse
             </Button>
-            <Button icon="join" disabled={!joinable} onClick={act.join} title={tip('Join with the next piece', 'chop.join')}>
+            <Button icon="join" disabled={!joinable} onClick={act.join} title={joinable || !has ? tip(selected.length > 1 ? 'Join the chosen pieces' : 'Join with the next piece', 'chop.join') : 'Only pieces that follow each other in the sound can be joined'}>
               Join
             </Button>
             <Button icon="trash" disabled={!has} onClick={act.del} title={tip('Delete', 'chop.delete')}>

@@ -10,6 +10,7 @@ import {
   fitEdges,
   fitPieces,
   joinNext,
+  joinPieces,
   layout,
   movePieces,
   niceLength,
@@ -390,6 +391,34 @@ describe('chop does not touch the pad', () => {
     setSlices(id, [a], (): Partial<ChopSlice> => ({ reverse: true }))
     resetChop(id)
     expect(project().songs[0].pads).toEqual(pads)
+  })
+})
+
+describe('joining several pieces', () => {
+  it('joins all chosen ones, with the first one’s settings and the length they had', () => {
+    startChop(id)
+    cutPieces(id, [0.5, 1, 1.5])
+    const ids = slices().map((x) => x.id)
+    setSlices(id, [ids[0]], () => ({ gain: -3 }))
+    setPieceLength(id, [ids[1]], () => 1.5) // 0.75 before
+    expect(joinPieces(id, ids.slice(0, 3))).toEqual([ids[0]])
+    expect(slices()).toHaveLength(2)
+    expect(lay()[0]).toMatchObject({ from: 0, to: 1.5, gain: -3 })
+    expect(lay()[0].dur).toBeCloseTo(2)
+    expect(lay()[1].at).toBeCloseTo(2)
+  })
+  it('joins pieces that were reversed after cutting', () => {
+    const [a, b] = twoPieces()
+    setSlices(id, [a, b], () => ({ reverse: true }))
+    expect(joinNext(id, a)).toBe(a)
+    expect(slices()).toEqual([expect.objectContaining({ from: 0, to: 2, reverse: true })])
+  })
+  it('leaves pieces alone that are not neighbours in the sound', () => {
+    startChop(id)
+    cutPieces(id, [0.5, 1])
+    const [a, , c] = slices().map((x) => x.id)
+    expect(joinPieces(id, [a, c])).toBeNull()
+    expect(slices()).toHaveLength(3)
   })
 })
 
