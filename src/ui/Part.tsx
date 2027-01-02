@@ -105,13 +105,15 @@ export function dragPart(e: React.PointerEvent, o: Options) {
   )
 }
 
-/** The part's two ends, to grab. They hang outwards, so a short part stays free. x0 and x1 in pixels. */
-export function PartGrips({ x0, x1, top = 0, bottom = 0, label, onStep }: { x0: number; x1: number; top?: number; bottom?: number; label: (edge: 'start' | 'end') => string; onStep: (edge: 'start' | 'end', px: number) => void }) {
+/** The part's two ends, to grab. They hang outwards, so a short part stays free; at the sound's own
+ * ends (0 and width) they turn inwards, or they couldn't be seen. x0 and x1 in pixels. */
+export function PartGrips({ x0, x1, top = 0, bottom = 0, width = Infinity, label, onStep }: { x0: number; x1: number; width?: number; top?: number; bottom?: number; label: (edge: 'start' | 'end') => string; onStep: (edge: 'start' | 'end', px: number) => void }) {
   const inner = Math.min(6, (x1 - x0) / 4)
+  const turned = { start: x0 > -1 && x0 < 11, end: x1 < width + 1 && x1 > width - 11 }
   return (['start', 'end'] as const).map((edge) => (
     <span
       key={edge}
-      className={`part-grip ${edge}`}
+      className={`part-grip ${turned[edge] ? (edge === 'start' ? 'end' : 'start') : edge}`}
       data-part={edge}
       role="slider"
       tabIndex={0}
@@ -119,7 +121,7 @@ export function PartGrips({ x0, x1, top = 0, bottom = 0, label, onStep }: { x0: 
       aria-valuenow={Math.round(edge === 'start' ? x0 : x1)}
       aria-valuetext={label(edge)}
       title={`${edge === 'start' ? 'Start' : 'End'}: ${label(edge)}. Drag to move it (arrow keys, Shift: bigger steps)`}
-      style={{ top, bottom, left: edge === 'start' ? x0 - 14 : x1 - inner, width: 14 + inner }}
+      style={{ top, bottom, left: edge === 'start' ? (turned.start ? x0 - inner : x0 - 14) : turned.end ? x1 - 14 : x1 - inner, width: 14 + inner }}
       onKeyDown={(e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
         e.preventDefault()

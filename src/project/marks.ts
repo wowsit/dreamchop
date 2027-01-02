@@ -2,7 +2,7 @@ import { useStore } from '../store'
 import type { Cut, Id, Project, Song } from './types'
 
 /**
- * Markers on a sound: places to remember while you listen. Parts, cuts and "Slice by markers" go to
+ * Markers on a sound: places to remember while you listen. Parts and cuts go to
  * them. They belong to the song (seconds), so the pad chooser and Chop show the same ones. A part made
  * of pieces (`joined`) has its own, counted in its pieces; `find` says where that part is.
  */

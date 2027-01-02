@@ -13,7 +13,6 @@ import {
   resetChop,
   setSlices,
   slicePatch,
-  slicePieces,
   sliceCut,
   sourceOf,
   startChop,
@@ -282,19 +281,6 @@ describe('editing pieces', () => {
     setSlices(id, [b], () => ({ gain: -3, color: '#000' }))
     expect(slices().find((s) => s.id === b)).toMatchObject({ gain: -3, color: '#000' })
     expect(slices().find((s) => s.id === a)!.gain).toBeUndefined()
-  })
-
-  it('slicePieces replaces everything with parts laid end to end', () => {
-    twoPieces()
-    const ids = slicePieces(id, [
-      { from: 0, to: 0.5 },
-      { from: 0.5, to: 2 },
-    ])
-    expect(slices()).toEqual([
-      { id: ids[0], from: 0, to: 0.5, beat: 0, n: 1 },
-      { id: ids[1], from: 0.5, to: 2, beat: 0.75, n: 2 },
-    ])
-    expect(slicePieces(id, [])).toEqual([])
   })
 
   it('editing a clip that is not chopped does nothing', () => {

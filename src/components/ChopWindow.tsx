@@ -16,7 +16,6 @@ import {
   pastePieces,
   resetChop,
   setSlices,
-  slicePieces,
   sourceOf,
   startChop,
   totalOf,
@@ -37,7 +36,7 @@ import { addMark, marksOf, nearest, setMarks } from '../project/marks'
 import { Dialog } from '../ui/Dialog'
 import type { Handlers } from '../ui/keys'
 import { ValueControl } from '../ui/ValueControl'
-import { Button, CloseLight, Dropdown, Segmented, Swatches } from '../ui/parts'
+import { Button, CloseLight, Swatches } from '../ui/parts'
 import { Icon, PlayIcon, StopIcon } from '../ui/icons'
 import { beats, semis, signed } from '../ui/format'
 import { tip } from '../ui/actions'
@@ -48,42 +47,22 @@ import './ChopWindow.css'
  * Chop a playlist clip (Dream Deck look).
  * - Sound: the clip's whole sound. Drag to pick a part (see ui/Part.tsx), hear it, add it, or drag it into the pieces.
  * - Pieces: numbered pieces drawn like clips, placed freely on a beat grid. Drag across a piece's
- *   wave to pick a part and Cut it out; move a piece by its strip; drag the cut between two pieces.
+ *   wave to make that part its own piece, click the wave to cut there; choose, hear and move a piece
+ *   by its strip; drag the cut between two pieces (right-click removes it).
  * Numbers never change. Only this clip changes; the pad stays as it is.
  */
 
-type Counted = 'grid' | 'equal'
-type SliceMode = Counted | 'marks'
-const SLICE_OPTS: Record<Counted, [string, number][]> = {
-  grid: [
-    ['1 bar', 4],
-    ['1 beat', 1],
-    ['1/2 beat', 0.5],
-    ['1/4 beat', 0.25],
-  ],
-  equal: [
-    ['2 parts', 2],
-    ['4 parts', 4],
-    ['8 parts', 8],
-    ['16 parts', 16],
-  ],
-}
-const MODES: { v: SliceMode; label: string }[] = [
-  { v: 'grid', label: 'Grid' },
-  { v: 'equal', label: 'Equal parts' },
-  { v: 'marks', label: 'Markers' },
-]
 const SWATCHES = 10
 const COLORS = PAD_COLORS.slice(0, SWATCHES)
 const SRH = 20 // sound ruler
-const SWH = 126 // sound wave
+const SWH = 96 // sound wave
 const SBH = 14 // bar under the sound (which parts the pieces use)
 const SH = SRH + SWH + SBH
 const RH = 22 // pieces ruler
-const PH = 142 // pieces
+const PH = 196 // pieces
 const H = RH + PH
 const TOP = RH + 2
-const STRIP = 18
+const STRIP = 24
 const PIECE_H = PH - 4
 const C = DREAM_CANVAS
 const FONT = 'Orbitron, "M PLUS Rounded 1c", system-ui, sans-serif'
@@ -144,7 +123,8 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const padColor = (clip && (clip.color ?? PAD_COLORS[clip.pad])) || PAD_COLORS[0]
 
   const [sel, setSel] = useState<Id[]>([])
-  const [range, setRange] = useState<{ a: number; b: number } | null>(null) // on the pieces, ready to cut
+  const [range, setRange] = useState<{ a: number; b: number } | null>(null) // on the pieces, while dragging
+  const [hoverCut, setHoverCut] = useState<number | null>(null) // where a click would cut
   const [pick, setPick] = useState<{ a: number; b: number } | null>(null) // on the sound (source seconds)
   const [cursor, setCursor] = useState(0)
   const [loop, setLoop] = useState(false)
@@ -152,8 +132,6 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const [now, setNow] = useState<number | null>(null) // number of the piece playing
   const [band, setBand] = useState<{ a: number; b: number } | null>(null)
   const [drop, setDrop] = useState<number | null>(null)
-  const [mode, setMode] = useState<SliceMode>('equal')
-  const [amount, setAmount] = useState<Record<Counted, number>>({ grid: 1, equal: 8 })
   const [hoverCur, setHoverCur] = useState('default')
   const [fit, setFit] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -172,8 +150,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const sndHead = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (fit === null && total > 0) setFit(Math.max(8, Math.ceil(secondsToBeats(total, bpm) / 4) * 4))
-  }, [fit, total, bpm])
+    // as wide as the sound above, so both waves line up
+    if (fit === null && total > 0 && src) setFit(Math.max(0.25, secondsToBeats(Math.max(total, src.len * lf0), bpm)))
+  }, [fit, total, bpm, src, lf0])
   const ppb1 = width / (fit ?? 8) // pixels per beat when everything fits
   const ppb = ppb1 * zoom
   useWheelZoom(scroller, { scale: ppb, min: ppb1 * 0.5, max: ppb1 * 400, onScale: (v) => setZoom(v / ppb1) })
@@ -399,11 +378,11 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       if (w > 16) {
         g.font = `800 11px ${FONT}`
         g.fillStyle = on && !isNow ? C.lane : C.ink
-        g.fillText(String(s.n ?? ''), x0 + 6, y0 + 13)
+        g.fillText(String(s.n ?? ''), x0 + 6, y0 + 16)
         const signs = [s.mute ? 'M' : '', s.reverse ? 'R' : '', s.pitch ? signed(s.pitch) : ''].filter(Boolean).join(' ')
         if (signs && w > 40) {
           const tw = g.measureText(signs).width
-          g.fillText(signs, x0 + w - tw - 6, y0 + 13)
+          g.fillText(signs, x0 + w - tw - 6, y0 + 16)
         }
       }
       if (on) {
@@ -523,6 +502,10 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const nowRef = useRef<number | null>(null)
   /** Where in the sound it plays right now (null: it doesn't). */
   const srcNow = useRef<number | null>(null)
+  /** The same on the pieces (played seconds). */
+  const headNow = useRef<number | null>(null)
+  /** All of it plays (not just one piece). */
+  const playsAll = useRef(false)
   function stopPreview() {
     for (const p of players.current) {
       try {
@@ -540,17 +523,20 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     if (sndHead.current) sndHead.current.style.display = 'none'
     nowRef.current = null
     srcNow.current = null
+    headNow.current = null
+    playsAll.current = false
     setNow(null)
     setPlaying(false)
   }
   /** Play from…to (played seconds). only: just these pieces; extra: these slices instead (a picked part). */
   async function run(from: number, to: number, again: boolean, only?: Id[], extra?: ChopSlice[]) {
     stopPreview()
+    playsAll.current = !only && !extra
     const s = useStore.getState()
     const a = currentArrangement(s)
     const c0 = a.clips.find((x) => x.id === clipId)
     const m = rp && s.media[rp.song.id]
-    if (!c0?.chop || !m || to - from < 0.01) return
+    if (!c0?.chop || !m || to - from < 0.01) return void (playsAll.current = false)
     const slices = extra ?? (only ? c0.chop.slices.filter((x) => only.includes(x.id)) : c0.chop.slices)
     const c = { ...c0, start: 0, offset: 0, length: 1e6, chop: { ...c0.chop, slices } }
     const L = layout(s.project, a, c)
@@ -578,11 +564,12 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     setPlaying(true)
     const tick = () => {
       const t = Math.min(to, from + (Tone.now() - t0))
+      if (!extra) headNow.current = Math.max(from, t)
       if (head.current && !extra) {
         head.current.style.display = 'block'
         head.current.style.transform = `translateX(${t * view.current.pps}px)`
       }
-      const p = L.find((x) => t >= x.at && t < x.at + x.dur)
+      const p = (extra ? L : layNow()).find((x) => t >= x.at && t < x.at + x.dur)
       if (sndHead.current && p) {
         const sp = p.reverse ? p.to - (t - p.at) / p.lf : p.from + (t - p.at) / p.lf
         srcNow.current = sp
@@ -628,10 +615,11 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     follow(move, (ev) => onUp(ev, moved))
   }
 
-  /** Pick a part on the pieces: a new one, or (on a grip) move an end of the one there is. */
-  function pickRange(e: React.PointerEvent, clicked?: () => void) {
+  /** On a wave: a click cuts there, a drag makes that part its own piece. */
+  function cutDown(e: React.PointerEvent, clicked: Laid) {
+    setHoverCut(null)
     dragPart(e, {
-      part: range,
+      part: null,
       length: Infinity,
       at: timeAt,
       snap: (t, free) => {
@@ -640,23 +628,18 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       },
       view: scroller.current!,
       scrollBy: (px) => void (scroller.current!.scrollLeft += px),
-      inside: false,
-      onChange: (r) => {
-        setRange(r)
-        if (r) setSel(lay.filter((x) => x.at < r.b && x.at + x.dur > r.a).map((x) => x.id))
-      },
-      onUp: (r, moved) => {
-        if (!moved) return clicked?.()
-        if (!r) return
-        setCursor(r.a)
-        run(r.a, r.b, false)
+      onChange: setRange,
+      onUp: (r, moved, t) => {
+        setRange(null)
+        if (moved) return r && cutOut(r.a, r.b)
+        const c = cutPoint(clicked, t, e.altKey)
+        if (c !== null) cutHere(clicked, c)
       },
     })
   }
 
   function onDown(e: React.PointerEvent) {
     if (wheelPan(e, scroller.current) || e.button !== 0) return
-    if ((e.target as Element).closest('[data-part]')) return pickRange(e)
     e.preventDefault()
     const r = track.current!.getBoundingClientRect()
     const t = timeAt(e.clientX)
@@ -669,7 +652,6 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     }
     const h = hit(e.clientX, e.clientY)
     if (!h) {
-      setRange(null)
       const keep = e.shiftKey ? sel : []
       drag(
         (ev) => {
@@ -690,18 +672,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       return
     }
     const { p, zone } = h
-    // the wave: drag across it to pick a part (then Cut); a click chooses the piece and plays it
-    if (zone === 'body') {
-      if (range && e.shiftKey) return pickRange(e)
-      pickRange(e, () => {
-        setRange(null)
-        setSel(e.shiftKey ? [...new Set([...sel, p.id])] : [p.id])
-        setCursor(p.at)
-        audition(p)
-      })
-      return
-    }
-    setRange(null)
+    if (zone === 'body') return cutDown(e, p)
     // outer edges: trim
     if (zone !== 'head') {
       const from = slicesNow()
@@ -746,11 +717,13 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   }
 
   function onHover(e: React.PointerEvent) {
-    if (e.buttons) return
+    setHoverCut(null)
+    if (e.buttons || (e.target as Element).closest('.chop-seam')) return
     const r = track.current!.getBoundingClientRect()
     if (e.clientY - r.top < RH) return setHoverCur('pointer')
     const h = hit(e.clientX, e.clientY)
-    setHoverCur(!h ? 'default' : h.zone === 'head' ? 'grab' : h.zone === 'body' ? 'text' : 'ew-resize')
+    setHoverCur(!h ? 'default' : h.zone === 'head' ? 'grab' : h.zone === 'body' ? 'crosshair' : 'ew-resize')
+    if (h?.zone === 'body' && e.pointerType !== 'touch') setHoverCut(cutPoint(h.p, timeAt(e.clientX), e.altKey))
   }
 
   /** Drag the cut between two touching pieces. */
@@ -785,6 +758,13 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     const ids = pastePieces(clipId, [{ slice: { id: '', from: a, to: b }, rel: 0 }], at)
     setSel(ids)
     useStore.getState().endGesture()
+    // show it, when it landed outside the view
+    requestAnimationFrame(() => {
+      const sc = scroller.current
+      const x = at * view.current.pps
+      const w = (b - a) * lf0 * view.current.pps
+      if (sc && (x < sc.scrollLeft || x + w > sc.scrollLeft + sc.clientWidth)) sc.scrollLeft = x + Math.min(w, sc.clientWidth * 0.8) - sc.clientWidth * 0.9
+    })
   }
   function onSndDown(e: React.PointerEvent) {
     if (wheelPan(e, sndEl.current) || e.button !== 0 || !src) return
@@ -835,7 +815,6 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   const stepEdge = (r: { a: number; b: number }, edge: 'start' | 'end', d: number, len: number) =>
     edge === 'start' ? { ...r, a: clamp(r.a + d, 0, r.b - 0.01) } : { ...r, b: clamp(r.b + d, r.a + 0.01, len) }
   const stepPick = (edge: 'start' | 'end', px: number) => pick && setPick(stepEdge(pick, edge, px / spx, srcLen))
-  const stepRange = (edge: 'start' | 'end', px: number) => range && setRange(stepEdge(range, edge, px / pps, Infinity))
   function zoomToPick() {
     if (!pick) return
     const px = clamp((sndWidth * 0.7) / (pick.b - pick.a), spx1, sndMax)
@@ -846,50 +825,44 @@ function ChopEditor({ clipId }: { clipId: Id }) {
   }
 
   // ---------- actions ----------
-  /** Cut points (source seconds) for slicing [a, b] the chosen way. */
-  function partsFor(a: number, b: number, m: SliceMode, amt: number): number[] {
-    if (m === 'marks') return markTimes.filter((t) => t > a + 0.01 && t < b - 0.01).sort((x, y) => x - y)
-    const cuts: number[] = []
-    if (m === 'equal') for (let k = 1; k < amt; k++) cuts.push(a + ((b - a) * k) / amt)
-    else {
-      const step = (amt * spb) / lf0
-      for (let t = a + step; t < b - 0.02; t += step) cuts.push(t)
-    }
-    return cuts.sort((x, y) => x - y)
+  /** Where a click at t cuts piece p: what is near it, but never so close to an end that nothing would happen. */
+  function cutPoint(p: Laid, t: number, free: boolean) {
+    const inside = (x: number) => x > p.at + 0.01 && x < p.at + p.dur - 0.01
+    const c = cutAt(p, t, free)
+    return inside(c) ? c : inside(t) ? t : null
   }
-  /** Slice the chosen pieces, or (nothing chosen) the whole sound, fresh and numbered 1, 2, 3 … */
-  function slice(m: SliceMode, amt: number) {
-    if (!src || (m === 'marks' && !marks.length)) return
-    stopPreview()
-    setRange(null)
-    if (selected.length) {
-      const times: number[] = []
-      for (const p of selected) {
-        for (const s of partsFor(p.from, p.to, m, amt)) times.push(p.reverse ? p.at + (p.to - s) * p.lf : p.at + (s - p.from) * p.lf)
-      }
-      cutPieces(clipId, times, sel)
-    } else {
-      const cuts = [0, ...partsFor(0, src.len, m, amt), src.len]
-      slicePieces(
-        clipId,
-        cuts.slice(1).map((b, i) => ({ from: cuts[i], to: b })),
-      )
-    }
+  /** Cut piece p at t and choose what comes after the cut. While it all plays, it plays on; else you hear the new piece. */
+  function cutHere(p: Laid, t: number) {
+    const [id] = cutPieces(clipId, [t], [p.id])
     useStore.getState().endGesture()
+    if (!id) return
+    setSel([id])
+    const q = layNow().find((x) => x.id === id)
+    if (q && !playsAll.current) run(q.at, q.at + q.dur, false, [id])
+  }
+  /** Make a…b its own piece. */
+  function cutOut(a: number, b: number) {
+    cutPieces(clipId, [a, b], lay.filter((x) => x.at < b && x.at + x.dur > a).map((x) => x.id))
+    useStore.getState().endGesture()
+    const made = layNow().filter((x) => x.at >= a - 3e-3 && x.at + x.dur <= b + 3e-3)
+    setSel(made.map((x) => x.id))
+    setCursor(a)
+    run(a, b, false)
+  }
+  const unCut = (l: Laid) => {
+    const id = joinNext(clipId, l.id)
+    if (id) setSel([id])
   }
 
   const act = {
+    /** Where it plays; else at the line; else the chosen pieces in half. */
     cut: () => {
-      if (range) {
-        const ids = lay.filter((x) => x.at < range.b && x.at + x.dur > range.a).map((x) => x.id)
-        cutPieces(clipId, [range.a, range.b], ids)
-        useStore.getState().endGesture()
-        setSel(layNow().filter((x) => x.at >= range.a - 1e-4 && x.at + x.dur <= range.b + 1e-4).map((x) => x.id))
-        setRange(null)
-        return
+      const t = headNow.current ?? cursor
+      for (const p of byTime) {
+        const c = cutPoint(p, t, false)
+        if (c !== null) return cutHere(p, c)
       }
-      // nothing picked: the chosen pieces in half (on a zero crossing)
-      if (!selected.length) return
+      if (!selected.length || headNow.current !== null) return
       cutPieces(
         clipId,
         selected.map((p) => cutAt(p, p.at + p.dur / 2, true)),
@@ -898,18 +871,6 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       useStore.getState().endGesture()
     },
     del: () => {
-      if (range) {
-        const ids = lay.filter((x) => x.at < range.b && x.at + x.dur > range.a).map((x) => x.id)
-        cutPieces(clipId, [range.a, range.b], ids)
-        deletePieces(
-          clipId,
-          layNow()
-            .filter((x) => x.at >= range.a - 1e-4 && x.at + x.dur <= range.b + 1e-4)
-            .map((x) => x.id),
-        )
-        setRange(null)
-        return
-      }
       if (sel.length) {
         deletePieces(clipId, sel)
         setSel([])
@@ -996,33 +957,6 @@ function ChopEditor({ clipId }: { clipId: Id }) {
           <h2>Chop</h2>
           <span className="chop-name">{clipLabel(project, clip)}</span>
           <span className="spacer" />
-          <span className="chop-label">Slice by</span>
-          <Segmented
-            label="Slice by"
-            title={has ? 'Slice the chosen pieces' : 'Slice the whole sound'}
-            value={mode}
-            options={MODES}
-            onChange={(m) => {
-              setMode(m)
-              slice(m, m === 'marks' ? 0 : amount[m])
-            }}
-          />
-          {mode !== 'marks' && <Dropdown
-            value={amount[mode]}
-            label="How many"
-            title={has ? 'Slice the chosen pieces' : 'Slice the whole sound'}
-            onChange={(e) => {
-              const v = Number(e.target.value)
-              setAmount((a) => ({ ...a, [mode]: v }))
-              slice(mode, v)
-            }}
-          >
-            {SLICE_OPTS[mode].map(([n, v]) => (
-              <option key={n} value={v}>
-                {n}
-              </option>
-            ))}
-          </Dropdown>}
           <Button look="quiet" onClick={() => useStore.getState().undo()} disabled={!canUndo} title={tip('Undo', 'app.undo')}>
             Undo
           </Button>
@@ -1054,7 +988,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
               {pick && (
                 <>
                   <div className="chop-pick" style={{ left: pick.a * spx, width: (pick.b - pick.a) * spx, top: SRH, height: SWH }} />
-                  <PartGrips x0={pick.a * spx} x1={pick.b * spx} top={SRH} bottom={SBH} label={(edge) => beats((pick[edge === 'start' ? 'a' : 'b'] * lf0) / spb)} onStep={stepPick} />
+                  <PartGrips x0={pick.a * spx} x1={pick.b * spx} top={SRH} bottom={SBH} width={Math.max(sndWidth, srcLen * spx)} label={(edge) => beats((pick[edge === 'start' ? 'a' : 'b'] * lf0) / spb)} onStep={stepPick} />
                 </>
               )}
               {rp && allMarks && (
@@ -1075,13 +1009,21 @@ function ChopEditor({ clipId }: { clipId: Id }) {
 
           <div className="chop-lanehead">
             <span>Pieces</span>
+            <span className="spacer" />
+            <Button look="main" icon="cut" onClick={act.cut} title={tip('Cut where it plays, or at the line. Or click the wave; drag to cut out a part', 'chop.split')}>
+              Cut
+            </Button>
           </div>
           <div className="chop-scroll" ref={scroller} onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}>
-            <div className="chop-track" ref={track} style={{ width: W, height: H, cursor: hoverCur }} onPointerDown={onDown} onPointerMove={onHover}>
+            <div className="chop-track" ref={track} style={{ width: W, height: H, cursor: hoverCur }} onPointerDown={onDown} onPointerMove={onHover} onPointerLeave={() => setHoverCut(null)}>
               <canvas ref={canvas} style={{ position: 'absolute', left: scrollX, top: 0, width, height: H }} />
               {band && <div className="chop-band" style={{ left: band.a * pps, width: (band.b - band.a) * pps }} />}
               {range && <div className="chop-range" style={{ left: range.a * pps, width: Math.max(1, (range.b - range.a) * pps) }} />}
-              {range && <PartGrips x0={range.a * pps} x1={range.b * pps} top={TOP + STRIP} bottom={2} label={(edge) => beats(range[edge === 'start' ? 'a' : 'b'] / spb)} onStep={stepRange} />}
+              {hoverCut !== null && !range && (
+                <div className="chop-cutline" style={{ left: hoverCut * pps }}>
+                  <Icon name="cut" />
+                </div>
+              )}
               <div className="chop-cursor" style={{ left: cursor * pps }} />
               {seams.map(({ l, r, t }) => (
                 <button
@@ -1090,7 +1032,11 @@ function ChopEditor({ clipId }: { clipId: Id }) {
                   style={{ left: t * pps }}
                   onPointerDown={(e) => onSeamDown(e, l, r)}
                   onKeyDown={(e) => onSeamKey(e, l, r)}
-                  title="Drag: move the cut"
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    unCut(l)
+                  }}
+                  title="Drag to move the cut · right-click to remove it"
                   aria-label={`Cut between ${l.n} and ${r.n}`}
                 />
               ))}
@@ -1115,10 +1061,7 @@ function ChopEditor({ clipId }: { clipId: Id }) {
             <Button icon="join" disabled={!joinable} onClick={act.join} title={tip('Join with the next piece', 'chop.join')}>
               Join
             </Button>
-            <Button icon="split" disabled={!has && !range} onClick={act.cut} title={tip(range ? 'Make the picked part its own piece' : 'Cut it in half', 'chop.split')}>
-              Split
-            </Button>
-            <Button icon="trash" disabled={!has && !range} onClick={act.del} title={tip('Delete', 'chop.delete')}>
+            <Button icon="trash" disabled={!has} onClick={act.del} title={tip('Delete', 'chop.delete')}>
               Delete
             </Button>
             <ValueControl

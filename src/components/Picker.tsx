@@ -485,7 +485,7 @@ export function Picker() {
               {range && (
                 <>
                   <div className="picker-part" style={{ left: range.start * view.pps - view.scroll, width: (range.end - range.start) * view.pps }} />
-                  <PartGrips x0={range.start * view.pps - view.scroll} x1={range.end * view.pps - view.scroll} label={(edge) => fmtTime(range[edge])} onStep={stepEdge} />
+                  <PartGrips x0={range.start * view.pps - view.scroll} x1={range.end * view.pps - view.scroll} width={stage.current?.clientWidth} label={(edge) => fmtTime(range[edge])} onStep={stepEdge} />
                 </>
               )}
               <PartMarks

@@ -334,20 +334,3 @@ export function moveCut(clipId: Id, from: ChopSlice[], leftId: Id, rightId: Id, 
     key,
   )
 }
-
-/** Replace all pieces with these source parts laid end to end (numbered 1, 2, 3 …). */
-export function slicePieces(clipId: Id, parts: { from: number; to: number }[]): Id[] {
-  const c = current(clipId)
-  if (!c || !parts.length) return []
-  const b = base(c.s.project, c.arr, c.clip)
-  if (!b) return []
-  const lf = lengthFactor(combine(...b.patches), b.r.song.bpm, c.bpm)
-  let at = 0
-  const fresh = parts.map((p, i) => {
-    const s: ChopSlice = { id: uid(), from: p.from, to: p.to, beat: secondsToBeats(at, c.bpm), n: i + 1 }
-    at += (p.to - p.from) * lf
-    return s
-  })
-  write(clipId, fresh)
-  return fresh.map((x) => x.id)
-}

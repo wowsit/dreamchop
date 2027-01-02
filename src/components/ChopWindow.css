@@ -10,7 +10,6 @@
 .chop-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 8px; background: var(--head); border-bottom: 1px solid var(--line); }
 .chop-head h2 { font-size: var(--t-title); }
 .chop-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.chop-label { font-size: var(--t-medium); font-weight: 500; color: var(--ink-2); }
 
 /* lanes */
 .chop-body {
@@ -68,7 +67,7 @@
 }
 .chop-range {
   position: absolute;
-  top: 42px;
+  top: 48px;
   bottom: 2px;
   background: color-mix(in srgb, var(--ink) 16%, transparent);
   pointer-events: none;
@@ -84,6 +83,9 @@
   margin-left: -1px;
   pointer-events: none;
 }
+/* where a click cuts */
+.chop-cutline { position: absolute; top: 48px; bottom: 2px; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; z-index: 3; }
+.chop-cutline svg { position: absolute; top: 4px; left: 5px; padding: 3px; border-radius: var(--r-clip); background: var(--ink); color: var(--paper); }
 .chop-cursor {
   background: color-mix(in srgb, var(--ink) 40%, transparent);
 }
@@ -104,7 +106,7 @@
 /* the cut handle between two touching pieces: shows on hover and focus */
 .chop-seam {
   position: absolute;
-  top: 46px;
+  top: 52px;
   bottom: 6px;
   width: 14px;
   margin-left: -7px;
