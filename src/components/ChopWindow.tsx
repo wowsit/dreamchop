@@ -665,9 +665,10 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       drag(at, () => playing && playAll(), x0)
       return
     }
+    const ctrl = e.ctrlKey || e.metaKey
     const h = hit(e.clientX, e.clientY)
     if (!h) {
-      const keep = e.shiftKey ? sel : []
+      const keep = e.shiftKey || ctrl ? sel : []
       drag(
         (ev) => {
           const a = Math.min(t, timeAt(ev.clientX))
@@ -686,7 +687,8 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       )
       return
     }
-    const { p, zone } = h
+    const { p } = h
+    const zone = ctrl ? 'head' : h.zone // Ctrl: anywhere on a piece chooses it too
     if (zone === 'body') return cutDown(e, p)
     // outer edges: trim
     if (zone !== 'head') {
@@ -704,14 +706,15 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       )
       return
     }
-    // strip: choose, then drag to move (Ctrl: a copy); the drop line shows where it lands
-    let ids = sel.includes(p.id) ? sel : e.shiftKey ? [...sel, p.id] : [p.id]
+    // strip: choose (Ctrl or Shift: one more, or one less), then drag to move (Ctrl: a copy); the drop line shows where it lands
+    const was = sel.includes(p.id)
+    let ids = was ? sel : e.shiftKey || ctrl ? [...sel, p.id] : [p.id]
     if (e.shiftKey && sel.includes(p.id)) ids = sel.filter((x) => x !== p.id)
     setSel(ids)
     if (!ids.includes(p.id)) return
     const from = slicesNow()
     const key = `chop-move-${uid()}`
-    const copy = e.ctrlKey || e.metaKey ? ids.map(() => uid()) : undefined
+    const copy = ctrl ? ids.map(() => uid()) : undefined
     drag(
       (ev) => {
         const nt = snapT(p.at + (ev.clientX - x0) / pps, ev.altKey, ids)
@@ -722,7 +725,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       (_ev, moved) => {
         setDrop(null)
         if (!moved) {
-          if (!e.shiftKey) setSel([p.id])
+          if (ctrl) {
+            if (was) return setSel(ids.filter((x) => x !== p.id))
+          } else if (!e.shiftKey) setSel([p.id])
           setCursor(p.at)
           audition(p)
         }
@@ -737,8 +742,9 @@ function ChopEditor({ clipId }: { clipId: Id }) {
     const r = track.current!.getBoundingClientRect()
     if (e.clientY - r.top < RH) return setHoverCur('pointer')
     const h = hit(e.clientX, e.clientY)
-    setHoverCur(!h ? 'default' : h.zone === 'head' ? 'grab' : h.zone === 'body' ? 'crosshair' : 'ew-resize')
-    if (h?.zone === 'body' && e.pointerType !== 'touch') setHoverCut(cutPoint(h.p, timeAt(e.clientX), e.altKey))
+    const ctrl = e.ctrlKey || e.metaKey
+    setHoverCur(!h ? 'default' : ctrl ? 'pointer' : h.zone === 'head' ? 'grab' : h.zone === 'body' ? 'crosshair' : 'ew-resize')
+    if (h?.zone === 'body' && !ctrl && e.pointerType !== 'touch') setHoverCut(cutPoint(h.p, timeAt(e.clientX), e.altKey))
   }
 
   /** Drag the cut between two touching pieces. */
