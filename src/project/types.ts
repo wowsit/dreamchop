@@ -85,6 +85,8 @@ export type Song = {
   drums?: (DrumVoice | null)[]
   /** Set on uploaded drum kits: every sound in the kit's audio (pads hold some of them). */
   sounds?: { name: string; start: number; end: number; group?: string }[]
+  /** Set when it was found with the search: its page, who made it and the license, to give credit. */
+  from?: { url: string; by?: string; license?: string }
 }
 
 export type DrumKind = 'kick' | '808' | 'snare' | 'clap' | 'hat' | 'tom' | 'rim' | 'perc' | 'crash'

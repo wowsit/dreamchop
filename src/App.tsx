@@ -1,5 +1,4 @@
 import { stopAllPads } from './audio/engine'
-import { KitSounds } from './components/KitSounds'
 import { backgroundPause } from './audio/pause'
 import { KitChooser, KitInspector } from './components/Kit'
 import { PatternStrip } from './components/Pattern'
@@ -15,7 +14,7 @@ import { Import } from './components/Import'
 import { Waveform } from './components/Waveform'
 import { PadInspector, Pads, pressPad, releasePad } from './components/Pads'
 import './components/Picker.css'
-import { Library } from './components/Library'
+import { LibraryWindow } from './components/LibraryWindow'
 import { Output } from './components/Output'
 import { ClipInspector, Playlist } from './components/Playlist'
 import './components/Mixer.css'
@@ -167,10 +166,7 @@ export default function App() {
     switch (id) {
       case 'library':
         return (
-          <div className="library-win">
-            <Library />
-            <KitSounds />
-          </div>
+          <LibraryWindow />
         )
       case 'song':
         return hasSong && !kitOpen && !isKit ? <Waveform /> : null

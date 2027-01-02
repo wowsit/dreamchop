@@ -7,6 +7,7 @@ import { importSong } from '../audio/load'
 import { newBeat, newDrumKit } from '../project/drums'
 import { Icon } from '../ui/icons'
 import { Button } from '../ui/parts'
+import { Finder } from './Finder'
 import './Import.css'
 
 /** The only thing on screen at the start: bring in a song. */
@@ -82,6 +83,7 @@ export function Import() {
           {/* No link field on a static host, so the file button shows the loading progress. */}
           <span>{STATIC_HOST && busy ? `${busy.replace(/…$/, '')} ${Math.floor(progress)}%` : 'Choose a file'}</span>
         </button>
+        <Finder />
         {error && <p className="error">{error}</p>}
         <div className="import-foot">
           <Button size="large" disabled={!!busy} onClick={() => newBeat(newDrumKit('kanyesoul'), 'kanyesoul')} title="A drum kit made in DreamChop, with a beat to start from">

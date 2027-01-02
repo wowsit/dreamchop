@@ -218,7 +218,7 @@ export type State = {
   setOption: (p: Partial<Options>) => void
   fail: (msg: string) => void
 
-  addSong: (media: Media, name: string, bpm: number | null, section: { start: number; end: number }) => Id
+  addSong: (media: Media, name: string, bpm: number | null, section: { start: number; end: number }, from?: Song['from']) => Id
   removeSong: (id: Id) => void
   setPad: (pad: number, cut: Cut | null) => void
   setSection: (zone: { start: number; end: number }) => void
@@ -292,7 +292,7 @@ export const useStore = create<State>((set, get) => ({
   },
   fail: (error) => set({ error }),
 
-  addSong: (media, name, bpm, section) => {
+  addSong: (media, name, bpm, section, from) => {
     const id = uid()
     const first = get().project.songs.length === 0
     get().update((p) => {
@@ -307,6 +307,7 @@ export const useStore = create<State>((set, get) => ({
         pads: emptyPads(),
         section,
         sectionCuts: [],
+        ...(from ? { from } : {}),
       })
       // The first song sets the project tempo, unless something is already arranged.
       const arr = p.arrangements.find((a) => a.id === p.arrangementId)
