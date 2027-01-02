@@ -35,6 +35,7 @@ Pale pink, purple outlines, simple shapes, flat colors.
 | A color, a name in place | `Swatches`, `NameField` |
 | Mute and solo, a level | `MuteSolo`, `Meter` |
 | The settings of a sound | `SoundHeader` on top, then `SoundEditor` |
+| To pick a part of a sound | `dragPart`, `PartGrips` and `PartMarks` (`Part.tsx`): drag to pick, grips for the ends, drag inside to move it |
 | An icon | A line in `ICONS` (`icons.tsx`), 16 × 16 |
 | A value as text | `format.ts`: `+3 dB`, `35%`, `L20`, `1.50×`, `2 bars` |
 

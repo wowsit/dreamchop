@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { create } from 'zustand'
 import { freeze, produce, type Draft } from 'immer'
 import type { Arrangement, Cut, Id, MasterFx, Media, Project, Song, SoundSettings, Track } from './project/types'
-import { NO_FX, combine, resolvePad, uid } from './project/sound'
+import { NO_FX, combine, keepClips, resolveClip, resolvePad, uid } from './project/sound'
 import { recall, remember } from './project/remember'
 
 export * from './project/types'
@@ -258,7 +258,7 @@ export const useStore = create<State>((set, get) => ({
   set: (p) => set(p),
   update: (recipe, key) => {
     const { project, past, lastKey } = get()
-    const next = produce(project, recipe)
+    const next = keepClips(project, produce(project, recipe))
     if (next === project) return
     const merge = key !== undefined && key === lastKey
     set({
@@ -318,8 +318,8 @@ export const useStore = create<State>((set, get) => ({
   },
   removeSong: (id) => {
     get().update((p) => {
+      for (const a of p.arrangements) a.clips = a.clips.filter((c) => c.patternId || (c.own ? c.own.songId !== id : c.songId !== id && resolveClip(p as Project, c)?.song.id !== id))
       p.songs = p.songs.filter((s) => s.id !== id)
-      for (const a of p.arrangements) a.clips = a.clips.filter((c) => c.songId !== id)
     })
     const songs = get().project.songs
     set({ songId: songs[songs.length - 1]?.id ?? null, selectedPad: null, editing: null })

@@ -80,6 +80,37 @@ export function resolvePad(project: Project, songId: Id, pad: number): ResolvedP
   return song && cut ? { song, cut, patches: [song.sound, cut.sound] } : null
 }
 
+/** What a clip plays: its pad, or its own sound once the pad has another one. */
+export function resolveClip(project: Project, clip: Clip): ResolvedPad | null {
+  if (!clip.own) return resolvePad(project, clip.songId, clip.pad)
+  const { songId, cut } = clip.own
+  const song = project.songs.find((s) => s.id === songId)
+  return song ? { song, cut, patches: [song.sound, cut.sound] } : null
+}
+
+/** Is this still the same part, maybe with moved edges? */
+const samePart = (a: ResolvedPad, b: ResolvedPad) =>
+  a.song.id === b.song.id && !!a.cut.joined === !!b.cut.joined && a.cut.start < b.cut.end && b.cut.start < a.cut.end
+
+/**
+ * Clips in the playlist keep their sound when their pad is emptied or gets another part. Small changes
+ * (its edges, its settings) still reach them. Part of every change, so it is undone together with it.
+ */
+export function keepClips(before: Project, after: Project): Project {
+  if (before.songs === after.songs && before.kit === after.kit) return after
+  const own = new Map<Id, Clip['own']>()
+  for (const arr of after.arrangements)
+    for (const clip of arr.clips) {
+      if (clip.patternId || clip.own) continue
+      const was = resolvePad(before, clip.songId, clip.pad)
+      if (!was || !after.songs.some((s) => s.id === was.song.id)) continue
+      const now = resolvePad(after, clip.songId, clip.pad)
+      if (!now || !samePart(was, now)) own.set(clip.id, { songId: was.song.id, cut: was.cut })
+    }
+  if (!own.size) return after
+  return { ...after, arrangements: after.arrangements.map((a) => ({ ...a, clips: a.clips.map((c) => (own.has(c.id) ? { ...c, own: own.get(c.id) } : c)) })) }
+}
+
 /** The pads of a bank (a song's pads, or the Kit's), resolved. */
 export function bankPads(project: Project, bank: Id): (ResolvedPad | null)[] {
   const n = bank === KIT_ID ? project.kit?.pads.length ?? 0 : project.songs.find((s) => s.id === bank)?.pads.length ?? 0
@@ -88,7 +119,7 @@ export function bankPads(project: Project, bank: Id): (ResolvedPad | null)[] {
 
 export function clipSound(project: Project, arr: Arrangement, clip: Clip): SoundSettings {
   if (clip.patternId) return combine(arr.clipSounds[clip.soundRef])
-  const r = resolvePad(project, clip.songId, clip.pad)
+  const r = resolveClip(project, clip)
   return combine(...(r?.patches ?? []), arr.clipSounds[clip.soundRef])
 }
 

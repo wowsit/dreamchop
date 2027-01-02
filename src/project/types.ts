@@ -53,6 +53,8 @@ export type Cut = {
   sound: SoundPatch
   /** Made of several pieces: start and end then count in these laid-out pieces, not in the song. */
   joined?: Joined
+  /** Markers of a joined part, counted in its pieces (others use the song's). */
+  marks?: number[]
 }
 
 /**
@@ -76,6 +78,8 @@ export type Song = {
   /** "Cut a section" chopping: the section and its cut points (writes into pads). */
   section: { start: number; end: number }
   sectionCuts: number[]
+  /** Markers (seconds), see project/marks.ts. */
+  marks?: number[]
   /** Set on stems: the song this stem was split from, and which part it is. */
   stemOf?: Id
   stem?: 'drums' | 'bass' | 'vocals' | 'other'
@@ -142,6 +146,8 @@ export type Clip = {
   name?: string
   color?: string
   groupId?: Id
+  /** Set once its pad was emptied or got another sound: what it played then (a part of this song). Without it, it plays the pad. */
+  own?: { songId: Id; cut: Cut }
   /** Chopped: the clip plays these pieces of its sound one after another (the pad stays as it is). */
   chop?: Chop
 }

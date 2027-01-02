@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { clamp } from '../project/util'
+import { drag } from './drag'
 
 /** The nearest thing around `el` that can scroll up and down. */
 function upDown(el: HTMLElement): HTMLElement {
@@ -64,4 +65,14 @@ export function useWheelZoom(box: RefObject<HTMLElement | null>, { scale, min, m
     return () => el.removeEventListener('wheel', on)
   })
   return zoom
+}
+
+/** Hold the mouse wheel down and drag: move along a time view. Returns false for the other buttons. */
+export function wheelPan(e: React.PointerEvent, el: HTMLElement | null): boolean {
+  if (e.button !== 1 || !el) return false
+  e.preventDefault() // no browser auto-scroll
+  const x0 = e.clientX
+  const left = el.scrollLeft
+  drag((ev) => void (el.scrollLeft = left - (ev.clientX - x0)))
+  return true
 }

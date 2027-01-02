@@ -2,7 +2,7 @@ import { ValueControl } from '../ui/ValueControl'
 import { Button, LabeledToggle, Segmented } from '../ui/parts'
 import { db, hz as fmtHz, pan as fmtPan, semis, signed, times as fmtStretch } from '../ui/format'
 import { KIT_ID, currentArrangement, useStore, type Draft, type Id, type Project, type SoundPatch } from '../store'
-import { combine, cutValue, DEFAULT_SOUND, resolvePad } from '../project/sound'
+import { combine, cutValue, DEFAULT_SOUND, resolveClip, resolvePad } from '../project/sound'
 import { hit } from '../audio/engine'
 import { FxRack } from './FxRack'
 import { fxInfo } from '../project/fxList'
@@ -105,10 +105,10 @@ export function SoundEditor(props: SoundLevel & { songId?: Id; all?: boolean }) 
 
   // What the levels above this one add.
   const song = project.songs.find((s) => s.id === songId)
-  const clipPad = at.level === 'clip' ? currentArrangement({ project }).clips.find((c) => c.id === at.clipId)?.pad : undefined
-  const padIndex = at.level === 'cut' ? at.pad : clipPad
-  const songPatch = at.level === 'song' ? undefined : song?.sound
-  const padPatch = at.level === 'clip' && padIndex !== undefined ? song?.pads[padIndex]?.sound : undefined
+  const clip = at.level === 'clip' ? currentArrangement({ project }).clips.find((c) => c.id === at.clipId) : undefined
+  const played = clip && !clip.patternId ? resolveClip(project, clip) : null
+  const songPatch = at.level === 'song' ? undefined : (played?.song ?? song)?.sound
+  const padPatch = played?.cut.sound
   const inherited = describe(combine(songPatch, padPatch))
   const inheritFrom = at.level === 'cut' ? 'the song' : 'the song and pad'
   // The tape-style setting that actually applies (the last level that sets it wins).
@@ -116,8 +116,7 @@ export function SoundEditor(props: SoundLevel & { songId?: Id; all?: boolean }) 
 
   // The cuts show what really plays, including the ones from above, so turning them always does what it says.
   // (A take block plays many pads, so there is no single sound above it.)
-  const clip = at.level === 'clip' ? currentArrangement({ project }).clips.find((c) => c.id === at.clipId) : undefined
-  const pad = at.level === 'cut' && songId ? resolvePad(project, songId, at.pad) : clip && !clip.patternId ? resolvePad(project, clip.songId, clip.pad) : null
+  const pad = at.level === 'cut' && songId ? resolvePad(project, songId, at.pad) : played
   const above = combine(...(pad ? (at.level === 'cut' ? pad.patches.slice(0, -1) : pad.patches) : []))
   const cuts = combine(above, { lowCut: patch.lowCut, highCut: patch.highCut })
 

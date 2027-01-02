@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_OPTIONS, getChops, newProject, padForKey, useStore } from './store'
 import { addClip, moveClips } from './project/playlist'
+import { resolveClip } from './project/sound'
+import { addMark, marksOf, nearest } from './project/marks'
 import { arr, makeSong, project, resetStore, st, withSongs } from './test/helpers'
 
 const setBpm = (bpm: number, key?: string) => st().update((p) => void (p.bpm = bpm), key)
@@ -325,5 +327,57 @@ describe('small store helpers', () => {
     st().setOption({ layout: 'numpad' })
     expect(st().selectedPad).toBeNull()
     expect(JSON.parse(localStorage.getItem('dreamchop-options')!)).toMatchObject({ layout: 'numpad' })
+  })
+})
+
+describe('clips and their pad', () => {
+  const played = () => resolveClip(project(), arr().clips[0])?.cut
+  const begin = () => {
+    withSongs([makeSong('s1', [{ start: 1, end: 2, sound: {} }])])
+    st().set({ songId: 's1' })
+    addClip('s1', 0, arr().tracks[0].id, 0, 1)
+  }
+
+  it('a clip keeps its sound when the pad is emptied, and undo brings both back', () => {
+    begin()
+    st().setPad(0, null)
+    expect(played()).toMatchObject({ start: 1, end: 2 })
+    st().setPad(0, { start: 5, end: 6, sound: {} })
+    expect(played()).toMatchObject({ start: 1, end: 2 })
+    st().undo()
+    st().undo()
+    expect(arr().clips[0].own).toBeUndefined()
+    expect(project().songs[0].pads[0]).toMatchObject({ start: 1, end: 2 })
+  })
+
+  it('moved edges still reach the clip, another part does not', () => {
+    begin()
+    st().setPad(0, { start: 1.2, end: 2.5, sound: {} })
+    expect(played()).toMatchObject({ start: 1.2, end: 2.5 })
+    st().setPad(0, { start: 7, end: 8, sound: {} })
+    expect(played()).toMatchObject({ start: 1.2, end: 2.5 })
+  })
+
+  it('a deleted song still takes its clips with it', () => {
+    begin()
+    st().setPad(0, null)
+    st().removeSong('s1')
+    expect(arr().clips).toHaveLength(0)
+  })
+})
+
+describe('markers', () => {
+  it('are kept in order, once each, and are an undo step', () => {
+    withSongs([makeSong('s1', [])])
+    addMark('s1', 3)
+    addMark('s1', 1)
+    addMark('s1', 1.001)
+    expect(marksOf(project().songs[0])).toEqual([1, 3])
+    st().undo()
+    expect(marksOf(project().songs[0])).toEqual([3])
+  })
+  it('nearest only looks within reach', () => {
+    expect(nearest([1, 3], 2.9, 0.2)).toBe(3)
+    expect(nearest([1, 3], 2, 0.2)).toBeNull()
   })
 })

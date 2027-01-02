@@ -3,7 +3,7 @@ import { clone } from './util'
 import type { Joined, JoinedPart } from './types'
 import { chopEvents } from './chop'
 import { KIT_ID, SONG_COLORS, currentArrangement, useStore, type Clip, type Cut, type Id, type SoundPatch } from '../store'
-import { combine, lengthFactor, resolvePad, uid } from './sound'
+import { combine, lengthFactor, resolveClip, resolvePad, uid } from './sound'
 
 /**
  * Making pads from other things: a playlist clip becomes a pad (the part of the song it plays, with
@@ -28,7 +28,7 @@ function mergePatch(a: SoundPatch, b: SoundPatch | undefined): SoundPatch {
 function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
   const s = st()
   const arr = currentArrangement(s)
-  const r = resolvePad(s.project, clip.songId, clip.pad)
+  const r = resolveClip(s.project, clip)
   if (!r) return null
   const bpm = s.project.bpm
   const whole = combine(...r.patches, arr.clipSounds[clip.soundRef])
@@ -79,12 +79,12 @@ function joinedFrom(clip: Clip): Pick<Cut, 'start' | 'end' | 'joined'> | null {
 export function cutFromClip(clip: Clip): { songId: Id; cut: Cut; srcPad: number } | null {
   if (clip.patternId) return null
   const s = st()
-  const r = resolvePad(s.project, clip.songId, clip.pad)
+  const r = resolveClip(s.project, clip)
   if (!r) return null
   const arr = currentArrangement(s)
   const patch = arr.clipSounds[clip.soundRef]
   const sound = combine(...r.patches, patch)
-  const kp = clip.songId === KIT_ID ? s.project.kit.pads[clip.pad] : null
+  const kp = clip.songId === KIT_ID && !clip.own ? s.project.kit.pads[clip.pad] : null
   const pad = { songId: r.song.id, srcPad: kp ? kp.pad : clip.pad }
   const own = { name: clip.name ?? r.cut.name, sound: mergePatch(r.cut.sound, patch) }
   if (clip.chop) {

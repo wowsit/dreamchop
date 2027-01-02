@@ -61,6 +61,7 @@ export const ACTIONS = {
 
   'chop.play': { label: 'Play / stop', keys: ['Space'] },
   'chop.add': { label: 'Add the picked part', keys: ['Enter'] },
+  'chop.mark': { label: 'Add a marker', keys: ['K'] },
   'chop.split': { label: 'Split', keys: ['S'] },
   'chop.join': { label: 'Join with the next piece', keys: ['J'] },
   'chop.mute': { label: 'Mute', keys: ['M'] },
@@ -80,6 +81,7 @@ export const ACTIONS = {
   'chop.pick': { label: 'Pick a piece', keys: ['1', '2', '3', '4', '5', '6', '7', '8', '9'], show: '1 – 9' },
 
   'part.play': { label: 'Listen', keys: ['Space'] },
+  'part.mark': { label: 'Add a marker', keys: ['K'] },
   'part.keep': { label: 'Keep the part', keys: ['Enter'], typing: true },
 
   'song.tap': { label: 'Cut at the playhead (Tap)', keys: ['Space'] },

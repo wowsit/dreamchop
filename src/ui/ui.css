@@ -138,3 +138,17 @@ button:disabled { cursor: default; opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) {
   .btn, .switch, .switch span, .backdrop { transition: none; animation: none; }
 }
+
+/* The two ends of a picked part (Part.tsx): a line on the edge, a grip that hangs outwards. */
+.part-grip { position: absolute; z-index: 5; cursor: ew-resize; touch-action: none; outline: none; }
+.part-grip::before { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.part-grip::after { content: ''; position: absolute; top: 50%; width: 11px; height: 32px; margin-top: -16px; box-sizing: border-box; background: linear-gradient(var(--paper), var(--paper)) center / 2px 14px no-repeat var(--ink); }
+.part-grip.start::before { left: 13px; }
+.part-grip.start::after { left: 3px; border-radius: var(--r-control) 0 0 var(--r-control); }
+.part-grip.end::before { right: 13px; }
+.part-grip.end::after { right: 3px; border-radius: 0 var(--r-control) var(--r-control) 0; }
+.part-grip:is(:hover, :focus-visible)::after { background-color: var(--accent); }
+
+/* Markers: a thin line (clicks go through to the wave) with a small numbered flag to grab. */
+.part-mark { position: absolute; z-index: 4; width: 0; border-left: 2px dashed var(--accent); margin-left: -1px; pointer-events: none; }
+.part-mark i { position: absolute; top: 0; left: -2px; min-width: 16px; padding: 0 4px; border-radius: 0 var(--r-clip) var(--r-clip) 0; background: var(--accent); font: 700 var(--t-tiny)/16px var(--font); color: var(--paper); text-align: center; pointer-events: auto; cursor: ew-resize; touch-action: none; }

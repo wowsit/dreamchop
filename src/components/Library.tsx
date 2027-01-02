@@ -253,7 +253,7 @@ function SongMenu({
   const set = useStore((s) => s.set)
   const working = useStemJob((s) => !!s.job)
   const uses = useStore((s) =>
-    s.project.arrangements.reduce((n, a) => n + a.clips.filter((c) => c.songId === song.id).length, 0),
+    s.project.arrangements.reduce((n, a) => n + a.clips.filter((c) => (c.own ?? c).songId === song.id).length, 0),
   )
   const [bpmText, setBpmText] = useState(String(shownBpm(song) ?? ''))
   const [matchTo, setMatchTo] = useState('')

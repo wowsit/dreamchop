@@ -6,7 +6,7 @@ import * as pads from '../project/pads'
 import { DREAM_CANVAS, KIT_ID, PAD_COLORS, SONG_COLORS, currentArrangement, useArrangement, useStore, type Arrangement, type Clip, type Id, type Project } from '../store'
 import * as Tone from 'tone'
 import { FADE_IN, FADE_OUT } from '../project/hits'
-import { barToBeat, beatToBar, beatsPerBar, beatsToSeconds, clipSound, combine, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
+import { barToBeat, beatToBar, beatsPerBar, beatsToSeconds, clipSound, combine, resolveClip, resolvePad, secondsToBeats, soundSeconds } from '../project/sound'
 import { clipEvents } from '../project/events'
 import { renderSound } from '../audio/renderSound'
 import * as pl from '../project/playlist'
@@ -141,7 +141,7 @@ function ClipMenu({ menu, onClose, onRename }: { menu: MenuState; onClose: () =>
 function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): number {
   if (clip.patternId) return 4096 // a pattern block repeats its pattern as far as you stretch it
   if (clip.chop) return secondsToBeats(totalOf(layout(project, arr, clip)), project.bpm)
-  const r = resolvePad(project, clip.songId, clip.pad)
+  const r = resolveClip(project, clip)
   if (!r) return clip.length
   return secondsToBeats(soundSeconds(r.cut.end - r.cut.start, clipSound(project, arr, clip), r.song.bpm, project.bpm), project.bpm)
 }
@@ -149,7 +149,7 @@ function clipMaxBeats(project: Project, arr: Arrangement, clip: Clip): number {
 export function clipLabel(project: Project, clip: Clip) {
   if (clip.name) return clip.name
   if (clip.patternId) return project.patterns.find((x) => x.id === clip.patternId)?.name ?? 'Missing take'
-  const r = resolvePad(project, clip.songId, clip.pad)
+  const r = resolveClip(project, clip)
   const bank = clip.songId === KIT_ID ? 'Kit' : (r?.song.name.split(' - ')[0] ?? 'Missing song')
   return r?.cut.name ?? `${bank} · ${clip.pad + 1}`
 }
@@ -523,19 +523,7 @@ export function Playlist() {
         <Segmented label="Tools" value={tool} options={TOOLS} onChange={setTool} />
         <Button icon="automation" chosen={automationOpen} title={automationOpen ? 'Close the automation window' : 'Open the automation window'} onClick={() => (automationOpen ? useDeck.getState().close('automation') : useDeck.getState().open('automation'))} />
         <label className="pl-bpm" title="Tempo of the whole playlist">
-          <input
-            type="number"
-            min={40}
-            max={240}
-            value={Math.round(project.bpm)}
-            aria-label="Tempo in BPM"
-            onChange={(e) => {
-              const v = Math.min(240, Math.max(40, Number(e.target.value) || 90))
-              useStore.getState().update((p) => {
-                p.bpm = v
-              }, 'bpm')
-            }}
-          />
+          <TempoField bpm={project.bpm} />
           <span>BPM</span>
         </label>
         <label className="pl-snap" title="What clips snap to when you move them">
@@ -872,7 +860,7 @@ type ClipViewProps = {
 function ClipView({ clip, ppb, top, selected, onPointerDown, onContextMenu, renaming, onRenameDone }: ClipViewProps) {
   const project = useStore((s) => s.project)
   const arr = useArrangement()
-  const rp = clip.patternId ? null : resolvePad(project, clip.songId, clip.pad)
+  const rp = clip.patternId ? null : resolveClip(project, clip)
   const pattern = clip.patternId ? project.patterns.find((x) => x.id === clip.patternId) : undefined
   const media = useStore((s) => (rp ? s.media[rp.song.id] : undefined))
   const song = rp?.song
@@ -1115,5 +1103,36 @@ export function ClipInspector() {
       </div>
       <SoundEditor all level="clip" clipId={clip.id} songId={clip.songId} />
     </section>
+  )
+}
+
+/** The tempo as a number to type. What is typed stays as it is until it is a tempo (40 to 240), or until you are done. */
+function TempoField({ bpm }: { bpm: number }) {
+  const [text, setText] = useState<string | null>(null)
+  const apply = (v: number) =>
+    useStore.getState().update((p) => {
+      p.bpm = v
+    }, 'bpm')
+  return (
+    <input
+      type="number"
+      min={40}
+      max={240}
+      value={text ?? Math.round(bpm)}
+      aria-label="Tempo in BPM"
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        setText(e.target.value)
+        const v = Number(e.target.value)
+        if (v >= 40 && v <= 240) apply(v)
+      }}
+      onBlur={() => {
+        const v = Number(text)
+        if (v) apply(clamp(v, 40, 240))
+        setText(null)
+        useStore.getState().endGesture()
+      }}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
   )
 }

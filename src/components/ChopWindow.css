@@ -35,12 +35,12 @@
   margin-right: 4px;
 }
 .chop-sound {
-  position: relative;
+  overflow-x: scroll;
+  overflow-y: hidden;
   cursor: crosshair;
-  user-select: none;
-  touch-action: none;
-  overflow: hidden;
 }
+.chop-pick { position: absolute; cursor: grab; }
+.chop-pick:active { cursor: grabbing; }
 .chop-sound canvas,
 .chop-track canvas {
   display: block;
@@ -71,8 +71,6 @@
   top: 42px;
   bottom: 2px;
   background: color-mix(in srgb, var(--ink) 16%, transparent);
-  border-left: 2px solid var(--ink);
-  border-right: 2px solid var(--ink);
   pointer-events: none;
   z-index: 2;
 }

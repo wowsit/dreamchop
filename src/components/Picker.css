@@ -8,15 +8,8 @@
 .picker-title { white-space: nowrap; font-size: 18px; font-weight: 800; }
 .picker-song { max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 
-.picker-stage { position: relative; min-width: 0; padding: 24px 0 12px; }
-.picker-wave { min-width: 0; overflow: hidden; border-radius: var(--r-card); background: var(--tint); cursor: grab; }
-.picker-wave:active { cursor: grabbing; }
-.picker-wave ::part(region-handle) { width: 14px; border: none; border-radius: 0; z-index: 3; cursor: ew-resize; background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat; }
-.picker-wave ::part(region-handle-left) { left: -7px; }
-.picker-wave ::part(region-handle-right) { right: -7px; }
-/* Hovered: a small dot to grab. */
-.picker-wave ::part(region-handle):hover { background: radial-gradient(circle, var(--ink) 3.5px, transparent 4px) center top 2px / 10px 10px no-repeat, linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat; }
-.picker-wave ::part(region-handle-right):hover { background-position: center bottom 2px, center; }
+.picker-stage { position: relative; min-width: 0; padding: 24px 0 0; touch-action: none; }
+.picker-wave { min-width: 0; overflow: hidden; border-radius: var(--r-card); background: var(--tint); cursor: crosshair; }
 .picker-wave ::part(region-content) {
   display: inline-block; margin: 4px; padding: 0 5px; border: 1px solid var(--ink); border-radius: var(--r-clip);
   background: var(--paper); font: 700 var(--t-small)/15px var(--font); color: var(--ink);
@@ -24,25 +17,20 @@
 
 /* Times of the edges: they hang inward, or outward (.out) when the part is narrow. */
 .picker-flags { position: absolute; inset: 0 0 auto; height: 24px; overflow: hidden; pointer-events: none; }
-.flag { position: absolute; top: 2px; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--r-clip); background: var(--ink); font: 700 var(--t-small)/1 var(--font); color: var(--paper); white-space: nowrap; }
+.flag { pointer-events: auto; cursor: ew-resize; position: absolute; top: 2px; height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--r-clip); background: var(--ink); font: 700 var(--t-small)/1 var(--font); color: var(--paper); white-space: nowrap; }
 .flag::after { content: ''; position: absolute; top: 18px; width: 1px; height: 6px; background: var(--ink); }
 .flag:is(.start:not(.out), .end.out) { border-bottom-left-radius: 0; }
 .flag:is(.start:not(.out), .end.out)::after { left: 0; }
 .flag:is(.end:not(.out), .start.out) { border-bottom-right-radius: 0; transform: translateX(-100%); }
 .flag:is(.end:not(.out), .start.out)::after { right: 0; }
-/* Strips above and below: click to move the start (top) or end (bottom). */
-.edge-strip { position: absolute; left: 0; right: 0; z-index: 5; cursor: pointer; }
-.edge-strip.top { top: 0; height: 24px; }
-.edge-strip.bottom { bottom: 0; height: 12px; }
-.edge-strip.top:hover { background: linear-gradient(transparent 20px, var(--line-strong) 20px); }
-.edge-strip.bottom:hover { background: linear-gradient(var(--line-strong) 0 3px, transparent 3px); }
-/* Repeat point, with a wider invisible area to grab. */
-.repeat-mark { position: absolute; top: 24px; bottom: 12px; width: 0; border-left: 2px solid var(--accent); z-index: 6; cursor: ew-resize; }
-.repeat-mark::after { content: ''; position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; }
-.repeat-mark::before { content: ''; position: absolute; top: -8px; left: -7px; border: 6px solid transparent; border-top: 8px solid var(--accent); pointer-events: none; }
+/* The part, its grips and the markers, over the wave. */
+.picker-over { position: absolute; left: 0; right: 0; top: 24px; overflow: hidden; pointer-events: none; z-index: 4; }
+.picker-over > .part-grip { pointer-events: auto; }
+.picker-part { position: absolute; top: 0; bottom: 0; pointer-events: auto; cursor: grab; }
+.picker-part:active { cursor: grabbing; }
 
 /* The fine grid (zoomed far in), with numbers. */
-.fine-grid { position: absolute; left: 0; right: 0; top: 24px; bottom: 12px; overflow: hidden; pointer-events: none; z-index: 3; }
+.fine-grid { position: absolute; left: 0; right: 0; top: 24px; bottom: 0; overflow: hidden; pointer-events: none; z-index: 3; }
 .fine-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--grid-fine); }
 .fine-line.group { border-left-color: var(--grid-beat); }
 .fine-line.quarter { border-left-color: var(--grid-bar); }

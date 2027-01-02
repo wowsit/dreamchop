@@ -1,5 +1,5 @@
 import { currentArrangement, useStore, type Arrangement, type ChopSlice, type Clip, type Id, type Project, type SoundPatch } from '../store'
-import { beatsToSeconds, combine, lengthFactor, resolvePad, secondsToBeats, uid } from './sound'
+import { beatsToSeconds, combine, lengthFactor, resolveClip, secondsToBeats, uid } from './sound'
 import type { PlayEvent } from './events'
 import type { Cut } from './types'
 import { arrOf } from './util'
@@ -19,7 +19,7 @@ export type Laid = ChopSlice & { at: number; dur: number; lf: number }
 export const slicePatch = (s: ChopSlice): SoundPatch => ({ ...(s.reverse ? { reverse: true } : {}), ...(s.pitch ? { pitch: s.pitch } : {}), ...(s.gain ? { gain: s.gain } : {}) })
 
 function base(project: Project, arr: Arrangement, clip: Clip) {
-  const r = resolvePad(project, clip.songId, clip.pad)
+  const r = resolveClip(project, clip)
   if (!r) return null
   const patches = [...r.patches, arr.clipSounds[clip.soundRef]]
   return { r, patches, rev: combine(...patches).reverse }

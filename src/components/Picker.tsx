@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
-import RegionsPlugin, { type Region } from 'wavesurfer.js/plugins/regions'
+import RegionsPlugin from 'wavesurfer.js/plugins/regions'
 import { DREAM_CANVAS, PAD_COLORS, currentSong, fmtTime, useMedia, useSong, useStore } from '../store'
 
 type Chop = { start: number; end: number }
@@ -18,9 +18,13 @@ import { Button, Segmented } from '../ui/parts'
 import { Dialog } from '../ui/Dialog'
 import { barsOrBeats, pct } from '../ui/format'
 import { tip } from '../ui/actions'
-import { drag } from '../ui/drag'
+import { PartGrips, PartMarks, dragPart } from '../ui/Part'
+import { addMark, marksOf, nearest, setMarks } from '../project/marks'
+import { clamp } from '../project/util'
 import './Picker.css'
 
+/** Height of the song's wave. */
+const WAVE_H = 220
 /** Lengths the − / + buttons step through, in beats. */
 const LENGTHS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]
 const BAR_CSS = `.bar-grid { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
@@ -73,16 +77,16 @@ function drawBars(wrapper: HTMLElement, buffer: AudioBuffer, bpm: number) {
 }
 
 /**
- * The big song view for one pad: click to listen from anywhere, drag to select
- * the part this pad should play, then "Use for pad N".
+ * The big song view for one pad: drag to select the part this pad should play (see ui/Part.tsx),
+ * listen, then "Use for pad N".
  */
 export function Picker() {
   const pad = useStore((s) => s.picking)!
   const song = useSong()!
   const source = useMedia()!
+  const stage = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const ws = useRef<WaveSurfer | null>(null)
-  const sel = useRef<Region | null>(null)
   const zoomer = useRef<ReturnType<typeof wheelZoom> | null>(null)
   const [range, setRange] = useState<Chop | null>(() => {
     const c = currentSong(useStore.getState())?.pads[pad]
@@ -97,23 +101,16 @@ export function Picker() {
   rangeRef.current = range
   /**
    * How the lines work together while listening:
-   * - green = the part's start, orange = its end, yellow = repeat point, black = where you are.
-   * - Space plays from the yellow line if there is one, otherwise from the black line.
-   * - Playing from anywhere before the orange end: on reaching it, it jumps back to green and loops.
-   *   Playing from after the orange end just plays on.
-   * - Space again stops; with a yellow line the black line goes back to it.
-   * - Clicking while playing jumps there and keeps going (the same loop rule applies from there).
+   * - Space always plays from the start of the part and loops it. Without a part: from the black line.
+   * - Space again stops, and the black line goes back to the start.
+   * - Clicking moves the black line; while playing it jumps there. From before the part's end it
+   *   loops too, from after it the song just plays on.
    * - Moving an edge while playing takes effect right away.
    */
   const looping = useRef(false)
   /** Listening speed (1 = normal). Only for listening here; the pad isn't changed. */
   const [speed, setSpeed] = useState(1)
-  /** Repeat point (set with a right click): Space always goes back to it. */
-  const [mark, setMark] = useState<number | null>(null)
-  const markRef = useRef(mark)
-  markRef.current = mark
-  /** Moves the part's edges (used by the strips above and below the waveform). */
-  const setEdges = useRef<(start: number, end: number) => void>(() => {})
+  const marks = marksOf(song)
   /** The bar lines drawn over the waveform. */
   const gridEl = useRef<HTMLDivElement | null>(null)
   const project = useStore((s) => s.project)
@@ -140,7 +137,7 @@ export function Picker() {
     const reg = RegionsPlugin.create()
     const w = WaveSurfer.create({
       container: box.current,
-      height: 220,
+      height: WAVE_H,
       waveColor: DREAM_CANVAS.waveQuiet,
       progressColor: 'transparent',
       cursorColor: DREAM_CANVAS.ink,
@@ -152,17 +149,17 @@ export function Picker() {
       barRadius: 2,
       normalize: true,
       autoScroll: true,
+      interact: false, // clicks and drags: onDown
       plugins: [reg],
     })
     ws.current = w
     const zm = wheelZoom(
       w,
-      box.current,
+      stage.current!,
       (f) => {
         setZoom(f)
         measure()
       },
-      { leftPan: true },
     )
     const el = box.current
     const measure = () => {
@@ -175,33 +172,6 @@ export function Picker() {
     w.on('redraw', measure)
     w.on('ready', measure)
     zoomer.current = zm
-
-    // A new selection snaps to the nearest sound start; dragging an edge only nudges it
-    // when a sound starts right there, so small moves stay small.
-    const spotlight = (r: Region) => {
-      const e = r.element
-      if (!e) return
-      e.style.outline = 'none'
-      e.style.zIndex = '2'
-    }
-    const take = (r: Region, fine = false) => {
-      spotlight(r)
-      let { start, end } = r
-      const deep = (w.options.minPxPerSec || 0) >= FINE_PX_PER_SEC
-      if (useStore.getState().options.snap && !deep) {
-        const win = fine ? 0.02 : 0.08
-        const s = snapCut(source.buffer, start, win, win)
-        const e = snapCut(source.buffer, end, win, win)
-        if (e - s > 0.05) {
-          start = s
-          end = e
-        }
-      }
-      r.setOptions({ start, end })
-      setRange({ start, end })
-      // Nothing starts by itself: Space plays. The cursor waits at the start of the part.
-      if (!w.isPlaying()) w.setTime(start)
-    }
 
     w.on('ready', () => {
       if (song.bpm) gridEl.current = drawBars(w.getWrapper(), source.buffer, song.bpm)
@@ -217,27 +187,12 @@ export function Picker() {
       })
       const mine = picks[pad]
       if (mine) {
-        sel.current = reg.addRegion({ id: 'sel', start: mine.start, end: mine.end, color: 'transparent', drag: false })
-        spotlight(sel.current)
         // The whole part in view, big enough to edit without zooming first.
         zm.fitRange(mine.start, mine.end)
         w.setTime(mine.start)
       }
-      // Dragging the waveform scrolls it; a new part is made with the strips above and below.
     })
-    reg.on('region-created', (r) => {
-      if (r.id.startsWith('other-') || r.id === 'sel') return
-      if (sel.current && sel.current !== r) sel.current.remove()
-      sel.current = r
-      take(r)
-    })
-    reg.on('region-updated', (r) => r === sel.current && take(r, true))
-    // A click only moves the black line (Space plays from there); while playing it jumps there.
-    w.on('interaction', (t) => {
-      const r = rangeRef.current
-      looping.current = !!r && t < r.end - 0.005
-    })
-    // The loop: at the orange end, back to green (always the current edges). Checked every few
+    // The loop: at the part's end, back to its start (always the current edges). Checked every few
     // milliseconds, not only once per screen frame, so it jumps right at the end.
     const loopCheck = () => {
       const r = rangeRef.current
@@ -252,7 +207,7 @@ export function Picker() {
       if (deep !== (w.options.barWidth === 0)) w.setOptions(deep ? { barWidth: 0, barGap: 0, barRadius: 0 } : { barWidth: 2, barGap: 1, barRadius: 2 })
     })
     w.on('play', () => setPlaying(true))
-    // A part that ends at the very end of the song: the song finishing counts as reaching orange.
+    // A part that ends at the very end of the song: the song finishing counts as its end.
     w.on('finish', () => {
       const r = rangeRef.current
       if (looping.current && r) w.play(r.start).then(() => (looping.current = true))
@@ -266,37 +221,13 @@ export function Picker() {
     // The song is already decoded: hand its samples over so nothing is decoded again.
     const b = source.buffer
     const channels = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c))
-    setEdges.current = (start, end) => {
-      if (end - start < 0.02) return
-      if (!sel.current) sel.current = reg.addRegion({ id: 'sel', start, end, color: 'transparent', drag: false })
-      else sel.current.setOptions({ start, end })
-      spotlight(sel.current)
-      setRange({ start, end })
-      if (!w.isPlaying()) w.setTime(start)
-    }
-
-    // Right click: set the repeat point there (right click on it again removes it).
-    const onMenu = (e: MouseEvent) => {
-      e.preventDefault()
-      const d = w.getDuration()
-      if (!d) return
-      const pps = w.options.minPxPerSec || el.clientWidth / d
-      const t = Math.max(0, Math.min(d, (e.clientX - el.getBoundingClientRect().left + w.getScroll()) / pps))
-      const m = markRef.current
-      setMark(m !== null && Math.abs(m - t) * pps < 8 ? null : t)
-      if (!w.isPlaying()) w.setTime(t)
-    }
-    el.addEventListener('contextmenu', onMenu)
-
     w.loadBlob(source.blob, channels, b.duration).catch(() => {})
     return () => {
       clearInterval(loopTimer)
-      el.removeEventListener('contextmenu', onMenu)
       zm.destroy()
       w.destroy()
       ws.current = null
       zoomer.current = null
-      sel.current = null
       gridEl.current = null
     }
   }, [source, pad])
@@ -417,8 +348,7 @@ export function Picker() {
       start = r.start
       end = r.end
     }
-    sel.current?.setOptions({ start, end })
-    setRange({ start, end })
+    putRange({ start, end })
   }
   function snapToBeats() {
     if (!song.bpm) return
@@ -433,19 +363,15 @@ export function Picker() {
     const w = ws.current
     if (!w) return
     stopLength()
-    const m = markRef.current
+    const r = rangeRef.current
     if (w.isPlaying()) {
       looping.current = false
       w.pause()
-      // Back to the repeat point, ready for the next go.
-      if (m !== null) w.setTime(m)
+      if (r) cue(r.start)
       return
     }
-    if (m !== null) w.setTime(m)
-    const r = rangeRef.current
-    const t = w.getCurrentTime()
-    w.play(t).then(() => {
-      looping.current = !!r && t < r.end - 0.005
+    w.play(r ? r.start : w.getCurrentTime()).then(() => {
+      looping.current = !!r
     })
   }
 
@@ -453,92 +379,124 @@ export function Picker() {
     ws.current?.setPlaybackRate(speed, true)
   }, [speed, source, pad])
 
-  /** Drag the repeat point along the song. */
-  function onMarkDown(e: React.PointerEvent) {
+  const ppsNow = () => {
     const w = ws.current
-    const el = box.current
-    if (!w || !el || e.button !== 0) return
-    e.preventDefault()
-    e.stopPropagation()
-    const d = w.getDuration()
-    const move = (ev: PointerEvent) => {
-      const pps = w.options.minPxPerSec || el.clientWidth / d
-      const t = Math.max(0, Math.min(d, (ev.clientX - el.getBoundingClientRect().left + w.getScroll()) / pps))
-      setMark(t)
-      if (!w.isPlaying()) w.setTime(t)
-    }
-    drag(move)
+    return w ? w.options.minPxPerSec || (stage.current?.clientWidth ?? 1) / Math.max(0.001, w.getDuration()) : 1
   }
-
-  /** Top strip moves the start (green), bottom strip the end (orange); drag along to keep moving it. */
-  function onStrip(e: React.PointerEvent, which: 'start' | 'end') {
+  const timeAt = (clientX: number) => (clientX - stage.current!.getBoundingClientRect().left + (ws.current?.getScroll() ?? 0)) / ppsNow()
+  /** Put the black line somewhere, without scrolling there. */
+  function cue(t: number) {
     const w = ws.current
-    const el = box.current
-    if (!w || !el || e.button !== 0) return
+    if (!w) return
+    const x = w.getScroll()
+    w.setTime(t)
+    w.setScroll(x)
+  }
+  function putRange(r: Chop | null) {
+    rangeRef.current = r
+    setRange(r)
+  }
+  /** Markers pull first, then the start of a sound (unless zoomed in far, or snapping is off in Settings). Alt: free. */
+  function snap(t: number, free: boolean, toMarks = true) {
+    if (free) return t
+    const pps = ppsNow()
+    const m = toMarks ? nearest(marks, t, 10 / pps) : null
+    if (m !== null) return m
+    if (!useStore.getState().options.snap || pps >= FINE_PX_PER_SEC) return t
+    const win = clamp(10 / pps, 0.01, 0.08)
+    const s = snapCut(source.buffer, t, win, win)
+    return Math.abs(s - t) <= win ? s : t
+  }
+  const part = range && { a: range.start, b: range.end }
+  const dur = source.buffer.duration
+  const onWave = (e: { clientY: number }) => e.clientY < box.current!.getBoundingClientRect().top + WAVE_H // not its scrollbar
+  function onDown(e: React.PointerEvent) {
+    const w = ws.current
+    if (!w?.getDuration() || e.button !== 0 || !onWave(e)) return
     e.preventDefault()
-    const d = w.getDuration()
-    const at = (x: number) => {
-      const pps = w.options.minPxPerSec || el.clientWidth / d
-      return Math.max(0, Math.min(d, (x - el.getBoundingClientRect().left + w.getScroll()) / pps))
-    }
-    const apply = (x: number) => {
-      let t = at(x)
-      // On the yellow line: exactly there.
-      const m = markRef.current
-      const pps = w.options.minPxPerSec || el.clientWidth / d
-      if (m !== null && Math.abs(m - t) * pps < 8) t = m
-      const r = rangeRef.current
-      if (which === 'start') setEdges.current(t, r && r.end > t + 0.02 ? r.end : Math.min(d, t + 2))
-      else setEdges.current(r && r.start < t - 0.02 ? r.start : Math.max(0, t - 2), t)
-    }
-    apply(e.clientX)
-    const move = (ev: PointerEvent) => apply(ev.clientX)
-    drag(move)
+    const grip = !!(e.target as Element).closest('[data-part]')
+    dragPart(e, {
+      part,
+      length: dur,
+      at: timeAt,
+      snap,
+      view: stage.current!,
+      scrollBy: (px) => w.setScroll(Math.max(0, w.getScroll() + px)),
+      onChange: (p) => putRange(p && { start: p.a, end: p.b }),
+      onUp: (p, moved, t) => {
+        if (moved) {
+          // Nothing starts by itself: Space plays.
+          if (p && !w.isPlaying()) cue(p.a)
+          return
+        }
+        if (grip) return
+        const at = clamp(t, 0, dur)
+        cue(at)
+        const r = rangeRef.current
+        looping.current = w.isPlaying() && !!r && at < r.end - 0.005
+      },
+    })
+  }
+  function onDouble(e: React.MouseEvent) {
+    if (onWave(e) && !(e.target as Element).closest('[data-part]')) addMark(song.id, clamp(snap(timeAt(e.clientX), e.altKey), 0, dur))
+  }
+  const markHere = () => ws.current && addMark(song.id, ws.current.getCurrentTime())
+  function stepEdge(edge: 'start' | 'end', px: number) {
+    if (!range) return
+    const d = px / ppsNow()
+    putRange(edge === 'start' ? { ...range, start: clamp(range.start + d, 0, range.end - 0.02) } : { ...range, end: clamp(range.end + d, range.start + 0.02, dur) })
   }
 
   // When the part is narrow on screen, the flags hang outward so they don't cover each other.
   const narrow = !!range && (range.end - range.start) * view.pps < 150
 
   return (
-    <Dialog label={`Choose a part for pad ${pad + 1}`} className="picker" onClose={close} undo keys={{ 'part.play': () => listen(), 'part.keep': () => confirm() }}>
+    <Dialog label={`Choose a part for pad ${pad + 1}`} className="picker" onClose={close} undo keys={{ 'part.play': () => listen(), 'part.mark': markHere, 'part.keep': () => confirm() }}>
         <div className="picker-head">
           <span className="swatch" style={{ background: PAD_COLORS[pad] }} />
           <b className="picker-title">Pad {pad + 1}</b>
           <span className="picker-song">{song.name}</span>
           <div className="spacer" />
+          <Button onClick={markHere} title={tip('Add a marker at the line. Or double-click the wave', 'part.mark')}>
+            Marker
+          </Button>
           <Segmented label="Zoom" value={[1, 4, 16].find((z) => Math.abs(zoom - z) / z < 0.05) ?? null} options={[1, 4, 16].map((v) => ({ v, label: v === 1 ? 'Whole song' : `${v}×` }))} onChange={zoomButton} />
           <Button disabled={!range} onClick={() => range && zoomer.current?.fitRange(range.start, range.end)} title="Zoom to the whole part">
             Part
           </Button>
         </div>
 
-        <div className="picker-stage">
+        <div className="picker-stage" ref={stage} onPointerDown={onDown} onDoubleClick={onDouble}>
           <div className="picker-flags" aria-hidden>
             {range && view.pps > 0 && (
               <>
-                <span className={`flag start ${narrow ? 'out' : ''}`} style={{ left: range.start * view.pps - view.scroll }}>
+                <span data-part="start" className={`flag start ${narrow ? 'out' : ''}`} style={{ left: range.start * view.pps - view.scroll }}>
                   {fmtTime(range.start)}
                 </span>
-                <span className={`flag end ${narrow ? 'out' : ''}`} style={{ left: range.end * view.pps - view.scroll }}>
+                <span data-part="end" className={`flag end ${narrow ? 'out' : ''}`} style={{ left: range.end * view.pps - view.scroll }}>
                   {fmtTime(range.end)}
                 </span>
               </>
             )}
           </div>
-          <div className="edge-strip top" onPointerDown={(e) => onStrip(e, 'start')} title="Move the start here" />
           <div ref={box} className="picker-wave" />
-          <div className="edge-strip bottom" onPointerDown={(e) => onStrip(e, 'end')} title="Move the end here" />
-          {mark !== null && view.pps > 0 && (
-            <span
-              className="repeat-mark"
-              style={{ left: mark * view.pps - view.scroll }}
-              title="Repeat point: drag to move, right-click to delete"
-              onPointerDown={onMarkDown}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                setMark(null)
-              }}
-            />
+          {view.pps > 0 && (
+            <div className="picker-over" style={{ height: WAVE_H }}>
+              {range && (
+                <>
+                  <div className="picker-part" style={{ left: range.start * view.pps - view.scroll, width: (range.end - range.start) * view.pps }} />
+                  <PartGrips x0={range.start * view.pps - view.scroll} x1={range.end * view.pps - view.scroll} label={(edge) => fmtTime(range[edge])} onStep={stepEdge} />
+                </>
+              )}
+              <PartMarks
+                marks={marks}
+                x={(t) => t * view.pps - view.scroll}
+                at={timeAt}
+                snap={(t, free) => snap(t, free, false)}
+                onMove={(i, t, key) => setMarks(song.id, marks.map((m, k) => (k === i ? clamp(t, 0, dur) : m)), key)}
+                onDelete={(i) => setMarks(song.id, marks.filter((_, k) => k !== i))}
+              />
+            </div>
           )}
           {song.bpm && <FineGrid bpm={song.bpm} phase={Number(gridEl.current?.dataset.phase ?? 0)} pps={view.pps} scroll={view.scroll} width={box.current?.clientWidth ?? 0} />}
         </div>
