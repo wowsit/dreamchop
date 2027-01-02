@@ -59,7 +59,7 @@ time that container starts. Start the stems server to have the backup.
 
 A song's menu (the "⋯" on its row) → Split into stems. It runs in the browser, also in the web version,
 with [Demucs](https://github.com/adefossez/demucs) (htdemucs) on the graphics card (WebGPU). The first
-time it loads the model (180 MB, from Hugging Face), which the browser then keeps. Your song never
+time it loads the model (180 MB, from DreamChop's own site, or Hugging Face when run locally), which the browser then keeps. Your song never
 leaves your computer.
 
 - **Clean up** takes away quiet leftovers of the other instruments: off, light or strong.

@@ -34,6 +34,26 @@ jobs:
           # Project page: https://<user>.github.io/<repo>/
           BASE_PATH: /${{ github.event.repository.name }}/
           VITE_STATIC: '1'
+      # Our own copy of the stem splitter's model (MIT), because Hugging Face turns some browsers away.
+      # Without it the site still works: the app then asks Hugging Face itself.
+      - uses: actions/cache@v4
+        with:
+          path: model
+          key: htdemucs-e5e425c1
+      - name: Add the stem splitter's model
+        run: |
+          sum=e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077
+          file=model/htdemucs.onnx
+          mkdir -p model dist/model
+          if ! echo "$sum  $file" | sha256sum -c --status; then
+            curl -sSfL --retry 3 -o $file https://huggingface.co/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx || true
+          fi
+          if echo "$sum  $file" | sha256sum -c --status; then
+            split -b 50000000 -d -a 1 --additional-suffix=.bin $file dist/model/htdemucs-
+          else
+            rm -f $file
+            echo "::warning::The stem splitter's model couldn't be loaded, so the site has no copy of it."
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

@@ -49,7 +49,8 @@ async function open(gpu: boolean): Promise<{ session: InferenceSession; tensor: 
   const url = (path: string) => new URL(path, self.location.href).href
   const code = await fetch(url(mjs.default)).then((r) => (r.ok ? r.text() : Promise.reject(new Error("Couldn't load the stem splitter. Check your internet and try again."))))
   ort.env.wasm.wasmPaths = { wasm: url(wasm.default), mjs: URL.createObjectURL(new Blob([code], { type: 'text/javascript' })) }
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(12, Math.ceil(navigator.hardwareConcurrency / 2)) : 1
+  // At least 4: private browsers (LibreWolf) always say 2 cores, whatever the computer has.
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(4, Math.min(12, Math.ceil(navigator.hardwareConcurrency / 2))) : 1
   ort.env.logLevel = 'error'
   const session = await ort.InferenceSession.create(model, { executionProviders: [gpu ? 'webgpu' : 'wasm'], graphOptimizationLevel: gpu ? 'basic' : 'all' })
   return { session, tensor: (data, dims) => new ort.Tensor('float32', data, dims) }
