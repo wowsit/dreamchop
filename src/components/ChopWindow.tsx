@@ -579,8 +579,8 @@ function ChopEditor({ clipId }: { clipId: Id }) {
       const pl = new Tone.Player(r.buffer).connect(out)
       pl.playbackRate = r.rate
       pl.volume.value = e.sound.gain
-      pl.fadeIn = 0.003
-      pl.fadeOut = 0.004
+      pl.fadeIn = (st === st0 && e.fadeIn) || 0.003
+      pl.fadeOut = (en === en0 && e.fadeOut) || 0.004
       pl.start(t0 + (st - from), (e.offset + st - st0) * r.rate, (en - st) * r.rate)
       players.current.push(pl)
     })

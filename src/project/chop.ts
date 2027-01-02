@@ -1,5 +1,5 @@
 import { currentArrangement, useStore, type Arrangement, type ChopSlice, type Clip, type Id, type Project, type SoundPatch } from '../store'
-import { beatToBar, beatsPerBar, beatsToSeconds, combine, fxTail, lengthFactor, resolveClip, secondsToBeats, uid } from './sound'
+import { SEAM, beatToBar, beatsPerBar, beatsToSeconds, combine, fxTail, lengthFactor, resolveClip, secondsToBeats, uid } from './sound'
 import type { PlayEvent } from './events'
 import type { Cut, FxSlot, Meter } from './types'
 import { arrOf } from './util'
@@ -59,8 +59,26 @@ export function sourceOf(project: Project, arr: Arrangement, clip: Clip) {
   return { len, rev: b.rev, song: b.r.song, cut: b.r.cut, songAt }
 }
 
-/** Play events of a chopped clip: one per slice that isn't muted. */
-export function chopEvents(project: Project, arr: Arrangement, clip: Clip): PlayEvent[] {
+/** Does b go on in the sound exactly where a stops, right after it? */
+const goesOn = (a: Laid, b: Laid) =>
+  !!a.reverse === !!b.reverse && Math.abs(a.at + a.dur - b.at) < 2e-3 && (a.reverse ? Math.abs(a.from - b.to) < 1e-3 : Math.abs(a.to - b.from) < 1e-3)
+
+/** What sounds: pieces that were only cut apart are one again, so an untouched cut can't be heard. */
+function runs(lay: Laid[]): Laid[] {
+  const out: Laid[] = []
+  for (const s of lay.filter((x) => !x.mute).sort((a, b) => a.at - b.at)) {
+    const i = out.findIndex((r) => canJoin(r, s))
+    if (i < 0) out.push(s)
+    else out[i] = { ...out[i], ...(s.reverse ? { from: s.from } : { to: s.to }), dur: s.at + s.dur - out[i].at }
+  }
+  return out
+}
+
+/**
+ * Play events of a chopped clip: one per run of pieces that isn't muted. A piece that goes on where the
+ * one before stops, but sounds different, fades in while that one fades out (not with seams = false).
+ */
+export function chopEvents(project: Project, arr: Arrangement, clip: Clip, seams = true): PlayEvent[] {
   const b = base(project, arr, clip)
   if (!b || !clip.chop) return []
   const lay = layout(project, arr, clip)
@@ -70,26 +88,32 @@ export function chopEvents(project: Project, arr: Arrangement, clip: Clip): Play
   // Effects ring out past the clip's end too, unless the clip was made shorter than its pieces.
   const limit = end > last - clip.offset - 2e-3 ? Infinity : end
   const out: PlayEvent[] = []
-  for (const s of lay) {
-    if (s.mute) continue
+  const play = runs(lay)
+  const wet = (s: ChopSlice) => !!s.fx?.some((f) => f.on)
+  for (const s of play) {
     const a = s.at - clip.offset
     if (a + s.dur <= 1e-4 || a >= end) continue
     const off = Math.max(0, -a)
     const start = Math.max(0, a)
-    const dry = Math.min(s.dur - off, end - start)
+    const next = seams && !wet(s) ? play.find((x) => x !== s && goesOn(s, x)) : undefined
+    const after = seams && play.some((x) => x !== s && !wet(x) && goesOn(x, s))
+    const over = next ? Math.min(SEAM, next.dur / 2) : 0
+    const dry = Math.min(s.dur + over - off, end - start)
     if (dry <= 1e-4) continue
     // The clip's fade in/out belong to its first and last piece only.
     const fades: SoundPatch = { ...(s.at > first + 1e-4 ? { fadeIn: 0 } : {}), ...(s.at + s.dur < last - 1e-4 ? { fadeOut: 0 } : {}) }
     const sound = combine(...b.patches, slicePatch(s), fades)
-    const tail = s.fx?.some((f) => f.on) && dry > s.dur - off - 1e-3 ? Math.max(0, Math.min(fxTail(sound.fx, project.bpm), limit - start - dry)) : 0
+    const tail = wet(s) && dry > s.dur - off - 1e-3 ? Math.max(0, Math.min(fxTail(sound.fx, project.bpm), limit - start - dry)) : 0
     out.push({
       trackId: clip.trackId,
       startBeat: clip.start + secondsToBeats(start, project.bpm),
       lengthBeats: secondsToBeats(dry + tail, project.bpm),
       offset: off,
       song: b.r.song,
-      cut: sliceCut(project, arr, clip, s)!,
+      cut: sliceCut(project, arr, clip, s.reverse ? { ...s, from: s.from - over / s.lf } : { ...s, to: s.to + over / s.lf })!,
       sound,
+      ...(after && !off ? { fadeIn: SEAM } : {}),
+      ...(over ? { fadeOut: over } : {}),
       ...(tail ? { tail } : {}),
     })
   }

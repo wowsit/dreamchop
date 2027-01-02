@@ -36,7 +36,7 @@ function joinedFrom(clip: Clip): { cut: Pick<Cut, 'start' | 'end' | 'joined'>; a
   const lf = lengthFactor(whole, r.song.bpm, bpm)
   let length = (clip.length * 60) / bpm / lf
   const parts: JoinedPart[] = []
-  const evs = chopEvents(s.project, arr, clip).sort((a, b) => a.startBeat - b.startBeat)
+  const evs = chopEvents(s.project, arr, clip, false).sort((a, b) => a.startBeat - b.startBeat)
   for (const ev of evs) {
     const own = lengthFactor(ev.sound, r.song.bpm, bpm)
     const off = ev.offset / own

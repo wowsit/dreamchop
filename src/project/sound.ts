@@ -209,6 +209,8 @@ export function snapBeat(arr: Pick<Arrangement, 'timeSigs'>, beat: number, grid:
   return Math.round(beat / grid) * grid
 }
 
+/** Where a sound was only cut and goes on right after, both sides overlap this long (seconds) and fade into each other: nothing is heard. */
+export const SEAM = 0.006
 export const beatsToSeconds = (beats: number, bpm: number) => (beats * 60) / bpm
 export const secondsToBeats = (sec: number, bpm: number) => (sec * bpm) / 60
 

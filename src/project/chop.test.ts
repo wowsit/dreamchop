@@ -28,9 +28,10 @@ import {
   moveCut,
   type Laid,
 } from './chop'
-import { addClip, addPatternClip, resizeClip, setClipSound } from './playlist'
+import { addClip, addPatternClip, resizeClip, setClipSound, splitClips } from './playlist'
 import { newFx } from './fxList'
-import { fxTail } from './sound'
+import { SEAM, fxTail } from './sound'
+import { clipEvents } from './events'
 import { newPattern } from './patterns'
 import { arr, makeSong, project, st, withSongs } from '../test/helpers'
 import type { ChopSlice } from './types'
@@ -315,8 +316,9 @@ describe('editing pieces', () => {
 describe('chopEvents', () => {
   it('one event per piece, with the clip fades only on the outer pieces', () => {
     setClipSound([id], { fadeIn: 0.1, fadeOut: 0.2 })
-    twoPieces()
-    const ev = chopEvents(project(), arr(), clip())
+    const [, second] = twoPieces()
+    setSlices(id, [second], () => ({ gain: -2 }))
+    const ev = chopEvents(project(), arr(), clip(), false)
     expect(ev).toHaveLength(2)
     expect(ev.map((e) => [e.startBeat, e.lengthBeats, e.offset, e.cut.start, e.cut.end])).toEqual([
       [0, 1.5, 0, 1, 2],
@@ -336,13 +338,43 @@ describe('chopEvents', () => {
   })
 
   it('a trimmed chopped clip skips what is cut off', () => {
-    twoPieces()
+    const [, b] = twoPieces()
+    setSlices(id, [b], () => ({ gain: -2 }))
     resizeClip(id, 'left', 2.25, structuredClone(clip()), 3, 90, 'l') // trims 1.5 s
     const ev = chopEvents(project(), arr(), clip())
     expect(ev).toHaveLength(1)
     expect(ev[0].startBeat).toBe(2.25)
     expect(ev[0].lengthBeats).toBeCloseTo(0.75)
     expect(ev[0].offset).toBeCloseTo(0.5)
+  })
+
+  it('a cut that changes nothing plays as one sound', () => {
+    startChop(id)
+    const one = chopEvents(project(), arr(), clip())
+    cutPieces(id, [0.5, 1, 1.5])
+    expect(slices()).toHaveLength(4)
+    expect(chopEvents(project(), arr(), clip())).toEqual(one)
+    setSlices(id, slices().map((x) => x.id), () => ({ reverse: true }))
+    expect(chopEvents(project(), arr(), clip())).toHaveLength(4) // each backwards by itself
+  })
+  it('a piece that only sounds different overlaps with the one before', () => {
+    const [, b] = twoPieces()
+    setSlices(id, [b], () => ({ gain: -3 }))
+    const [e1, e2] = chopEvents(project(), arr(), clip())
+    expect(e1).toMatchObject({ fadeOut: SEAM })
+    expect(e1.lengthBeats).toBeCloseTo(1.5 + SEAM * 1.5)
+    expect(e1.cut.end).toBeCloseTo(2 + SEAM)
+    expect(e2).toMatchObject({ fadeIn: SEAM, startBeat: 1.5 })
+    expect(e2).not.toHaveProperty('fadeOut')
+  })
+  it('a split clip overlaps with its other half, until one of them changes', () => {
+    const [b] = splitClips([id], 1.5)
+    const of = (x: string) => clipEvents(project(), arr(), arr().clips.find((c) => c.id === x)!)[0]
+    expect(of(id)).toMatchObject({ fadeOut: SEAM, lengthBeats: expect.closeTo(1.5 + SEAM * 1.5) })
+    expect(of(b)).toMatchObject({ fadeIn: SEAM, startBeat: 1.5, lengthBeats: expect.closeTo(1.5) })
+    st().update((p) => void (p.arrangements[0].clips.find((c) => c.id === b)!.start = 2))
+    expect(of(id).lengthBeats).toBeCloseTo(1.5)
+    expect(of(b)).not.toHaveProperty('fadeIn')
   })
 
   it('a clip that is not chopped has no chop events', () => {
@@ -474,7 +506,7 @@ describe('fitting to the beat', () => {
     twoPieces()
     fitPieces(id)
     const evs = chopEvents(project(), arr(), clip())
-    expect(evs.map((e) => e.lengthBeats)).toEqual([expect.closeTo(2), expect.closeTo(2)])
+    expect(evs.map((e) => e.lengthBeats)).toEqual([expect.closeTo(4)]) // the cut changes nothing, so it is one sound
     expect(evs[0].sound.stretch).toBeCloseTo(4 / 3)
   })
   it('a longer piece pushes what comes after it, and goes back', () => {

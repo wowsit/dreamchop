@@ -1,11 +1,36 @@
 import { chopEvents } from './chop'
 import type { Arrangement, Clip, Cut, Id, Project, Song, SoundSettings } from './types'
-import { combine, resolveClip, resolvePad, secondsToBeats } from './sound'
+import { SEAM, beatsToSeconds, combine, resolveClip, resolvePad, secondsToBeats } from './sound'
 import { extendCut, hitPatch } from './hits'
 import { playsInBlock } from './piano'
 
 /** One sound to play: what playback and export schedule. Positions in beats, offset in played seconds. tail: how much of its length (seconds) is effects ringing out. */
 export type PlayEvent = { pad?: number; trackId: Id; startBeat: number; lengthBeats: number; offset: number; song: Song; cut: Cut; sound: SoundSettings; fadeIn?: number; fadeOut?: number; tail?: number }
+
+/** Was this one clip that was only split? Then b goes on in the sound exactly where a stops. */
+function goesOn(project: Project, arr: Arrangement, a: Clip, b: Clip): boolean {
+  if (a.id === b.id || a.trackId !== b.trackId || a.songId !== b.songId || a.pad !== b.pad || a.patternId !== b.patternId) return false
+  if (Math.abs(a.start + a.length - b.start) > 1e-4 || Math.abs(a.offset + beatsToSeconds(a.length, project.bpm) - b.offset) > 1e-3) return false
+  const rest = (c: Clip) => JSON.stringify([arr.clipSounds[c.soundRef] ?? {}, c.own, c.chop?.slices])
+  return rest(a) === rest(b)
+}
+
+/** What a clip plays. Where it was only split from its neighbour, the two fade into each other so that the cut isn't heard. */
+export function clipEvents(project: Project, arr: Arrangement, clip: Clip): PlayEvent[] {
+  const evs = eventsOf(project, arr, clip)
+  const before = arr.clips.some((c) => goesOn(project, arr, c, clip))
+  const after = arr.clips.some((c) => goesOn(project, arr, clip, c))
+  if (!before && !after) return evs
+  const end = clip.start + clip.length
+  for (const e of evs) {
+    if (before && e.offset > 1e-4 && e.startBeat < clip.start + 1e-4) e.fadeIn = SEAM
+    if (after && !e.tail && Math.abs(e.startBeat + e.lengthBeats - end) < 1e-4) {
+      e.lengthBeats += secondsToBeats(SEAM, project.bpm)
+      e.fadeOut = SEAM
+    }
+  }
+  return evs
+}
 
 /**
  * A plain clip is one event. A pattern block is one event per hit, repeating the pattern across the block.
@@ -14,7 +39,7 @@ export type PlayEvent = { pad?: number; trackId: Id; startBeat: number; lengthBe
  * these events ahead and export renders the same ones, so both hear the same notes; every replay does too.
  * Changing the chance, or moving the block's left edge across a repetition, rolls the dice again.
  */
-export function clipEvents(project: Project, arr: Arrangement, clip: Clip): PlayEvent[] {
+function eventsOf(project: Project, arr: Arrangement, clip: Clip): PlayEvent[] {
   const patch = arr.clipSounds[clip.soundRef]
   if (clip.patternId) {
     const pat = project.patterns.find((x) => x.id === clip.patternId)
