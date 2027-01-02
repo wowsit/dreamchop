@@ -71,6 +71,12 @@ docker compose -f stems/docker-compose.yml up -d --build
 It runs on `http://localhost:9100` (set `STEMS_URL` in `.env` to change it).
 Settings → Connections shows whether it is running.
 
+## Accounts
+
+Optional. Without one, everything is saved in the browser. Signed in with Google, projects and their
+songs are also saved to a private account and can be opened on any device. It runs on Supabase's free
+plan; [docs/ACCOUNTS.md](docs/ACCOUNTS.md) has the setup. Not set up = the app has no Sign in button.
+
 ## Built with
 
 | Job | Library |
@@ -85,6 +91,7 @@ Settings → Connections shows whether it is running.
 | Autosave | idb-keyval (IndexedDB) |
 | WAV / MP3 encoding | audiobuffer-to-wav / @breezystack/lamejs |
 | Link downloads | Cobalt, with yt-dlp as backup |
+| Accounts | [Supabase](https://supabase.com/) |
 | Stems | Demucs, with onnxruntime-web (or in Docker) |
 
 ## Where things are
@@ -97,6 +104,8 @@ Settings → Connections shows whether it is running.
 - `src/audio/exportMix.ts`: WAV/MP3/stem export; `key.ts`: key detection; `onsets.ts`: hit detection
 - `src/components/`: Library (song tabs), Pads, Picker (big song view), Waveform ("Cut a section"),
   Playlist, SoundEditor, Mixer, Automation, Options (the Settings page), TopBar, Import
+- `src/cloud/`: accounts: sign-in and storage (`account.ts`), keeping the project in the account (`sync.ts`);
+  `supabase/schema.sql`: the database and who may see what
 - `src/stems/`: splitting into stems in the browser and cleaning them
 - `stems/`: the Demucs server (also the yt-dlp backup downloader); `cobalt/`: the Cobalt setup
 - `PLAN.md`: the build plan and decisions

@@ -4,6 +4,9 @@ import { currentArrangement, useSong, useStore } from '../store'
 import { encodeMp3Async, exportPad, renderMix, renderStems, withBusy } from '../audio/exportMix'
 import { download, wavBlob } from '../audio/render'
 import { Settings } from './Settings'
+import { Account } from './Account'
+import { ACCOUNTS } from '../cloud/account'
+import { leaveProject } from '../cloud/sync'
 import { exportProject, openProject } from '../project/projectFile'
 import { livePosition, togglePlaylist } from '../audio/transport'
 import { peekMaster } from '../audio/engine'
@@ -91,7 +94,7 @@ function OpenButton() {
           if (hasSongs && !(await confirm('Replace the project that is open now?', 'Open'))) return
           useStore.getState().set({ busy: 'Opening project…', error: null })
           try {
-            await openProject(f)
+            await openProject(f, leaveProject)
           } catch (err) {
             useStore.getState().fail((err as Error).message)
           } finally {
@@ -305,6 +308,7 @@ export function TopBar({ available = () => true }: { available?: (id: string) =>
           </>
         )}
         <OpenButton />
+        {ACCOUNTS && <Account />}
         <Settings />
         {hasSongs && <ExportMenu />}
       </div>

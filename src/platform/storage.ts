@@ -1,5 +1,6 @@
 import { clear, del, get, set } from 'idb-keyval'
 import type { Id, Project } from '../project/types'
+import type { Link } from '../cloud/sync'
 import { MODEL_CACHE } from '../stems/model'
 
 /**
@@ -13,6 +14,9 @@ export interface ProjectStorage {
   loadAudio(id: Id): Promise<Blob | null>
   saveAudio(id: Id, blob: Blob): Promise<void>
   deleteAudio(id: Id): Promise<void>
+  /** Which project in the account this is (null = none). */
+  loadLink(): Promise<Link | null>
+  saveLink(link: Link | null): Promise<void>
   /** The old single-song format, for moving it over once. */
   loadLegacy(): Promise<unknown>
   clearLegacy(): Promise<void>
@@ -22,6 +26,7 @@ export interface ProjectStorage {
 
 const PROJECT = 'dreamchop-project-v3'
 const AUDIO = (id: Id) => `dreamchop-audio-${id}`
+const LINK = 'dreamchop-account-link'
 const LEGACY = 'dreamchop-project-v2'
 
 export const storage: ProjectStorage = {
@@ -30,6 +35,8 @@ export const storage: ProjectStorage = {
   loadAudio: async (id) => (await get<Blob>(AUDIO(id)).catch(() => undefined)) ?? null,
   saveAudio: (id, blob) => set(AUDIO(id), blob),
   deleteAudio: (id) => del(AUDIO(id)),
+  loadLink: async () => (await get<Link>(LINK).catch(() => undefined)) ?? null,
+  saveLink: (link) => (link ? set(LINK, link) : del(LINK)),
   loadLegacy: () => get(LEGACY).catch(() => undefined),
   clearLegacy: () => del(LEGACY),
   clearAll: () => Promise.all([clear(), import('../audio/renderCache').then((m) => m.clearRenders()), globalThis.caches?.delete(MODEL_CACHE)]).then(() => {}),

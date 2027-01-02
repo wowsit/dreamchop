@@ -31,12 +31,14 @@ export async function packProject(): Promise<{ blob: Blob; name: string }> {
     const m = s.media[song.id]
     if (m) files.push({ name: `audio/${song.id}`, data: new Uint8Array(await m.blob.arrayBuffer()) })
   }
-  const first = s.project.songs.find((x) => !x.stemOf && !x.drums && !x.sounds)?.name.split(' - ')[0]
-  return { blob: zip(files), name: `${first ?? 'DreamChop project'}.dreamchop` }
+  return { blob: zip(files), name: `${projectName(s.project)}.dreamchop` }
 }
 
-/** Open a project file: it replaces the project that is open now (after asking). */
-export async function openProject(file: Blob) {
+/** A project is called after its first song. */
+export const projectName = (p: Project) => (p.songs.find((x) => !x.stemOf && !x.drums && !x.sounds)?.name.split(' - ')[0] || 'DreamChop project').slice(0, 200)
+
+/** Open a project file: it replaces the project that is open now (after asking). `before` runs once the file turned out fine. */
+export async function openProject(file: Blob, before?: () => Promise<void>) {
   const files = new Map((await unzip(file, "That file isn't a DreamChop project.")).map((f) => [f.name, f.data]))
   const json = files.get('project.json')
   if (!json) throw new Error("That file isn't a DreamChop project.")
@@ -44,9 +46,29 @@ export async function openProject(file: Blob) {
   if (data.app !== 'DreamChop' || !Array.isArray(data.project?.songs)) throw new Error("That file isn't a DreamChop project.")
   // Files from older versions miss parts (Kit, takes, …): fill them in so they open like new ones.
   upgradeProject(data.project)
-  const media: Record<string, { blob: Blob; buffer: AudioBuffer }> = {}
+  const audio: Record<string, Blob> = {}
   for (const song of data.project.songs) {
     const blob = files.get(`audio/${song.id}`)
+    if (blob) audio[song.id] = blob
+  }
+  await before?.()
+  joinBeats(data.beats)
+  await showProject(data.project, audio)
+}
+
+/** Saved beats from somewhere else join yours (yours win on the same name). */
+export function joinBeats(beats?: MyBeat[]) {
+  if (!beats?.length) return
+  const mine = myBeats()
+  const names = new Set(mine.map((b) => b.name))
+  remember(MY_KEY, [...mine, ...beats.filter((b) => !names.has(b.name))])
+}
+
+/** Put this project in place of the open one. */
+export async function showProject(project: Project, audio: Record<string, Blob>) {
+  const media: Record<string, { blob: Blob; buffer: AudioBuffer }> = {}
+  for (const song of project.songs) {
+    const blob = audio[song.id]
     if (!blob) continue
     try {
       media[song.id] = { blob, buffer: await decode(blob) }
@@ -54,11 +76,5 @@ export async function openProject(file: Blob) {
       /* unreadable audio: the song stays, without sound */
     }
   }
-  // Saved beats from the file join yours (yours win on the same name).
-  if (data.beats?.length) {
-    const mine = myBeats()
-    const names = new Set(mine.map((b) => b.name))
-    remember(MY_KEY, [...mine, ...data.beats.filter((b) => !names.has(b.name))])
-  }
-  useStore.setState({ project: data.project, media, songId: data.project.songs[0]?.id ?? null, kitOpen: false, selectedPad: null, editing: null, selectedClips: [], past: [], future: [], playhead: 0 })
+  useStore.setState({ project, media, songId: project.songs[0]?.id ?? null, kitOpen: false, selectedPad: null, editing: null, selectedClips: [], past: [], future: [], playhead: 0 })
 }

@@ -34,6 +34,9 @@ jobs:
           # Project page: https://<user>.github.io/<repo>/
           BASE_PATH: /${{ github.event.repository.name }}/
           VITE_STATIC: '1'
+          # Accounts (docs/ACCOUNTS.md). Both are public. Not set = the app without accounts.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_KEY: ${{ vars.VITE_SUPABASE_KEY }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

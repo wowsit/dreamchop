@@ -62,6 +62,19 @@ function flush() {
   save()
 }
 
+/** False once another tab took over saving. */
+export const savingHere = () => !stale
+
+/** Save everything and wait until it is stored (after another project was opened). */
+export async function saveNow() {
+  clearTimeout(timer)
+  timer = undefined
+  if (stale) return
+  const { project, media } = useStore.getState()
+  for (const song of project.songs) if (media[song.id]) await storage.saveAudio(song.id, media[song.id].blob)
+  await storage.saveProject(project)
+}
+
 export function startAutosave() {
   guardTabs()
   useStore.subscribe((s, prev) => {

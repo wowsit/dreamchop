@@ -67,6 +67,7 @@ The same everywhere:
 ## Saving
 
 - The project saves itself (`project/persist.ts`), also when the tab closes.
+- Signed in, the project is also saved to the account (`cloud/sync.ts`). Replacing the open project goes through `showProject`, after `leaveProject`, so nothing is saved over the wrong one.
 - Everything else a browser remembers goes through `recall` and `remember` (`project/remember.ts`). Names start with `dreamchop.`. Names and formats in use never change.
 
 ## Words
